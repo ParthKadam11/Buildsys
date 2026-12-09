@@ -1555,7 +1555,7 @@ kbd,
   inset-inline-start: 12px;
   inset-inline-end: 12px;
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
   pointer-events: none;
@@ -1578,12 +1578,11 @@ kbd,
 }
 .canvas-topbar-group::-webkit-scrollbar { display: none; }
 
+/* Flex item of the canvas topbar: one top line, never overlapping the pills. */
 .live-transport {
-  position: absolute;
-  z-index: var(--z-panels);
-  inset-block-start: 64px;
-  inset-inline-start: 12px;
-  inset-inline-end: 12px;
+  flex: 1 1 auto;
+  min-width: 0;
+  pointer-events: auto;
   display: flex;
   align-items: center;
   gap: 18px;
@@ -1708,14 +1707,17 @@ kbd,
 
 @media (max-width: 1250px) {
   .brand-name { display: none; }
+  /* The dock narrows by both card widths; the info strip would clip there.
+     Counts stay in the tab labels and p95 stays in the transport. */
+  .bottom-dock-info { display: none; }
 }
 
 @media (max-width: 1100px) {
   .transport-metric-big strong { font-size: 1.375rem; }
   .transport-metrics { gap: 12px; }
   .transport-metric:nth-child(2), .transport-metric:nth-child(4) { display: none; }
-  .live-transport { gap: 10px 12px; flex-wrap: wrap; }
-  .transport-slider { flex: 1 1 150px; }
+  .live-transport { gap: 10px 12px; }
+  .transport-slider { flex: 1 1 80px; min-width: 56px; }
   .transport-controls { margin-inline-start: auto; }
   .canvas-topbar-group button[aria-label="Keyboard shortcuts"] { display: none; }
 }
@@ -1743,12 +1745,15 @@ kbd,
   border: 0;
   border-radius: 0;
   box-shadow: none;
+  /* Vendor canvas hints sit below the top line instead of under the transport. */
+  --bar-clear: 92px;
 }
 
 .floating-card {
   position: absolute;
   z-index: var(--z-panels);
-  inset-block-start: 64px;
+  /* Below the single top line (topbar at 10px + transport height). */
+  inset-block-start: 88px;
   inset-block-end: 12px;
   display: flex;
   min-height: 0;
@@ -1798,7 +1803,7 @@ kbd,
 .bottom-dock-pill {
   position: absolute;
   z-index: var(--z-panels);
-  inset-inline-start: 12px;
+  inset-inline-start: calc(var(--lib-w, 264px) + 24px);
   bottom: 12px;
   display: flex;
   align-items: center;
@@ -1821,26 +1826,42 @@ kbd,
   font-variant-numeric: tabular-nums;
 }
 
-.live-transport {
-  inset-inline-start: calc(var(--lib-w, 264px) + 24px);
-  inset-inline-end: calc(var(--insp-w, 300px) + 24px);
-  width: auto;
-}
-
 .canvas-safe-sentinel {
-  inset-block-start: 148px;
+  inset-block-start: 88px;
   inset-inline-start: calc(var(--lib-w, 264px) + 24px);
   inset-inline-end: calc(var(--insp-w, 300px) + 24px);
   bottom: calc(var(--dock-h, 252px) + 12px);
 }
 
+/* Vendor canvas chrome lives inside the full-bleed canvas: without this the
+   ledger hides under the library card and the zoom cluster under the
+   inspector. Both lift above the bottom dock, inside the between-cards zone. */
+.canvas-region .cv-ledger {
+  inset-inline-start: calc(var(--lib-w, 264px) + 24px);
+  inset-block-end: calc(var(--dock-h, 252px) + 12px);
+  bottom: calc(var(--dock-h, 252px) + 12px);
+  max-width: max(180px, calc(100% - var(--lib-w, 264px) - var(--insp-w, 300px) - 215px));
+  overflow: hidden;
+}
+
+.canvas-region .cv-zoom {
+  inset-inline-end: calc(var(--insp-w, 300px) + 24px);
+  inset-block-end: calc(var(--dock-h, 252px) + 12px);
+  bottom: calc(var(--dock-h, 252px) + 12px);
+}
+
 @media (max-width: 900px) {
-  .live-transport,
-  .bottom-dock,
-  .canvas-safe-sentinel {
-    inset-inline-start: 12px;
-    inset-inline-end: 12px;
-  }
   .library-card { width: min(264px, 78vw); }
   .inspector-card { width: min(300px, 82vw); }
+}
+
+/* Narrow: pills keep the first top line, transport wraps to a full-width
+   second line below them, and the floating cards start under both lines. */
+@media (max-width: 760px) {
+  .canvas-topbar { flex-wrap: wrap; }
+  .live-transport { order: 3; flex: 1 1 100%; }
+  .transport-slider { min-width: 48px; }
+  .floating-card { inset-block-start: 148px; }
+  .canvas-safe-sentinel { inset-block-start: 148px; }
+  .canvas-region-full { --bar-clear: 156px; }
 }

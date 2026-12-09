@@ -160,6 +160,21 @@ export default function Workspace() {
     return () => cancelAnimationFrame(raf);
   }, [hydrated]);
 
+  /* Re-fit when a floating panel opens: the safe rect just shrank and graph
+     nodes would otherwise hide underneath the card. Closing never refits. */
+  const prevCollapsedRef = useRef<Record<string, boolean> | null>(null);
+  useEffect(() => {
+    const current = { library: libraryCollapsed, inspector: inspectorCollapsed, bottom: bottomCollapsed };
+    const prev = prevCollapsedRef.current;
+    prevCollapsedRef.current = current;
+    if (!prev) return;
+    const opened =
+      (prev.library && !current.library) ||
+      (prev.inspector && !current.inspector) ||
+      (prev.bottom && !current.bottom);
+    if (opened) setFitSignal((n) => n + 1);
+  }, [libraryCollapsed, inspectorCollapsed, bottomCollapsed]);
+
   const selectedNode = useMemo(() => {
     if (selectedIds.length !== 1) return undefined;
     return documentState.nodes.find((n) => n.id === selectedIds[0]);
@@ -531,48 +546,6 @@ export default function Workspace() {
                         </span>
                       ) : null}
                     </div>
-                    <div className="canvas-topbar-group">
-<TooltipRoot>
-              <TooltipTrigger render={<ToolbarButton aria-label="Toggle snap to grid" active={documentState.snapToGrid} onClick={() => useWorkspaceStore.getState().setSnapToGrid(!documentState.snapToGrid)}><Magnet size={16} aria-hidden="true" /></ToolbarButton>} />
-              <TooltipPortal><TooltipPositioner><TooltipPopup>Snap to grid</TooltipPopup></TooltipPositioner></TooltipPortal>
-            </TooltipRoot>
-
-            <span className="header-divider" aria-hidden="true" />
-            <TooltipRoot>
-              <TooltipTrigger render={<ToolbarButton aria-label={libraryCollapsed ? "Show component library" : "Hide component library"} active={!libraryCollapsed} onClick={() => { if (libraryCollapsed) setLibraryCollapsed(false); else setLibraryCollapsed(true); }}><PanelLeft size={16} aria-hidden="true" /></ToolbarButton>} />
-              <TooltipPortal><TooltipPositioner><TooltipPopup>Component library</TooltipPopup></TooltipPositioner></TooltipPortal>
-            </TooltipRoot>
-            <TooltipRoot>
-              <TooltipTrigger render={<ToolbarButton aria-label={inspectorCollapsed ? "Show inspector" : "Hide inspector"} active={!inspectorCollapsed} onClick={() => { if (inspectorCollapsed) setInspectorCollapsed(false); else setInspectorCollapsed(true); }}><PanelRight size={16} aria-hidden="true" /></ToolbarButton>} />
-              <TooltipPortal><TooltipPositioner><TooltipPopup>Inspector</TooltipPopup></TooltipPositioner></TooltipPortal>
-            </TooltipRoot>
-            <TooltipRoot>
-              <TooltipTrigger render={<ToolbarButton aria-label={bottomCollapsed ? "Show activity panel" : "Hide activity panel"} active={!bottomCollapsed} onClick={() => { if (bottomCollapsed) setBottomCollapsed(false); else setBottomCollapsed(true); }}><PanelBottom size={16} aria-hidden="true" /></ToolbarButton>} />
-              <TooltipPortal><TooltipPositioner><TooltipPopup>Activity panel</TooltipPopup></TooltipPositioner></TooltipPortal>
-            </TooltipRoot>
-
-            <MenuRoot>
-              <MenuTrigger render={<ToolbarButton aria-label="More workspace actions" />}><MoreHorizontal size={16} aria-hidden="true" /></MenuTrigger>
-              <MenuPortal>
-                <MenuPositioner sideOffset={6} align="end">
-                  <MenuPopup>
-                    <MenuItem onClick={() => exportJson()}><Download size={16} aria-hidden="true" /> Export workspace JSON</MenuItem>
-                    <MenuItem onClick={() => duplicateSelection()} disabled={selectedIds.length === 0}><Copy size={16} aria-hidden="true" /> Duplicate selected</MenuItem>
-                    <MenuItem onClick={() => deleteSelected()} disabled={selectedIds.length === 0 && selectedEdgeIds.length === 0}><Trash2 size={16} aria-hidden="true" /> Delete selected</MenuItem>
-                    <MenuSeparator />
-                    <MenuItem onClick={() => setConfirm({ kind: "clear" })} disabled={documentState.nodes.length === 0}><Trash2 size={16} aria-hidden="true" /> Clear canvas</MenuItem>
-                    <MenuItem onClick={() => requestExample()}><Download size={16} aria-hidden="true" /> Load example architecture</MenuItem>
-                    <MenuItem onClick={() => void runSimulation()} disabled={simLoading}><Play size={16} aria-hidden="true" /> Run batch simulation</MenuItem>
-                  </MenuPopup>
-                </MenuPositioner>
-              </MenuPortal>
-            </MenuRoot>
-                      <TooltipRoot>
-              <TooltipTrigger render={<ToolbarButton aria-label="Keyboard shortcuts" onClick={() => setShortcutsOpen(true)}><Keyboard size={16} aria-hidden="true" /></ToolbarButton>} />
-              <TooltipPortal><TooltipPositioner><TooltipPopup>Shortcuts (Ctrl+/)</TooltipPopup></TooltipPositioner></TooltipPortal>
-            </TooltipRoot>
-                    </div>
-                  </div>
                   <div className="live-transport" aria-label="Live simulation transport">
                     <div className="transport-load">
                       <span className="transport-label">Offered load</span>
@@ -618,6 +591,49 @@ export default function Workspace() {
                       <IconButton aria-label="Reset live simulation" disabled={liveStatus === "idle"} onClick={resetLive}><RotateCcw size={16} aria-hidden="true" /></IconButton>
                     </div>
                   </div>
+                    <div className="canvas-topbar-group">
+<TooltipRoot>
+              <TooltipTrigger render={<ToolbarButton aria-label="Toggle snap to grid" active={documentState.snapToGrid} onClick={() => useWorkspaceStore.getState().setSnapToGrid(!documentState.snapToGrid)}><Magnet size={16} aria-hidden="true" /></ToolbarButton>} />
+              <TooltipPortal><TooltipPositioner><TooltipPopup>Snap to grid</TooltipPopup></TooltipPositioner></TooltipPortal>
+            </TooltipRoot>
+
+            <span className="header-divider" aria-hidden="true" />
+            <TooltipRoot>
+              <TooltipTrigger render={<ToolbarButton aria-label={libraryCollapsed ? "Show component library" : "Hide component library"} active={!libraryCollapsed} onClick={() => { if (libraryCollapsed) setLibraryCollapsed(false); else setLibraryCollapsed(true); }}><PanelLeft size={16} aria-hidden="true" /></ToolbarButton>} />
+              <TooltipPortal><TooltipPositioner><TooltipPopup>Component library</TooltipPopup></TooltipPositioner></TooltipPortal>
+            </TooltipRoot>
+            <TooltipRoot>
+              <TooltipTrigger render={<ToolbarButton aria-label={inspectorCollapsed ? "Show inspector" : "Hide inspector"} active={!inspectorCollapsed} onClick={() => { if (inspectorCollapsed) setInspectorCollapsed(false); else setInspectorCollapsed(true); }}><PanelRight size={16} aria-hidden="true" /></ToolbarButton>} />
+              <TooltipPortal><TooltipPositioner><TooltipPopup>Inspector</TooltipPopup></TooltipPositioner></TooltipPortal>
+            </TooltipRoot>
+            <TooltipRoot>
+              <TooltipTrigger render={<ToolbarButton aria-label={bottomCollapsed ? "Show activity panel" : "Hide activity panel"} active={!bottomCollapsed} onClick={() => { if (bottomCollapsed) setBottomCollapsed(false); else setBottomCollapsed(true); }}><PanelBottom size={16} aria-hidden="true" /></ToolbarButton>} />
+              <TooltipPortal><TooltipPositioner><TooltipPopup>Activity panel</TooltipPopup></TooltipPositioner></TooltipPortal>
+            </TooltipRoot>
+
+            <MenuRoot>
+              <MenuTrigger render={<ToolbarButton aria-label="More workspace actions" />}><MoreHorizontal size={16} aria-hidden="true" /></MenuTrigger>
+              <MenuPortal>
+                <MenuPositioner sideOffset={6} align="end">
+                  <MenuPopup>
+                    <MenuItem onClick={() => exportJson()}><Download size={16} aria-hidden="true" /> Export workspace JSON</MenuItem>
+                    <MenuItem onClick={() => duplicateSelection()} disabled={selectedIds.length === 0}><Copy size={16} aria-hidden="true" /> Duplicate selected</MenuItem>
+                    <MenuItem onClick={() => deleteSelected()} disabled={selectedIds.length === 0 && selectedEdgeIds.length === 0}><Trash2 size={16} aria-hidden="true" /> Delete selected</MenuItem>
+                    <MenuSeparator />
+                    <MenuItem onClick={() => setConfirm({ kind: "clear" })} disabled={documentState.nodes.length === 0}><Trash2 size={16} aria-hidden="true" /> Clear canvas</MenuItem>
+                    <MenuItem onClick={() => requestExample()}><Download size={16} aria-hidden="true" /> Load example architecture</MenuItem>
+                    <MenuItem onClick={() => void runSimulation()} disabled={simLoading}><Play size={16} aria-hidden="true" /> Run batch simulation</MenuItem>
+                  </MenuPopup>
+                </MenuPositioner>
+              </MenuPortal>
+            </MenuRoot>
+                      <TooltipRoot>
+              <TooltipTrigger render={<ToolbarButton aria-label="Keyboard shortcuts" onClick={() => setShortcutsOpen(true)}><Keyboard size={16} aria-hidden="true" /></ToolbarButton>} />
+              <TooltipPortal><TooltipPositioner><TooltipPopup>Shortcuts (Ctrl+/)</TooltipPopup></TooltipPositioner></TooltipPortal>
+            </TooltipRoot>
+                    </div>
+                  </div>
+
                   {documentState.nodes.length === 0 && !documentState.onboardingDismissed ? (
                     <div className="canvas-onboarding">
                       <Workflow size={20} aria-hidden="true" />
