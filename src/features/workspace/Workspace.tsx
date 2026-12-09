@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import {
   Activity, Box, Cog, Copy, Database, Download, Gauge, GaugeCircle, Globe2, Keyboard,
   ListEnd, Loader2, Magnet, Monitor, MoreHorizontal, Network, PackageOpen, PanelBottom,
@@ -48,6 +48,34 @@ function formatTime(ts: number) {
   return new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit", second: "2-digit" }).format(ts);
 }
 
+/* Resizable floating panels: sizes persist locally and drive the shell CSS
+   variables every other floating element already reads (--lib-w/--insp-w/--dock-h). */
+const PANEL_SIZES_KEY = "archflow.panel-sizes.v1";
+const PANEL_DEFAULTS = { library: 264, inspector: 300, dock: 240 } as const;
+const PANEL_LIMITS = { library: [200, 380], inspector: [240, 440], dock: [150, 480] } as const;
+type PanelKind = keyof typeof PANEL_DEFAULTS;
+
+function clampPanelSize(kind: PanelKind, value: number) {
+  const [min, max] = PANEL_LIMITS[kind];
+  return Math.min(max, Math.max(min, Math.round(value)));
+}
+
+function readPanelSizes(): Partial<Record<PanelKind, number>> {
+  try {
+    const raw = window.localStorage.getItem(PANEL_SIZES_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    const out: Partial<Record<PanelKind, number>> = {};
+    (Object.keys(PANEL_DEFAULTS) as PanelKind[]).forEach((kind) => {
+      const v = parsed[kind];
+      if (typeof v === "number" && Number.isFinite(v)) out[kind] = clampPanelSize(kind, v);
+    });
+    return out;
+  } catch {
+    return {};
+  }
+}
+
 function LearningList({ title, items }: { title: string; items: string[] }) {
   if (items.length === 0) return null;
   return (
@@ -81,6 +109,8 @@ export default function Workspace() {
   const [libraryCollapsed, setLibraryCollapsed] = useState(false);
   const [inspectorCollapsed, setInspectorCollapsed] = useState(false);
   const [bottomCollapsed, setBottomCollapsed] = useState(false);
+  const [panelSizes, setPanelSizes] = useState<Record<PanelKind, number>>({ ...PANEL_DEFAULTS });
+  const shellRef = useRef<HTMLDivElement | null>(null);
   const [saveNonce, setSaveNonce] = useState(0);
   const [bottomTab, setBottomTab] = useState("activity");
   const [simRps, setSimRps] = useState(100);
@@ -159,6 +189,90 @@ export default function Workspace() {
     });
     return () => cancelAnimationFrame(raf);
   }, [hydrated]);
+
+  /* ---------- resizable panels ---------- */
+  useEffect(() => {
+    const raf = requestAnimationFrame(() => {
+      const saved = readPanelSizes();
+      if (Object.keys(saved).length > 0) setPanelSizes((prev) => ({ ...prev, ...saved }));
+    });
+    return () => cancelAnimationFrame(raf);
+  }, []);
+
+  const applyPanelSize = useCallback((kind: PanelKind, value: number) => {
+    setPanelSizes((prev) => {
+      const next = { ...prev, [kind]: clampPanelSize(kind, value) };
+      try {
+        window.localStorage.setItem(PANEL_SIZES_KEY, JSON.stringify(next));
+      } catch {
+        /* storage unavailable: size still applies for this session */
+      }
+      return next;
+    });
+  }, []);
+
+  const startPanelResize = (kind: PanelKind) => (event: ReactPointerEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    event.currentTarget.focus();
+    const startX = event.clientX;
+    const startY = event.clientY;
+    const start = panelSizes[kind];
+    const shell = shellRef.current;
+    const varName = kind === "library" ? "--lib-w" : kind === "inspector" ? "--insp-w" : "--dock-h";
+    let last = start;
+    const onMove = (ev: PointerEvent) => {
+      let value = start;
+      if (kind === "library") value = start + (ev.clientX - startX);
+      else if (kind === "inspector") value = start - (ev.clientX - startX);
+      else value = start - (ev.clientY - startY);
+      last = clampPanelSize(kind, value);
+      shell?.style.setProperty(varName, `${kind === "dock" ? last + 12 : last}px`);
+    };
+    const onUp = () => {
+      window.removeEventListener("pointermove", onMove);
+      applyPanelSize(kind, last);
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp, { once: true });
+  };
+
+  const panelResizeKey = (kind: PanelKind) => (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    const step = event.shiftKey ? 48 : 16;
+    const current = panelSizes[kind];
+    let next: number | undefined;
+    if (event.key === "Home") next = PANEL_DEFAULTS[kind];
+    else if (kind === "library") {
+      if (event.key === "ArrowRight") next = current + step;
+      else if (event.key === "ArrowLeft") next = current - step;
+    } else if (kind === "inspector") {
+      if (event.key === "ArrowLeft") next = current + step;
+      else if (event.key === "ArrowRight") next = current - step;
+    } else {
+      if (event.key === "ArrowUp") next = current + step;
+      else if (event.key === "ArrowDown") next = current - step;
+    }
+    if (next === undefined) return;
+    event.preventDefault();
+    applyPanelSize(kind, next);
+  };
+
+  const panelHandle = (kind: PanelKind, className: string, label: string, orientation: "vertical" | "horizontal") => (
+    <div
+      className={`panel-resize-handle ${className}`}
+      role="separator"
+      tabIndex={0}
+      aria-label={label}
+      aria-orientation={orientation}
+      aria-valuemin={PANEL_LIMITS[kind][0]}
+      aria-valuemax={PANEL_LIMITS[kind][1]}
+      aria-valuenow={panelSizes[kind]}
+      aria-valuetext={`${panelSizes[kind]} pixels. Double-click to reset.`}
+      title="Drag to resize. Double-click to reset."
+      onPointerDown={startPanelResize(kind)}
+      onKeyDown={panelResizeKey(kind)}
+      onDoubleClick={() => applyPanelSize(kind, PANEL_DEFAULTS[kind])}
+    />
+  );
 
   /* Re-fit when a floating panel opens: the safe rect just shrank and graph
      nodes would otherwise hide underneath the card. Closing never refits. */
@@ -481,7 +595,7 @@ export default function Workspace() {
 
   return (
     <TooltipProvider delay={500} closeDelay={0}>
-      <div className="workspace-shell" style={{ "--lib-w": libraryCollapsed ? "0px" : "264px", "--insp-w": inspectorCollapsed ? "0px" : "300px", "--dock-h": bottomCollapsed ? "52px" : "252px" } as CSSProperties}>
+      <div ref={shellRef} className="workspace-shell" style={{ "--lib-w": libraryCollapsed ? "0px" : `${panelSizes.library}px`, "--insp-w": inspectorCollapsed ? "0px" : `${panelSizes.inspector}px`, "--dock-h": bottomCollapsed ? "52px" : `${panelSizes.dock + 12}px` } as CSSProperties}>
         <a className="skip-link" href="#canvas-region">Skip to canvas</a>
 
 
@@ -725,6 +839,8 @@ export default function Workspace() {
               </div>
             </aside>
 
+        {!libraryCollapsed ? panelHandle("library", "panel-resize-v library-resize", "Resize component library", "vertical") : null}
+
         <div className={`floating-card inspector-card${inspectorCollapsed ? " is-collapsed" : ""}`} aria-hidden={inspectorCollapsed || undefined}>
           <Inspector
               node={selectedNode}
@@ -744,12 +860,16 @@ export default function Workspace() {
             />
         </div>
 
+        {!inspectorCollapsed ? panelHandle("inspector", "panel-resize-v inspector-resize", "Resize inspector", "vertical") : null}
+
         {bottomCollapsed ? (
           <div className="bottom-dock-pill">
             <span className="code-value">{documentState.nodes.length} components · {documentState.edges.length} connections{bsMetrics ? ` · p95 ${Math.round(bsMetrics.p95)}ms` : ""}</span>
             <button type="button" className="ui-button ui-button--ghost" onClick={() => setBottomCollapsed(false)}>Show activity panel</button>
           </div>
         ) : (
+          <>
+          {panelHandle("dock", "panel-resize-h dock-resize", "Resize activity panel", "horizontal")}
           <section className="bottom-panel bottom-dock" aria-label="Workspace activity">
                   <TabsRoot value={bottomTab} onValueChange={(v) => setBottomTab(String(v))}>
                     <div className="bottom-panel-head">
@@ -959,6 +1079,7 @@ export default function Workspace() {
                     </TabsPanel>
                   </TabsRoot>
                 </section>
+          </>
         )}
 
 
