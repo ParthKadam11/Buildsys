@@ -1,0 +1,464 @@
+"use client";
+
+import { Accordion } from "@base-ui/react/accordion";
+import { ContextMenu as BaseContextMenu } from "@base-ui/react/context-menu";
+import { Dialog as BaseDialog } from "@base-ui/react/dialog";
+import { Menu as BaseMenu } from "@base-ui/react/menu";
+import { Popover as BasePopover } from "@base-ui/react/popover";
+import { Select as BaseSelect } from "@base-ui/react/select";
+import { Switch as BaseSwitch } from "@base-ui/react/switch";
+import { Tabs as BaseTabs } from "@base-ui/react/tabs";
+import { Tooltip as BaseTooltip } from "@base-ui/react/tooltip";
+import type * as React from "react";
+import { useId, type ButtonHTMLAttributes, type ComponentProps, type ReactNode } from "react";
+import { Check, ChevronDown } from "lucide-react";
+import { clsx } from "clsx";
+
+export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";
+
+interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+  variant?: ButtonVariant;
+  loading?: boolean;
+}
+
+function usePointerFeedback(disabled: boolean | undefined) {
+  return {
+    onPointerDown(event: React.PointerEvent<HTMLButtonElement>) {
+      if (!disabled && event.button === 0) {
+        event.currentTarget.dataset.pointerPressed = "true";
+        event.currentTarget.setPointerCapture(event.pointerId);
+      }
+    },
+    onPointerUp(event: React.PointerEvent<HTMLButtonElement>) {
+      delete event.currentTarget.dataset.pointerPressed;
+    },
+    onPointerCancel(event: React.PointerEvent<HTMLButtonElement>) {
+      delete event.currentTarget.dataset.pointerPressed;
+    },
+    onLostPointerCapture(event: React.PointerEvent<HTMLButtonElement>) {
+      delete event.currentTarget.dataset.pointerPressed;
+    },
+    onBlur(event: React.FocusEvent<HTMLButtonElement>) {
+      delete event.currentTarget.dataset.pointerPressed;
+    },
+  };
+}
+
+export function Button({ variant = "secondary", className, disabled, loading = false, ...props }: ButtonProps) {
+  const unavailable = disabled || loading;
+  const feedback = usePointerFeedback(unavailable);
+  return (
+    <button
+      {...props}
+      {...feedback}
+      className={clsx("ui-button", `ui-button--${variant}`, className)}
+      aria-busy={loading || undefined}
+      disabled={unavailable}
+    />
+  );
+}
+
+interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+  "aria-label": string;
+  active?: boolean;
+}
+
+export function IconButton({ className, disabled, active = false, ...props }: IconButtonProps) {
+  const feedback = usePointerFeedback(disabled);
+  return (
+    <button
+      {...props}
+      {...feedback}
+      className={clsx("ui-icon-button", className)}
+      data-active={active || undefined}
+      disabled={disabled}
+      type={props.type ?? "button"}
+    />
+  );
+}
+
+export function ToolbarButton({
+  className,
+  active = false,
+  disabled,
+  ...props
+}: IconButtonProps) {
+  const feedback = usePointerFeedback(disabled);
+  return (
+    <button
+      {...props}
+      {...feedback}
+      className={clsx("ui-toolbar-button", className)}
+      aria-pressed={active}
+      disabled={disabled}
+      type={props.type ?? "button"}
+    />
+  );
+}
+
+export function Badge({
+  children,
+  tone,
+  className,
+}: {
+  children: ReactNode;
+  tone?: "neutral" | "success" | "warning" | "danger" | "accent";
+  className?: string;
+}) {
+  return <span className={clsx("ui-badge", tone && tone !== "neutral" && `ui-badge--${tone}`, className)}>{children}</span>;
+}
+
+interface TextFieldProps extends Omit<React.InputHTMLAttributes<HTMLInputElement>, "size"> {
+  label: string;
+  error?: string;
+  hint?: string;
+  inputClassName?: string;
+}
+
+export function TextField({ label, error, hint, id, inputClassName, ...props }: TextFieldProps) {
+  const generatedId = useId();
+  const inputId = id ?? generatedId;
+  const descriptionId = `${inputId}-description`;
+  const errorId = `${inputId}-error`;
+  return (
+    <div className="ui-field">
+      <label htmlFor={inputId}>{label}</label>
+      <input
+        {...props}
+        id={inputId}
+        className={clsx("ui-input", inputClassName)}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? errorId : hint ? descriptionId : undefined}
+      />
+      {hint && !error ? <span id={descriptionId} className="field-hint">{hint}</span> : null}
+      {error ? <span id={errorId} className="field-error">{error}</span> : null}
+    </div>
+  );
+}
+
+interface NumberFieldProps extends Omit<React.InputHTMLAttributes<HTMLInputElement>, "type" | "size"> {
+  label: string;
+  suffix?: string;
+  error?: string;
+  hint?: string;
+}
+
+export function NumberField({ label, suffix, error, hint, id, className, ...props }: NumberFieldProps) {
+  const generatedId = useId();
+  const inputId = id ?? generatedId;
+  const descriptionId = `${inputId}-description`;
+  const errorId = `${inputId}-error`;
+  return (
+    <div className="ui-field">
+      <label htmlFor={inputId}>{label}</label>
+      <div className="ui-number-wrap">
+        <input
+          {...props}
+          id={inputId}
+          type="number"
+          className={clsx("ui-input ui-number-input", className)}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? errorId : hint ? descriptionId : undefined}
+        />
+        {suffix ? <span className="ui-number-suffix">{suffix}</span> : null}
+      </div>
+      {hint && !error ? <span id={descriptionId} className="field-hint">{hint}</span> : null}
+      {error ? <span id={errorId} className="field-error">{error}</span> : null}
+    </div>
+  );
+}
+
+interface SelectFieldProps {
+  label: string;
+  options: ReadonlyArray<{ label: string; value: string }>;
+  value?: string;
+  defaultValue?: string;
+  name?: string;
+  hint?: string;
+  error?: string;
+  disabled?: boolean;
+  required?: boolean;
+  onValueChange?: (value: string) => void;
+}
+
+export function SelectField({
+  label,
+  options,
+  value,
+  defaultValue,
+  name,
+  hint,
+  error,
+  disabled,
+  required,
+  onValueChange,
+}: SelectFieldProps) {
+  const generatedId = useId();
+  const descriptionId = `${generatedId}-description`;
+  const errorId = `${generatedId}-error`;
+  return (
+    <div className="ui-field">
+      <BaseSelect.Root
+        items={options}
+        value={value}
+        defaultValue={defaultValue}
+        onValueChange={(nextValue) => {
+          if (typeof nextValue === "string") onValueChange?.(nextValue);
+        }}
+        name={name}
+        disabled={disabled}
+        required={required}
+      >
+        <BaseSelect.Label className="ui-field-label">{label}</BaseSelect.Label>
+        <BaseSelect.Trigger
+          className="ui-select-trigger"
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? errorId : hint ? descriptionId : undefined}
+        >
+          <BaseSelect.Value placeholder="Choose an option" />
+          <BaseSelect.Icon><ChevronDown size={16} aria-hidden="true" /></BaseSelect.Icon>
+        </BaseSelect.Trigger>
+        <BaseSelect.Portal>
+          <BaseSelect.Positioner className="ui-select-positioner" sideOffset={4}>
+            <BaseSelect.Popup className="ui-select-popup">
+              <BaseSelect.List className="ui-select-list">
+                {options.map((option) => (
+                  <BaseSelect.Item key={option.value} value={option.value} className="ui-select-item">
+                    <BaseSelect.ItemIndicator className="ui-select-indicator"><Check size={14} aria-hidden="true" /></BaseSelect.ItemIndicator>
+                    <BaseSelect.ItemText>{option.label}</BaseSelect.ItemText>
+                  </BaseSelect.Item>
+                ))}
+              </BaseSelect.List>
+            </BaseSelect.Popup>
+          </BaseSelect.Positioner>
+        </BaseSelect.Portal>
+      </BaseSelect.Root>
+      {hint && !error ? <span id={descriptionId} className="field-hint">{hint}</span> : null}
+      {error ? <span id={errorId} className="field-error">{error}</span> : null}
+    </div>
+  );
+}
+
+export function SliderField({
+  label,
+  value,
+  min,
+  max,
+  step,
+  onChange,
+  unit,
+  id,
+}: {
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  step?: number;
+  unit?: string;
+  id?: string;
+  onChange: (value: number) => void;
+}) {
+  const generatedId = useId();
+  const inputId = id ?? generatedId;
+  return (
+    <div className="ui-field">
+      <label htmlFor={inputId} className="slider-label">
+        <span>{label}</span>
+        <output className="code-value" htmlFor={inputId}>{value}{unit ? ` ${unit}` : ""}</output>
+      </label>
+      <input
+        id={inputId}
+        className="ui-range"
+        type="range"
+        value={value}
+        min={min}
+        max={max}
+        step={step}
+        onChange={(event) => onChange(Number(event.currentTarget.value))}
+      />
+    </div>
+  );
+}
+
+export function SwitchField({
+  label,
+  checked,
+  onCheckedChange,
+  disabled,
+}: {
+  label: string;
+  checked: boolean;
+  onCheckedChange: (checked: boolean) => void;
+  disabled?: boolean;
+}) {
+  return (
+    <div className="ui-switch-row">
+      <span>{label}</span>
+      <BaseSwitch.Root
+        checked={checked}
+        onCheckedChange={onCheckedChange}
+        disabled={disabled}
+        className="ui-switch"
+        aria-label={label}
+      >
+        <BaseSwitch.Thumb className="ui-switch-thumb" />
+      </BaseSwitch.Root>
+    </div>
+  );
+}
+
+export function SegmentedControl<T extends string>({
+  label,
+  value,
+  options,
+  onValueChange,
+}: {
+  label: string;
+  value: T;
+  options: ReadonlyArray<{ label: string; value: T }>;
+  onValueChange: (value: T) => void;
+}) {
+  return (
+    <div className="ui-segmented" role="group" aria-label={label}>
+      {options.map((option) => (
+        <button
+          key={option.value}
+          type="button"
+          className="ui-segment-button"
+          aria-pressed={value === option.value}
+          onClick={() => onValueChange(option.value)}
+        >
+          {option.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function TreeRow({
+  children,
+  selected = false,
+  depth = 0,
+  className,
+  ...props
+}: ButtonHTMLAttributes<HTMLButtonElement> & { selected?: boolean; depth?: number }) {
+  return (
+    <button
+      {...props}
+      type={props.type ?? "button"}
+      className={clsx("ui-tree-row", className)}
+      data-selected={selected}
+      style={{ paddingInlineStart: `calc(var(--space-2) + ${depth} * var(--space-4))`, ...props.style }}
+    >
+      {children}
+    </button>
+  );
+}
+
+export function AccordionSection({
+  title,
+  children,
+  defaultOpen = false,
+}: {
+  title: string;
+  children: ReactNode;
+  defaultOpen?: boolean;
+}) {
+  return (
+    <details className="ui-accordion" open={defaultOpen || undefined}>
+      <summary>{title}</summary>
+      <div className="ui-accordion-content">{children}</div>
+    </details>
+  );
+}
+
+export const MenuRoot = BaseMenu.Root;
+export const MenuPortal = BaseMenu.Portal;
+export const MenuTrigger = BaseMenu.Trigger;
+export const MenuPositioner = BaseMenu.Positioner;
+export const MenuSeparator = BaseMenu.Separator;
+
+export function MenuPopup({ className, ...props }: ComponentProps<typeof BaseMenu.Popup>) {
+  return <BaseMenu.Popup {...props} className={clsx("ui-menu-popup", className)} />;
+}
+
+export function MenuItem({ className, ...props }: ComponentProps<typeof BaseMenu.Item>) {
+  return <BaseMenu.Item {...props} className={clsx("ui-menu-item", className)} />;
+}
+
+export const ContextMenuRoot = BaseContextMenu.Root;
+export const ContextMenuTrigger = BaseContextMenu.Trigger;
+export const ContextMenuPortal = BaseContextMenu.Portal;
+export const ContextMenuPositioner = BaseContextMenu.Positioner;
+export const ContextMenuSeparator = BaseContextMenu.Separator;
+
+export function ContextMenuPopup({ className, ...props }: ComponentProps<typeof BaseContextMenu.Popup>) {
+  return <BaseContextMenu.Popup {...props} className={clsx("ui-context-popup", className)} />;
+}
+
+export function ContextMenuItem({ className, ...props }: ComponentProps<typeof BaseContextMenu.Item>) {
+  return <BaseContextMenu.Item {...props} className={clsx("ui-context-item", className)} />;
+}
+
+export const PopoverRoot = BasePopover.Root;
+export const PopoverTrigger = BasePopover.Trigger;
+export const PopoverPortal = BasePopover.Portal;
+export const PopoverPositioner = BasePopover.Positioner;
+
+export function PopoverPopup({ className, ...props }: ComponentProps<typeof BasePopover.Popup>) {
+  return <BasePopover.Popup {...props} className={clsx("ui-popover-popup", className)} />;
+}
+
+export const DialogRoot = BaseDialog.Root;
+export const DialogTrigger = BaseDialog.Trigger;
+export const DialogClose = BaseDialog.Close;
+export const DialogPortal = BaseDialog.Portal;
+
+export function DialogBackdrop({ className, ...props }: ComponentProps<typeof BaseDialog.Backdrop>) {
+  return <BaseDialog.Backdrop {...props} className={clsx("ui-dialog-backdrop", className)} />;
+}
+
+export function DialogPopup({ className, ...props }: ComponentProps<typeof BaseDialog.Popup>) {
+  return <BaseDialog.Popup {...props} className={clsx("ui-dialog-popup", className)} />;
+}
+
+export function DialogTitle({ className, ...props }: ComponentProps<typeof BaseDialog.Title>) {
+  return <BaseDialog.Title {...props} className={clsx("ui-dialog-title", className)} />;
+}
+
+export const DialogDescription = BaseDialog.Description;
+export const TooltipProvider = BaseTooltip.Provider;
+export const TooltipRoot = BaseTooltip.Root;
+export const TooltipTrigger = BaseTooltip.Trigger;
+export const TooltipPortal = BaseTooltip.Portal;
+export const TooltipPositioner = BaseTooltip.Positioner;
+
+export function TooltipPopup({ className, ...props }: ComponentProps<typeof BaseTooltip.Popup>) {
+  return <BaseTooltip.Popup {...props} className={clsx("ui-tooltip-popup", className)} />;
+}
+
+export const TabsRoot = BaseTabs.Root;
+export const TabsPanel = BaseTabs.Panel;
+
+export function TabsList({ className, ...props }: ComponentProps<typeof BaseTabs.List>) {
+  return <BaseTabs.List {...props} className={clsx("ui-tabs-list", className)} />;
+}
+
+export function TabsTab({ className, ...props }: ComponentProps<typeof BaseTabs.Tab>) {
+  return <BaseTabs.Tab {...props} className={clsx("ui-tabs-tab", className)} />;
+}
+
+export function TabsIndicator({ className, ...props }: ComponentProps<typeof BaseTabs.Indicator>) {
+  return <BaseTabs.Indicator {...props} className={clsx("ui-tabs-indicator", className)} />;
+}
+
+export function SurfaceLabel({ children, className }: { children: ReactNode; className?: string }) {
+  return <div className={clsx("ui-label", className)}>{children}</div>;
+}
+
+export function useFieldId(prefix: string) {
+  const id = useId();
+  return `${prefix}-${id}`;
+}
+
+export const BaseAccordion = Accordion;

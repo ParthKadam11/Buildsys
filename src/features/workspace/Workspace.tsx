@@ -1,0 +1,1329 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
+import { Group, Panel, Separator, type PanelImperativeHandle } from "react-resizable-panels";
+import {
+  Activity, Box, Check, Cog, Copy, Database, Download, Gauge, GaugeCircle, Globe2, Keyboard,
+  ListEnd, Loader2, Magnet, Monitor, MoreHorizontal, Network, PackageOpen, PanelBottom,
+  PanelLeft, PanelRight, Pause, Play, Plus, Redo2, RotateCcw, Search, Server, ShieldAlert, Trash2, Undo2, Waypoints,
+  Workflow, X, Zap, type LucideIcon,
+} from "lucide-react";
+import type { ArchflowEdge, ArchflowNode, ComponentDefinition, WorkspaceDocument } from "../../lib/domain";
+import { componentCategories } from "../../lib/domain";
+import { componentRegistry, getComponentDefinition } from "../../lib/registry";
+import { createExampleArchitecture } from "../../lib/example";
+import { createBrowserWorkspaceStorage, type WorkspaceStorageAdapter } from "../../lib/storage";
+import { createArchflowEdge, createNodeFromRegistry, duplicateSelectedNodes, isValidConnection } from "../../lib/workspace-actions";
+import { useWorkspaceStore } from "../../store/workspace";
+import { BreakscaleAdapter, ourTypeForTheirKind, theirKindFor, type BreakscaleHandle, type BsMetrics } from "../canvas/BreakscaleAdapter";
+import {
+  AccordionSection, Badge, Button, DialogBackdrop, DialogClose, DialogDescription, DialogPopup,
+  DialogPortal, DialogRoot, DialogTitle, IconButton, MenuItem, MenuPopup, MenuPortal, MenuPositioner,
+  MenuRoot, MenuSeparator, MenuTrigger, NumberField, SegmentedControl, SelectField, SliderField, SurfaceLabel,
+  TextField, ToolbarButton, TooltipPopup, TooltipPortal, TooltipPositioner, TooltipProvider,
+  TooltipRoot, TooltipTrigger, TabsIndicator, TabsList, TabsPanel, TabsRoot, TabsTab,
+} from "../../components/ui/primitives";
+import { notify } from "../../components/ui/toasts";
+import { CanvasErrorBoundary } from "../../components/ui/canvas-boundary";
+import type { NodeSimStats, SimFault, SimResult } from "../../lib/sim/engine";
+
+const ICONS: Record<string, LucideIcon> = {
+  Monitor, Network, Waypoints, Server, Cog, Zap, Database, Copy, Gauge,
+  ListEnd, Workflow, PackageOpen, Globe2, GaugeCircle, ShieldAlert, Box,
+};
+
+export function componentIcon(type: string): LucideIcon {
+  return ICONS[getComponentDefinition(type)?.icon ?? "Box"] ?? Box;
+}
+
+function ComponentGlyph({ type, size = 16 }: { type: string; size?: number }) {
+  const Glyph = ICONS[getComponentDefinition(type)?.icon ?? "Box"] ?? Box;
+  return <Glyph size={size} aria-hidden="true" />;
+}
+
+function uid(prefix: string) {
+  return `${prefix}-${Date.now()}-${Math.round(Math.random() * 1e9).toString(36)}`;
+}
+
+const PANEL_KEY = "archflow.panels.v1";
+
+type PanelsLayout = { horizontal?: Record<string, number>; center?: Record<string, number> };
+
+function readPanelLayout(): PanelsLayout {
+  try {
+    const raw = window.localStorage.getItem(PANEL_KEY);
+    return raw ? (JSON.parse(raw) as PanelsLayout) : {};
+  } catch { return {}; }
+}
+
+function savePanelLayout(layout: PanelsLayout) {
+  try { window.localStorage.setItem(PANEL_KEY, JSON.stringify(layout)); } catch { /* storage unavailable */ }
+}
+
+function formatTime(ts: number) {
+  return new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit", second: "2-digit" }).format(ts);
+}
+
+function LearningList({ title, items }: { title: string; items: string[] }) {
+  if (items.length === 0) return null;
+  return (
+    <div className="learning-group">
+      <SurfaceLabel>{title}</SurfaceLabel>
+      <ul>{items.map((item) => <li key={item}>{item}</li>)}</ul>
+    </div>
+  );
+}
+
+export default function Workspace() {
+  const documentState = useWorkspaceStore((s) => s.document);
+  const hydrated = useWorkspaceStore((s) => s.hydrated);
+  const saveStatus = useWorkspaceStore((s) => s.saveStatus);
+  const saveError = useWorkspaceStore((s) => s.saveError);
+  const activity = useWorkspaceStore((s) => s.activity);
+  const pastLen = useWorkspaceStore((s) => s.past.length);
+  const futureLen = useWorkspaceStore((s) => s.future.length);
+
+  const storageRef = useRef<WorkspaceStorageAdapter | null>(null);
+  const adapterRef = useRef<BreakscaleHandle | null>(null);
+  const canvasSafeRef = useRef<HTMLDivElement | null>(null);
+  const dragBaselineRef = useRef<WorkspaceDocument | null>(null);
+  const libraryRef = useRef<PanelImperativeHandle>(null);
+  const inspectorRef = useRef<PanelImperativeHandle>(null);
+  const bottomRef = useRef<PanelImperativeHandle>(null);
+  const panelsRef = useRef<PanelsLayout>({});
+
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [selectedEdgeIds, setSelectedEdgeIds] = useState<string[]>([]);
+  const [search, setSearch] = useState("");
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [confirm, setConfirm] = useState<null | { kind: "example" | "clear" }>(null);
+  const [libraryCollapsed, setLibraryCollapsed] = useState(false);
+  const [inspectorCollapsed, setInspectorCollapsed] = useState(false);
+  const [bottomCollapsed, setBottomCollapsed] = useState(false);
+  const [panelLayout, setPanelLayout] = useState<PanelsLayout>({});
+  const [saveNonce, setSaveNonce] = useState(0);
+  const [bottomTab, setBottomTab] = useState("activity");
+  const [simRps, setSimRps] = useState(100);
+  const [simDuration, setSimDuration] = useState(30);
+  const [simSeed, setSimSeed] = useState(42);
+  const [simTimeoutMs, setSimTimeoutMs] = useState(0);
+  const [simRetries, setSimRetries] = useState(0);
+  const [faultNodeId, setFaultNodeId] = useState("");
+  const [faultType, setFaultType] = useState<SimFault["type"]>("crash");
+  const [faultFrom, setFaultFrom] = useState(5);
+  const [faultTo, setFaultTo] = useState(15);
+  const [simResult, setSimResult] = useState<SimResult | null>(null);
+  const [simLoading, setSimLoading] = useState(false);
+  const [simError, setSimError] = useState<string | null>(null);
+  const [liveStatus, setLiveStatus] = useState<"idle" | "running" | "paused" | "finished">("idle");
+  const [bsMetrics, setBsMetrics] = useState<BsMetrics | null>(null);
+  const bsMetricsRef = useRef<BsMetrics | null>(null);
+  const [fitSignal, setFitSignal] = useState(0);
+  const [liveSpeed, setLiveSpeed] = useState(4);
+  const [canvasResetKey, setCanvasResetKey] = useState(0);
+
+  /* ---------- persistence ---------- */
+  useEffect(() => {
+    let cancelled = false;
+    const storage = createBrowserWorkspaceStorage();
+    storageRef.current = storage;
+    panelsRef.current = readPanelLayout();
+    if (!cancelled) setPanelLayout(panelsRef.current);
+    useWorkspaceStore.getState().setSaveStatus("loading");
+    void storage.load().then((result) => {
+      if (cancelled) return;
+      if (result.status === "ok") {
+        useWorkspaceStore.getState().replaceDocument(result.document);
+        setSelectedIds(result.document.selectedNodeId ? [result.document.selectedNodeId] : []);
+        useWorkspaceStore.getState().addActivity({ kind: "loaded", message: `Workspace "${result.document.name}" loaded from this browser.` });
+        useWorkspaceStore.getState().setSaveStatus("saved");
+      } else if (result.status === "empty") {
+        useWorkspaceStore.getState().setSaveStatus("idle");
+        useWorkspaceStore.getState().addActivity({ kind: "loaded", message: "New workspace started. Changes save automatically in this browser." });
+      } else {
+        useWorkspaceStore.getState().setSaveStatus("error", result.message);
+        useWorkspaceStore.getState().addActivity({ kind: "error", message: result.message });
+      }
+      useWorkspaceStore.getState().setHydrated(true);
+    });
+    return () => { cancelled = true; };
+  }, []);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    const handle = window.setTimeout(() => {
+      const storage = storageRef.current;
+      if (!storage) return;
+      useWorkspaceStore.getState().setSaveStatus("saving");
+      void storage.save(useWorkspaceStore.getState().document).then((result) => {
+        if (result.status === "ok") {
+          useWorkspaceStore.getState().setSaveStatus("saved");
+        } else {
+          useWorkspaceStore.getState().setSaveStatus("error", result.message);
+          useWorkspaceStore.getState().addActivity({ kind: "error", message: result.message });
+        }
+      });
+    }, 500);
+    return () => window.clearTimeout(handle);
+  }, [documentState, hydrated, saveNonce]);
+
+  useEffect(() => {
+    if (!hydrated || window.innerWidth >= 900) return;
+    libraryRef.current?.collapse();
+    inspectorRef.current?.collapse();
+  }, [hydrated]);
+
+  const selectedNode = useMemo(() => {
+    if (selectedIds.length !== 1) return undefined;
+    return documentState.nodes.find((n) => n.id === selectedIds[0]);
+  }, [documentState.nodes, selectedIds]);
+
+  const selectedEdge = useMemo(() => {
+    if (selectedEdgeIds.length !== 1) return undefined;
+    return documentState.edges.find((e) => e.id === selectedEdgeIds[0]);
+  }, [documentState.edges, selectedEdgeIds]);
+
+  /* ---------- actions ---------- */
+  const addNode = useCallback((type: string, position: { x: number; y: number }) => {
+    const node = createNodeFromRegistry(type, uid("node"), position);
+    if (!node) {
+      notify({ title: `"${type}" is not available in the registry yet`, tone: "error" });
+      return;
+    }
+    const s = useWorkspaceStore.getState();
+    s.setDocument({ ...s.document, nodes: [...s.document.nodes, node], selectedNodeId: node.id, onboardingDismissed: true });
+    setSelectedIds([node.id]);
+    setSelectedEdgeIds([]);
+    s.addActivity({ kind: "node-added", message: `${node.data.label} added to the canvas.` });
+  }, []);
+
+  const addNodeAtCenter = useCallback((type: string) => {
+    const offset = (documentState.nodes.length % 7) * 28;
+    const center = adapterRef.current?.viewCenter();
+    if (center) addNode(type, { x: center.x + offset - 100, y: center.y + offset - 44 });
+    else addNode(type, { x: 120 + offset, y: 120 + offset });
+  }, [addNode, documentState.nodes.length]);
+
+  const deleteNodes = useCallback((ids: string[]) => {
+    if (ids.length === 0) return;
+    const s = useWorkspaceStore.getState();
+    const labels = ids.map((id) => documentState.nodes.find((n) => n.id === id)?.data.label ?? "Component").filter(Boolean);
+    ids.forEach((id) => s.removeNode(id));
+    setSelectedIds((prev) => prev.filter((id) => !ids.includes(id)));
+    s.addActivity({ kind: "node-removed", message: `${labels.join(", ")} removed.` });
+    notify({
+      title: ids.length === 1 ? `${labels[0]} removed` : `${ids.length} components removed`,
+      tone: "neutral",
+      action: { label: "Undo", onClick: () => { useWorkspaceStore.getState().undo(); } },
+    });
+  }, [documentState.nodes]);
+
+  const deleteSelected = useCallback(() => {
+    if (selectedEdgeIds.length > 0) {
+      const s = useWorkspaceStore.getState();
+      selectedEdgeIds.forEach((id) => s.removeEdge(id));
+      s.addActivity({ kind: "edge-removed", message: `${selectedEdgeIds.length} connection${selectedEdgeIds.length === 1 ? "" : "s"} removed.` });
+      notify({ title: "Connection removed", action: { label: "Undo", onClick: () => useWorkspaceStore.getState().undo() } });
+      setSelectedEdgeIds([]);
+      return;
+    }
+    if (selectedIds.length > 0) deleteNodes(selectedIds);
+  }, [deleteNodes, selectedEdgeIds, selectedIds]);
+
+  const duplicateSelection = useCallback(() => {
+    if (selectedIds.length === 0) return;
+    const s = useWorkspaceStore.getState();
+    const next = duplicateSelectedNodes(s.document, selectedIds, (i) => uid(`node-copy-${i}`));
+    s.setDocument(next);
+    const added = next.nodes.filter((n) => !documentState.nodes.some((o) => o.id === n.id));
+    if (added.length > 0) {
+      setSelectedIds(added.map((n) => n.id));
+      setSelectedEdgeIds([]);
+    }
+    s.addActivity({ kind: "node-added", message: `${added.length} component${added.length === 1 ? "" : "s"} duplicated.` });
+  }, [documentState.nodes, selectedIds]);
+
+  const loadExample = useCallback(() => {
+    const example = createExampleArchitecture();
+    useWorkspaceStore.getState().replaceDocument({ ...example, onboardingDismissed: true });
+    setSelectedIds([]);
+    setSelectedEdgeIds([]);
+    useWorkspaceStore.getState().addActivity({ kind: "loaded", message: "Example web architecture loaded." });
+    notify({ title: "Example architecture loaded", tone: "success", action: { label: "Undo", onClick: () => useWorkspaceStore.getState().undo() } });
+    setFitSignal((n) => n + 1);
+  }, []);
+
+  const clearCanvas = useCallback(() => {
+    const s = useWorkspaceStore.getState();
+    s.setDocument({ ...s.document, nodes: [], edges: [], selectedNodeId: null });
+    setSelectedIds([]);
+    setSelectedEdgeIds([]);
+    s.addActivity({ kind: "node-removed", message: "Canvas cleared." });
+    notify({ title: "Canvas cleared", action: { label: "Undo", onClick: () => useWorkspaceStore.getState().undo() } });
+  }, []);
+
+  const runSimulation = useCallback(async () => {
+    setSimLoading(true);
+    setSimError(null);
+    setBottomTab("simulation");
+    bottomRef.current?.expand();
+    const faults: SimFault[] = faultNodeId && faultTo > faultFrom
+      ? [{ nodeId: faultNodeId, type: faultType, fromSec: Math.max(0, faultFrom), toSec: Math.min(faultTo, simDuration) }]
+      : [];
+    try {
+      const response = await fetch("/api/simulate", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          document: useWorkspaceStore.getState().document,
+          trafficRps: simRps,
+          durationSec: simDuration,
+          seed: simSeed,
+          timeoutMs: simTimeoutMs,
+          maxRetries: simRetries,
+          faults,
+        }),
+      });
+      const json = (await response.json()) as SimResult & { error?: string; details?: string[] };
+      if (!response.ok) {
+        throw new Error(json.details?.length ? `${json.error} ${json.details.join("; ")}` : (json.error ?? "Simulation failed."));
+      }
+      setSimResult(json);
+      useWorkspaceStore.getState().addActivity({
+        kind: "simulation",
+        message: `Simulated ${json.summary.offered.toLocaleString()} requests: ${json.summary.completed.toLocaleString()} completed, ${(json.summary.successRate * 100).toFixed(1)}% success, p95 ${Math.round(json.summary.p95Ms)}ms.`,
+      });
+      notify({
+        title: "Simulation complete",
+        description: `${json.summary.completed.toLocaleString()} completed · p95 ${Math.round(json.summary.p95Ms)}ms${json.summary.bottleneckLabel ? ` · bottleneck: ${json.summary.bottleneckLabel}` : ""}`,
+        tone: json.summary.successRate >= 0.9 ? "success" : "neutral",
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Simulation failed. Check the canvas and try again.";
+      setSimError(message);
+      useWorkspaceStore.getState().addActivity({ kind: "error", message });
+      notify({ title: message, tone: "error" });
+    } finally {
+      setSimLoading(false);
+    }
+  }, [faultFrom, faultNodeId, faultTo, faultType, simDuration, simRetries, simRps, simSeed, simTimeoutMs]);
+
+  const startLive = useCallback(() => {
+    if (liveStatus === "paused") {
+      setLiveStatus("running");
+      return;
+    }
+    setBsMetrics(null);
+    bsMetricsRef.current = null;
+    setCanvasResetKey((k) => k + 1);
+    setLiveStatus("running");
+    setBottomTab("simulation");
+    bottomRef.current?.expand();
+    useWorkspaceStore.getState().addActivity({ kind: "simulation", message: `Live simulation started at ${simRps} rps (seed ${simSeed}).` });
+  }, [liveStatus, simRps, simSeed]);
+
+  const resetLive = useCallback(() => {
+    setLiveStatus("idle");
+    setBsMetrics(null);
+    bsMetricsRef.current = null;
+    setCanvasResetKey((k) => k + 1);
+  }, []);
+
+  const injectLiveFault = useCallback((type: "crash" | "slow") => {
+    if (!selectedNode) {
+      notify({ title: "Select a component on the canvas first, then inject the fault.", tone: "error" });
+      return;
+    }
+    adapterRef.current?.injectFault(selectedNode.id, type);
+    useWorkspaceStore.getState().addActivity({
+      kind: "simulation",
+      message: `${type === "crash" ? "Crashed" : "Slowed"} ${selectedNode.data.label}.`,
+    });
+    notify({ title: `${selectedNode.data.label}: ${type} injected`, tone: "neutral" });
+  }, [selectedNode]);
+
+  const healLiveFaults = useCallback(() => {
+    adapterRef.current?.healAll();
+    notify({ title: "Active faults cleared", tone: "neutral" });
+  }, []);
+
+  const handleLiveFinished = useCallback(() => {
+    setLiveStatus("finished");
+    const m = bsMetricsRef.current;
+    useWorkspaceStore.getState().addActivity({
+      kind: "simulation",
+      message: `Live run finished: ${(m ? Math.round(m.goodputRps * (m.timeMs / 1000)) : 0).toLocaleString()} ok, ${(m?.totalFailed ?? 0).toLocaleString()} failed, p95 ${Math.round(m?.p95 ?? 0)}ms.`,
+    });
+  }, []);
+
+  /* ---------- BreakScale canvas callbacks ---------- */
+  const handleBsSelection = useCallback((ids: ReadonlySet<string>) => {
+    const doc = useWorkspaceStore.getState().document;
+    setSelectedIds(doc.nodes.filter((n) => ids.has(n.id)).map((n) => n.id));
+    setSelectedEdgeIds(doc.edges.filter((e) => ids.has(e.id)).map((e) => e.id));
+  }, []);
+
+  const handleBsMoveStart = useCallback(() => {
+    dragBaselineRef.current = useWorkspaceStore.getState().document;
+  }, []);
+
+  const handleBsMove = useCallback((id: string, x: number, y: number) => {
+    useWorkspaceStore.setState((state) => ({
+      document: {
+        ...state.document,
+        nodes: state.document.nodes.map((n) => (n.id === id ? { ...n, position: { x, y } } : n)),
+      },
+    }));
+  }, []);
+
+  const handleBsMoveEnd = useCallback(() => {
+    const base = dragBaselineRef.current;
+    dragBaselineRef.current = null;
+    if (!base) return;
+    const cur = useWorkspaceStore.getState().document;
+    if (JSON.stringify(base) !== JSON.stringify(cur)) {
+      useWorkspaceStore.getState().replaceDocument(base);
+      useWorkspaceStore.getState().setDocument(cur);
+    }
+  }, []);
+
+  const handleBsConnect = useCallback((fromId: string, toId: string) => {
+    const store = useWorkspaceStore.getState();
+    const doc = store.document;
+    const from = doc.nodes.find((n) => n.id === fromId);
+    const to = doc.nodes.find((n) => n.id === toId);
+    if (!from || !to) return;
+    if (!isValidConnection(from.data.registryType, to.data.registryType)) {
+      notify({ title: `${from.data.label} cannot connect to ${to.data.label}.`, tone: "error" });
+      return;
+    }
+    if (doc.edges.some((e) => e.source === fromId && e.target === toId)) {
+      notify({ title: "That connection already exists.", tone: "error" });
+      return;
+    }
+    const edge = createArchflowEdge(fromId, toId, `edge-${Date.now()}-${Math.round(Math.random() * 1e6)}`);
+    store.setEdges([...doc.edges, edge]);
+    setSelectedIds([]);
+    setSelectedEdgeIds([edge.id]);
+    store.addActivity({ kind: "edge-added", message: `Connected ${from.data.label} to ${to.data.label}.` });
+  }, []);
+
+  const handleBsDelete = useCallback((nodeIds: readonly string[], edgeIds: readonly string[]) => {
+    if (edgeIds.length > 0) {
+      const store = useWorkspaceStore.getState();
+      edgeIds.forEach((id) => store.removeEdge(id));
+      store.addActivity({ kind: "edge-removed", message: `${edgeIds.length} connection${edgeIds.length === 1 ? "" : "s"} removed.` });
+      setSelectedEdgeIds([]);
+    }
+    if (nodeIds.length > 0) deleteNodes([...nodeIds]);
+  }, [deleteNodes]);
+
+  const requestExample = useCallback(() => {
+    if (documentState.nodes.length > 0) setConfirm({ kind: "example" });
+    else loadExample();
+  }, [documentState.nodes.length, loadExample]);
+
+  const exportJson = useCallback(() => {
+    const blob = new Blob([JSON.stringify(documentState, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${documentState.name.replace(/[^a-z0-9]+/gi, "-").toLowerCase() || "architecture"}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    useWorkspaceStore.getState().addActivity({ kind: "saved", message: "Workspace exported as JSON." });
+  }, [documentState]);
+
+  const updateSelectedNode = useCallback((updater: (node: ArchflowNode) => ArchflowNode) => {
+    if (!selectedNode) return;
+    useWorkspaceStore.getState().updateNode(selectedNode.id, updater);
+  }, [selectedNode]);
+
+  /* ---------- keyboard ---------- */
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      const typing = !!target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable);
+      if (typing || shortcutsOpen || confirm) return;
+      const mod = event.metaKey || event.ctrlKey;
+      if (mod && event.key.toLowerCase() === "z") { event.preventDefault(); if (event.shiftKey) useWorkspaceStore.getState().redo(); else useWorkspaceStore.getState().undo(); }
+      else if (mod && event.key.toLowerCase() === "y") { event.preventDefault(); useWorkspaceStore.getState().redo(); }
+      else if (mod && event.key.toLowerCase() === "d") { event.preventDefault(); duplicateSelection(); }
+      else if (mod && event.key.toLowerCase() === "s") { event.preventDefault(); setSaveNonce((n) => n + 1); notify({ title: "Saving workspace", tone: "neutral" }); }
+      else if (mod && event.key === "/") { event.preventDefault(); setShortcutsOpen(true); }
+      else if (event.key.toLowerCase() === "f") { setFitSignal((n) => n + 1); }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [confirm, deleteSelected, duplicateSelection, shortcutsOpen]);
+
+  const filteredRegistry = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return componentRegistry.filter((c) => !q || `${c.name} ${c.category} ${c.description}`.toLowerCase().includes(q));
+  }, [search]);
+
+  const saveBadge = saveStatus === "saving" || saveStatus === "loading"
+    ? <Badge><Loader2 size={14} aria-hidden="true" /> {saveStatus === "loading" ? "Loading workspace" : "Saving"}</Badge>
+    : saveStatus === "saved"
+      ? <Badge tone="success"><Check size={14} aria-hidden="true" /> Saved locally</Badge>
+      : saveStatus === "error"
+        ? <Badge tone="danger">Save failed</Badge>
+        : <Badge>Not saved yet</Badge>;
+
+  const selectionSet = useMemo(
+    () => new Set([...selectedIds, ...selectedEdgeIds]),
+    [selectedIds, selectedEdgeIds],
+  );
+
+  if (!hydrated) {
+    return (
+      <div className="workspace-loading" role="status">
+        <Loader2 size={18} aria-hidden="true" /> <span>Loading workspace...</span>
+      </div>
+    );
+  }
+
+  const definition = selectedNode ? getComponentDefinition(selectedNode.data.registryType) : undefined;
+
+  return (
+    <TooltipProvider delay={500} closeDelay={0}>
+      <div className="workspace-shell">
+        <a className="skip-link" href="#canvas-region">Skip to canvas</a>
+
+        {/* ---------- header ---------- */}
+        <header className="workspace-header">
+          <div className="header-group header-group-left">
+          <div className="header-brand">
+            <span className="brand-mark" aria-hidden="true"><Workflow size={16} /></span>
+            <span className="brand-name">Archflow</span>
+          </div>
+
+          <label className="sr-only" htmlFor="workspace-name">Workspace name</label>
+          <input
+            id="workspace-name"
+            className="workspace-name-input"
+            key={documentState.name}
+            defaultValue={documentState.name}
+            maxLength={160}
+            onBlur={(e) => {
+              const name = e.currentTarget.value.trim();
+              if (name && name !== documentState.name) {
+                useWorkspaceStore.getState().setWorkspaceName(name);
+                useWorkspaceStore.getState().addActivity({ kind: "saved", message: `Workspace renamed to "${name}".` });
+              } else if (!name) e.currentTarget.value = documentState.name;
+            }}
+            onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
+          />
+
+          <div className="header-save" role="status" aria-live="polite">
+            {saveBadge}
+            {saveStatus === "error" ? (
+              <span className="save-error-text">
+                {saveError} <button type="button" className="save-retry" onClick={() => setSaveNonce((n) => n + 1)}>Retry save</button>
+              </span>
+            ) : null}
+          </div>
+          </div>
+
+          <div className="header-actions header-group">
+            <TooltipRoot>
+              <TooltipTrigger render={<ToolbarButton aria-label="Undo" disabled={pastLen === 0} onClick={() => useWorkspaceStore.getState().undo()}><Undo2 size={16} aria-hidden="true" /></ToolbarButton>} />
+              <TooltipPortal><TooltipPositioner><TooltipPopup>Undo (Ctrl+Z)</TooltipPopup></TooltipPositioner></TooltipPortal>
+            </TooltipRoot>
+            <TooltipRoot>
+              <TooltipTrigger render={<ToolbarButton aria-label="Redo" disabled={futureLen === 0} onClick={() => useWorkspaceStore.getState().redo()}><Redo2 size={16} aria-hidden="true" /></ToolbarButton>} />
+              <TooltipPortal><TooltipPositioner><TooltipPopup>Redo (Ctrl+Shift+Z)</TooltipPopup></TooltipPositioner></TooltipPortal>
+            </TooltipRoot>
+
+            <span className="header-divider" aria-hidden="true" />
+            <TooltipRoot>
+              <TooltipTrigger render={<ToolbarButton aria-label="Toggle snap to grid" active={documentState.snapToGrid} onClick={() => useWorkspaceStore.getState().setSnapToGrid(!documentState.snapToGrid)}><Magnet size={16} aria-hidden="true" /></ToolbarButton>} />
+              <TooltipPortal><TooltipPositioner><TooltipPopup>Snap to grid</TooltipPopup></TooltipPositioner></TooltipPortal>
+            </TooltipRoot>
+
+            <span className="header-divider" aria-hidden="true" />
+            <TooltipRoot>
+              <TooltipTrigger render={<ToolbarButton aria-label={libraryCollapsed ? "Show component library" : "Hide component library"} active={!libraryCollapsed} onClick={() => { if (libraryCollapsed) libraryRef.current?.expand(); else libraryRef.current?.collapse(); }}><PanelLeft size={16} aria-hidden="true" /></ToolbarButton>} />
+              <TooltipPortal><TooltipPositioner><TooltipPopup>Component library</TooltipPopup></TooltipPositioner></TooltipPortal>
+            </TooltipRoot>
+            <TooltipRoot>
+              <TooltipTrigger render={<ToolbarButton aria-label={inspectorCollapsed ? "Show inspector" : "Hide inspector"} active={!inspectorCollapsed} onClick={() => { if (inspectorCollapsed) inspectorRef.current?.expand(); else inspectorRef.current?.collapse(); }}><PanelRight size={16} aria-hidden="true" /></ToolbarButton>} />
+              <TooltipPortal><TooltipPositioner><TooltipPopup>Inspector</TooltipPopup></TooltipPositioner></TooltipPortal>
+            </TooltipRoot>
+            <TooltipRoot>
+              <TooltipTrigger render={<ToolbarButton aria-label={bottomCollapsed ? "Show activity panel" : "Hide activity panel"} active={!bottomCollapsed} onClick={() => { if (bottomCollapsed) bottomRef.current?.expand(); else bottomRef.current?.collapse(); }}><PanelBottom size={16} aria-hidden="true" /></ToolbarButton>} />
+              <TooltipPortal><TooltipPositioner><TooltipPopup>Activity panel</TooltipPopup></TooltipPositioner></TooltipPortal>
+            </TooltipRoot>
+
+            <MenuRoot>
+              <MenuTrigger render={<ToolbarButton aria-label="More workspace actions" />}><MoreHorizontal size={16} aria-hidden="true" /></MenuTrigger>
+              <MenuPortal>
+                <MenuPositioner sideOffset={6} align="end">
+                  <MenuPopup>
+                    <MenuItem onClick={() => exportJson()}><Download size={16} aria-hidden="true" /> Export workspace JSON</MenuItem>
+                    <MenuItem onClick={() => duplicateSelection()} disabled={selectedIds.length === 0}><Copy size={16} aria-hidden="true" /> Duplicate selected</MenuItem>
+                    <MenuItem onClick={() => deleteSelected()} disabled={selectedIds.length === 0 && selectedEdgeIds.length === 0}><Trash2 size={16} aria-hidden="true" /> Delete selected</MenuItem>
+                    <MenuSeparator />
+                    <MenuItem onClick={() => setConfirm({ kind: "clear" })} disabled={documentState.nodes.length === 0}><Trash2 size={16} aria-hidden="true" /> Clear canvas</MenuItem>
+                  </MenuPopup>
+                </MenuPositioner>
+              </MenuPortal>
+            </MenuRoot>
+
+            <TooltipRoot>
+              <TooltipTrigger render={<ToolbarButton aria-label="Keyboard shortcuts" onClick={() => setShortcutsOpen(true)}><Keyboard size={16} aria-hidden="true" /></ToolbarButton>} />
+              <TooltipPortal><TooltipPositioner><TooltipPopup>Shortcuts (Ctrl+/)</TooltipPopup></TooltipPositioner></TooltipPortal>
+            </TooltipRoot>
+            <Button variant="secondary" onClick={requestExample}>Load example</Button>
+            <Button variant="primary" loading={simLoading} onClick={() => void runSimulation()}>Run batch</Button>
+          </div>
+        </header>
+
+        {/* ---------- main panels ---------- */}
+        <Group
+          id="archflow-horizontal"
+          className="workspace-group"
+          defaultLayout={panelLayout.horizontal}
+          onLayoutChanged={(layout) => { panelsRef.current = { ...panelsRef.current, horizontal: layout }; savePanelLayout(panelsRef.current); }}
+          aria-label="Workspace panels"
+        >
+          <Panel
+            id="library"
+            panelRef={libraryRef}
+            defaultSize="264px"
+            minSize="200px"
+            maxSize="360px"
+            collapsible
+            collapsedSize="0%"
+            onResize={(size) => setLibraryCollapsed(size.asPercentage === 0)}
+            className="workspace-panel"
+          >
+            <aside className="side-panel library-panel" aria-label="Component library">
+              <div className="panel-heading">
+                <SurfaceLabel>Components</SurfaceLabel>
+                <IconButton aria-label="Hide component library" onClick={() => libraryRef.current?.collapse()}><PanelLeft size={16} aria-hidden="true" /></IconButton>
+              </div>
+              <div className="library-search">
+                <label className="sr-only" htmlFor="library-search">Search components</label>
+                <div className="search-wrap">
+                  <Search size={16} aria-hidden="true" />
+                  <input
+                    id="library-search"
+                    className="ui-input search-input"
+                    type="search"
+                    placeholder="Search components"
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                  />
+                  {search ? <button type="button" className="search-clear" aria-label="Clear component search" onClick={() => setSearch("")}><X size={14} aria-hidden="true" /></button> : null}
+                </div>
+              </div>
+              <div className="library-scroll">
+                {componentCategories.map((category) => {
+                  const items = filteredRegistry.filter((c) => c.category === category);
+                  if (search && items.length === 0) return null;
+                  return (
+                    <section key={category} className="library-category" aria-label={category}>
+                      <SurfaceLabel className="library-category-title">{category}</SurfaceLabel>
+                      {items.length === 0 ? (
+                        <p className="library-empty-category">{category} components are planned. No components are available in this category yet.</p>
+                      ) : items.map((item) => {
+                        const Icon = componentIcon(item.type);
+                        return (
+                          <div
+                            key={item.type}
+                            className="library-item"
+                            draggable
+                            role="button"
+                            tabIndex={0}
+                            aria-label={`${item.name}. ${item.description}. Activate to add to canvas, or drag onto the canvas.`}
+                            title={`${item.name} - ${item.description}`}
+                            onDragStart={(e: DragEvent) => {
+                              e.dataTransfer.setData("application/archflow-component", item.type);
+                              e.dataTransfer.setData("application/x-breakscale-node", theirKindFor(item.type) ?? item.type);
+                              e.dataTransfer.setData("text/plain", item.type);
+                              e.dataTransfer.effectAllowed = "copy";
+                            }}
+                            onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); addNodeAtCenter(item.type); } }}
+                          >
+                            <span className="library-item-icon" aria-hidden="true"><Icon size={16} /></span>
+                            <span className="library-item-text">
+                              <span className="library-item-name">{item.name}</span>
+                              <span className="library-item-desc">{item.description}</span>
+                            </span>
+                            <button
+                              type="button"
+                              className="ui-icon-button library-add"
+                              aria-label={`Add ${item.name} to canvas`}
+                              title={`Add ${item.name} to canvas`}
+                              onClick={() => addNodeAtCenter(item.type)}
+                            >
+                              <Plus size={16} aria-hidden="true" />
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </section>
+                  );
+                })}
+                {search && filteredRegistry.length === 0 ? (
+                  <div className="library-no-results">
+                    <p>No components match &ldquo;{search}&rdquo;.</p>
+                    <Button variant="ghost" onClick={() => setSearch("")}>Clear search</Button>
+                  </div>
+                ) : null}
+              </div>
+            </aside>
+          </Panel>
+
+          <Separator aria-label="Resize component library panel" />
+
+          <Panel id="center" minSize="320px" className="workspace-panel">
+            <Group
+              id="archflow-center-vertical"
+              orientation="vertical"
+              className="workspace-group"
+              defaultLayout={panelLayout.center}
+              onLayoutChanged={(layout) => { panelsRef.current = { ...panelsRef.current, center: layout }; savePanelLayout(panelsRef.current); }}
+              aria-label="Canvas and activity panels"
+            >
+              <Panel id="canvas-panel" defaultSize="78%" minSize="240px" className="workspace-panel">
+                <main id="canvas-region" className="canvas-region" aria-label="Architecture canvas">
+                  <h1 className="sr-only">Architecture canvas</h1>
+                  <div ref={canvasSafeRef} className="canvas-safe-sentinel" aria-hidden="true" />
+                  <CanvasErrorBoundary resetKey={canvasResetKey} onReset={() => setCanvasResetKey((k) => k + 1)}>
+                  <BreakscaleAdapter
+                    ref={adapterRef}
+                    key={canvasResetKey}
+                    document={documentState}
+                    selection={selectionSet}
+                    running={liveStatus === "running"}
+                    speed={liveSpeed}
+                    trafficRps={simRps}
+                    seed={simSeed}
+                    timeoutMs={simTimeoutMs}
+                    retries={simRetries}
+                    durationSec={simDuration}
+                    fitSignal={fitSignal}
+                    resetKey={canvasResetKey}
+                    onSelectionChange={handleBsSelection}
+                    onMoveNode={handleBsMove}
+                    onMoveStart={handleBsMoveStart}
+                    onMoveEnd={handleBsMoveEnd}
+                    onConnect={handleBsConnect}
+                    onDeleteSelection={handleBsDelete}
+                    onAddNodeByKind={(kind, x, y) => {
+                      const type = ourTypeForTheirKind(kind);
+                      if (!type) {
+                        notify({ title: `"${kind}" is not available in the Archflow registry yet.`, tone: "error" });
+                        return;
+                      }
+                      addNode(type, { x, y });
+                    }}
+                    onRenameNode={(id, label) => {
+                      useWorkspaceStore.getState().updateNode(id, (n) => ({ ...n, data: { ...n.data, label } }));
+                    }}
+                    onMetrics={(m) => { bsMetricsRef.current = m; setBsMetrics(m); }}
+                    onFinished={handleLiveFinished}
+                    visibleRef={canvasSafeRef}
+                  />
+                  </CanvasErrorBoundary>
+                  <div className="live-transport" aria-label="Live simulation transport">
+                    <div className="transport-load">
+                      <span className="transport-label">Offered load</span>
+                      <span className="transport-load-value">
+                        <strong className="code-value">{simRps.toLocaleString()}</strong>
+                        <span>requests a second</span>
+                      </span>
+                    </div>
+                    <input
+                      className="transport-slider"
+                      type="range"
+                      aria-label="Offered traffic in requests per second"
+                      min={10}
+                      max={3000}
+                      step={10}
+                      value={simRps}
+                      onChange={(e) => { setSimRps(Number(e.currentTarget.value)); }}
+                    />
+                    <div className="transport-metrics" role="status" aria-live="off">
+                      <span className="transport-metric-big">
+                        <span className="transport-label">System p95</span>
+                        <strong className="code-value">{bsMetrics ? `${Math.round(bsMetrics.p95)}ms` : "—"}</strong>
+                      </span>
+                      <span className="transport-metric">
+                        <span className="transport-label">Goodput</span>
+                        <strong className="code-value">{bsMetrics ? `${Math.round(bsMetrics.goodputRps)}/s` : "—"}</strong>
+                      </span>
+                      <span className="transport-metric">
+                        <span className="transport-label">Failing</span>
+                        <strong className="code-value" data-alert={!!bsMetrics && bsMetrics.errorRate > 0.01}>{bsMetrics ? `${(bsMetrics.errorRate * 100).toFixed(1)}%` : "—"}</strong>
+                      </span>
+                      <span className="transport-metric">
+                        <span className="transport-label">Lost</span>
+                        <strong className="code-value" data-alert={!!bsMetrics && bsMetrics.totalFailed > 0}>{bsMetrics ? `${Math.round(bsMetrics.totalFailed / Math.max(0.1, bsMetrics.timeMs / 1000))}/s` : "—"}</strong>
+                      </span>
+                    </div>
+                    <div className="transport-controls">
+                      {liveStatus === "running" ? (
+                        <IconButton aria-label="Pause live simulation" onClick={() => setLiveStatus("paused")} className="transport-play"><Pause size={16} aria-hidden="true" /></IconButton>
+                      ) : (
+                        <IconButton aria-label={liveStatus === "paused" ? "Resume live simulation" : "Play live simulation"} onClick={() => { if (liveStatus === "paused") setLiveStatus("running"); else startLive(); }} className="transport-play"><Play size={16} aria-hidden="true" /></IconButton>
+                      )}
+                      <IconButton aria-label="Reset live simulation" disabled={liveStatus === "idle"} onClick={resetLive}><RotateCcw size={16} aria-hidden="true" /></IconButton>
+                      <SegmentedControl
+                        label="Playback speed"
+                        value={String(liveSpeed)}
+                        options={[{ label: "1×", value: "1" }, { label: "2×", value: "2" }, { label: "4×", value: "4" }, { label: "8×", value: "8" }]}
+                        onValueChange={(v) => setLiveSpeed(Number(v))}
+                      />
+                    </div>
+                  </div>
+                  {documentState.nodes.length === 0 && !documentState.onboardingDismissed ? (
+                    <div className="canvas-onboarding">
+                      <Workflow size={20} aria-hidden="true" />
+                      <h2>Start with a component</h2>
+                      <p>Drag a component from the library onto the canvas, or use its Add button. Connect components by dragging from a handle, then select one to edit it in the inspector.</p>
+                      <div className="onboarding-actions">
+                        <Button variant="primary" onClick={requestExample}>Load example architecture</Button>
+                        <Button variant="ghost" onClick={() => useWorkspaceStore.getState().setOnboardingDismissed(true)}>Dismiss</Button>
+                      </div>
+                      <p className="onboarding-keys">Press <kbd>Ctrl</kbd>+<kbd>/</kbd> for shortcuts. <kbd>F</kbd> fits the view.</p>
+                    </div>
+                  ) : null}
+                </main>
+              </Panel>
+
+              <Separator aria-label="Resize activity panel" />
+
+              <Panel
+                id="bottom"
+                panelRef={bottomRef}
+                defaultSize="22%"
+                minSize="120px"
+                maxSize="48%"
+                collapsible
+                collapsedSize="0%"
+                onResize={(size) => setBottomCollapsed(size.asPercentage === 0)}
+                className="workspace-panel"
+              >
+                <section className="bottom-panel" aria-label="Workspace activity">
+                  <TabsRoot value={bottomTab} onValueChange={(v) => setBottomTab(String(v))}>
+                    <div className="bottom-panel-head">
+                      <TabsList aria-label="Workspace panels">
+                        <TabsTab value="activity"><Activity size={16} aria-hidden="true" /> Activity</TabsTab>
+                        <TabsTab value="components">Components ({documentState.nodes.length})</TabsTab>
+                        <TabsTab value="connections">Connections ({documentState.edges.length})</TabsTab>
+                        <TabsTab value="simulation"><Play size={16} aria-hidden="true" /> Simulation</TabsTab>
+                        <TabsIndicator />
+                      </TabsList>
+                      <IconButton aria-label="Hide activity panel" onClick={() => bottomRef.current?.collapse()}><PanelBottom size={16} aria-hidden="true" /></IconButton>
+                    </div>
+                    <TabsPanel value="activity" className="bottom-tab-panel">
+                      {activity.length === 0 ? (
+                        <p className="bottom-empty">No activity yet. Add a component and your actions will appear here.</p>
+                      ) : (
+                        <ul className="activity-list" role="log" aria-label="Recent workspace activity">
+                          {activity.map((event) => (
+                            <li key={event.id} className="activity-row">
+                              <span className="activity-kind" data-kind={event.kind}>{event.kind.replace("-", " ")}</span>
+                              <span className="activity-message">{event.message}</span>
+                              <time className="activity-time code-value" dateTime={new Date(event.timestamp).toISOString()}>{formatTime(event.timestamp)}</time>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </TabsPanel>
+                    <TabsPanel value="components" className="bottom-tab-panel">
+                      {documentState.nodes.length === 0 ? <p className="bottom-empty">No components on the canvas yet. Add one from the library.</p> : (
+                        <ul className="entity-list">
+                          {documentState.nodes.map((node) => {
+                            const Icon = componentIcon(node.data.registryType);
+                            return (
+                              <li key={node.id}>
+                                <button type="button" className="entity-row" data-selected={selectedIds.includes(node.id) || undefined} onClick={() => { setSelectedIds([node.id]); setSelectedEdgeIds([]); }}>
+                                  <Icon size={16} aria-hidden="true" /> <span className="entity-label">{node.data.label}</span>
+                                  <span className="entity-meta">{getComponentDefinition(node.data.registryType)?.category}</span>
+                                </button>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      )}
+                    </TabsPanel>
+                    <TabsPanel value="connections" className="bottom-tab-panel">
+                      {documentState.edges.length === 0 ? <p className="bottom-empty">No connections yet. Drag from a component handle to connect two components.</p> : (
+                        <ul className="entity-list">
+                          {documentState.edges.map((edge) => (
+                            <li key={edge.id} className="entity-row-static">
+                              <span className="entity-label">
+                                {documentState.nodes.find((n) => n.id === edge.source)?.data.label ?? "Component"} → {documentState.nodes.find((n) => n.id === edge.target)?.data.label ?? "Component"}
+                              </span>
+                              <span className="entity-meta">{edge.data?.protocol ?? "HTTP"}</span>
+                              <button type="button" className="ui-icon-button" aria-label={`Delete connection from ${documentState.nodes.find((n) => n.id === edge.source)?.data.label ?? "component"} to ${documentState.nodes.find((n) => n.id === edge.target)?.data.label ?? "component"}`} onClick={() => { useWorkspaceStore.getState().removeEdge(edge.id); useWorkspaceStore.getState().addActivity({ kind: "edge-removed", message: "Connection removed." }); }}>
+                                <Trash2 size={16} aria-hidden="true" />
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </TabsPanel>
+                    <TabsPanel value="simulation" className="bottom-tab-panel">
+                      <div className="sim-panel">
+                        <div className="sim-live" aria-label="Live simulation controls">
+                          <div className="sim-live-row">
+                            {liveStatus === "running" ? (
+                              <Button variant="primary" onClick={() => setLiveStatus("paused")}><Pause size={16} aria-hidden="true" /> Pause</Button>
+                            ) : (
+                              <Button variant="primary" onClick={() => { if (liveStatus === "paused") setLiveStatus("running"); else startLive(); }}><Play size={16} aria-hidden="true" /> {liveStatus === "paused" ? "Resume" : bsMetrics ? "Restart live run" : "Play live simulation"}</Button>
+                            )}
+                            <Button variant="ghost" disabled={liveStatus === "idle"} onClick={resetLive}><RotateCcw size={16} aria-hidden="true" /> Reset</Button>
+                            <SegmentedControl
+                              label="Playback speed"
+                              value={String(liveSpeed)}
+                              options={[{ label: "1×", value: "1" }, { label: "2×", value: "2" }, { label: "4×", value: "4" }, { label: "8×", value: "8" }]}
+                              onValueChange={(v) => setLiveSpeed(Number(v))}
+                            />
+                          </div>
+                          <SliderField
+                            label="Traffic"
+                            unit="rps"
+                            value={simRps}
+                            min={10}
+                            max={3000}
+                            step={10}
+                            onChange={(v) => setSimRps(v)}
+                          />
+                          <div className="sim-live-row" aria-label="Fault injection">
+                            <Button variant="secondary" disabled={liveStatus === "idle"} onClick={() => injectLiveFault("crash")}>Crash selected</Button>
+                            <Button variant="secondary" disabled={liveStatus === "idle"} onClick={() => injectLiveFault("slow")}>Slow selected</Button>
+                            <Button variant="ghost" disabled={liveStatus === "idle"} onClick={healLiveFaults}>Heal faults</Button>
+                          </div>
+                          {bsMetrics ? (
+                            <>
+                              <p className="sim-live-status" role="status">
+                                t={Math.round(bsMetrics.timeMs / 1000)}s / {simDuration}s · requests {bsMetrics.totalRequests.toLocaleString()} · failed {bsMetrics.totalFailed.toLocaleString()} · success {((1 - bsMetrics.errorRate) * 100).toFixed(1)}% · p95 {Math.round(bsMetrics.p95)} ms
+                              </p>
+                              <div className="sim-live-nodes">
+                                {documentState.nodes.filter((n) => n.data.registryType !== "client").map((n) => {
+                                  const st = bsMetrics.nodes[n.id];
+                                  return (
+                                    <div key={n.id} className="sim-live-node" data-hot={!!st && st.queued > 20 || undefined}>
+                                      <span className="sim-live-node-label">
+                                        <button type="button" className="sim-node-link" onClick={() => { setSelectedIds([n.id]); setSelectedEdgeIds([]); }}>{n.data.label}</button>
+                                      </span>
+                                      <span className="code-value">{st ? `${Math.round(st.throughput)}/s` : ""}</span>
+                                      <span className="code-value">queue {st?.queued ?? 0}</span>
+                                      <span className="code-value">in flight {st?.inFlight ?? 0}</span>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            </>
+                          ) : (
+                            <p className="sim-live-status">Watch requests flow live: press play, drag Traffic up until queues form, then select a component and crash or slow it. The full-run button below measures exact percentiles on the server.</p>
+                          )}
+                        </div>
+                        <div className="sim-controls">
+                          <NumberField label="Traffic" suffix="rps" value={simRps} min={1} max={100000} onChange={(e) => { const v = Number(e.currentTarget.value); if (Number.isFinite(v)) setSimRps(Math.max(0, Math.round(v))); }} />
+                          <NumberField label="Duration" suffix="s" value={simDuration} min={1} max={3600} onChange={(e) => { const v = Number(e.currentTarget.value); if (Number.isFinite(v)) setSimDuration(Math.max(0, Math.round(v))); }} />
+                          <NumberField label="Seed" value={simSeed} min={0} max={2147483647} onChange={(e) => { const v = Number(e.currentTarget.value); if (Number.isFinite(v)) setSimSeed(Math.max(0, Math.round(v))); }} />
+                          <NumberField label="Timeout" suffix="ms" value={simTimeoutMs} min={0} max={600000} hint="0 means no timeout." onChange={(e) => { const v = Number(e.currentTarget.value); if (Number.isFinite(v)) setSimTimeoutMs(Math.max(0, Math.round(v))); }} />
+                          <NumberField label="Max retries" value={simRetries} min={0} max={10} onChange={(e) => { const v = Number(e.currentTarget.value); if (Number.isFinite(v)) setSimRetries(Math.max(0, Math.round(v))); }} />
+                          <SelectField
+                            label="Fault target"
+                            value={faultNodeId || "none"}
+                            options={[{ label: "No fault", value: "none" }, ...documentState.nodes.map((n) => ({ label: n.data.label, value: n.id }))]}
+                            onValueChange={(v) => setFaultNodeId(v === "none" ? "" : v)}
+                          />
+                          <SelectField
+                            label="Fault type"
+                            value={faultType}
+                            options={[{ label: "Crash (node down)", value: "crash" }, { label: "Slow (5x service)", value: "slow" }, { label: "Stall (20x service)", value: "stall" }]}
+                            onValueChange={(v) => setFaultType(v as SimFault["type"])}
+                          />
+                          <NumberField label="Fault from" suffix="s" value={faultFrom} min={0} max={3600} onChange={(e) => { const v = Number(e.currentTarget.value); if (Number.isFinite(v)) setFaultFrom(Math.max(0, Math.round(v))); }} />
+                          <NumberField label="Fault to" suffix="s" value={faultTo} min={0} max={3600} onChange={(e) => { const v = Number(e.currentTarget.value); if (Number.isFinite(v)) setFaultTo(Math.max(0, Math.round(v))); }} />
+                        </div>
+                        <div className="sim-run-row">
+                          <Button variant="primary" loading={simLoading} onClick={() => void runSimulation()}><Play size={16} aria-hidden="true" /> {simLoading ? "Running simulation" : "Run simulation"}</Button>
+                          <span className="sim-run-hint">Runs on the server with a seeded discrete-event model. The same seed replays the same run.</span>
+                        </div>
+                        {simError ? <p className="sim-error" role="alert">{simError}</p> : null}
+                        {simResult ? (
+                          <div className="sim-results">
+                            <div className="sim-stats">
+                              <div className="sim-stat"><span>Offered</span><strong className="code-value">{simResult.summary.offered.toLocaleString()}</strong></div>
+                              <div className="sim-stat"><span>Completed</span><strong className="code-value">{simResult.summary.completed.toLocaleString()}</strong></div>
+                              <div className="sim-stat"><span>Failed</span><strong className="code-value">{simResult.summary.failed.toLocaleString()}</strong></div>
+                              <div className="sim-stat"><span>Success rate</span><strong className="code-value">{(simResult.summary.successRate * 100).toFixed(1)}%</strong></div>
+                              <div className="sim-stat"><span>p50 latency</span><strong className="code-value">{Math.round(simResult.summary.p50Ms)} ms</strong></div>
+                              <div className="sim-stat"><span>p95 latency</span><strong className="code-value">{Math.round(simResult.summary.p95Ms)} ms</strong></div>
+                              <div className="sim-stat"><span>p99 latency</span><strong className="code-value">{Math.round(simResult.summary.p99Ms)} ms</strong></div>
+                              <div className="sim-stat"><span>Retries</span><strong className="code-value">{simResult.summary.retries.toLocaleString()}</strong></div>
+                            </div>
+                            {simResult.summary.jobsCompleted > 0 || simResult.summary.acceptedAsync > 0 ? (
+                              <p className="sim-note">Async work: {simResult.summary.acceptedAsync.toLocaleString()} accepted into queues, {simResult.summary.jobsCompleted.toLocaleString()} jobs completed by workers.</p>
+                            ) : null}
+                            {Object.keys(simResult.summary.failureReasons).length > 0 ? (
+                              <p className="sim-note">Failures: {Object.entries(simResult.summary.failureReasons).map(([reason, count]) => `${reason} ${count.toLocaleString()}`).join(" · ")}</p>
+                            ) : null}
+                            <ul className="sim-explanations">
+                              {simResult.summary.explanations.map((line) => <li key={line}>{line}</li>)}
+                            </ul>
+                            <div className="sim-chart" aria-label="Completions per second during the run">
+                              <SurfaceLabel>Completions per second</SurfaceLabel>
+                              <svg viewBox="0 0 100 28" preserveAspectRatio="none" className="sim-sparkline" aria-hidden="true">
+                                <polyline
+                                  fill="none"
+                                  points={simResult.series.map((p, i) => {
+                                    const max = Math.max(1, ...simResult.series.map((s) => s.completed));
+                                    const x = simResult.series.length <= 1 ? 0 : (i / (simResult.series.length - 1)) * 100;
+                                    const y = 27 - (p.completed / max) * 25;
+                                    return `${x.toFixed(1)},${y.toFixed(1)}`;
+                                  }).join(" ")}
+                                />
+                              </svg>
+                            </div>
+                            <div className="sim-node-table-wrap">
+                              <table className="sim-node-table">
+                                <thead>
+                                  <tr><th scope="col">Component</th><th scope="col">Utilization</th><th scope="col">Processed</th><th scope="col">Failed</th><th scope="col">Max queue</th></tr>
+                                </thead>
+                                <tbody>
+                                  {simResult.nodes.map((n) => (
+                                    <tr key={n.id} data-bottleneck={simResult.summary.bottleneckNodeId === n.id || undefined}>
+                                      <th scope="row">
+                                        <button type="button" className="sim-node-link" onClick={() => { setSelectedIds([n.id]); setSelectedEdgeIds([]); }}>
+                                          {n.label} <span className="entity-meta">{n.type}</span>
+                                        </button>
+                                      </th>
+                                      <td className="code-value">{(n.utilization * 100).toFixed(1)}%</td>
+                                      <td className="code-value">{n.processed.toLocaleString()}</td>
+                                      <td className="code-value">{n.failed.toLocaleString()}</td>
+                                      <td className="code-value">{n.maxQueueDepth.toLocaleString()}</td>
+                                    </tr>
+                                  ))}
+                                </tbody>
+                              </table>
+                            </div>
+                          </div>
+                        ) : (
+                          <p className="sim-note">No simulation run yet. Set traffic, optionally add a fault, then run. Raise traffic until something saturates and watch queues, failures, and p95 latency respond.</p>
+                        )}
+                      </div>
+                    </TabsPanel>
+                  </TabsRoot>
+                </section>
+              </Panel>
+            </Group>
+          </Panel>
+
+          <Separator aria-label="Resize inspector panel" />
+
+          <Panel
+            id="inspector"
+            panelRef={inspectorRef}
+            defaultSize="280px"
+            minSize="260px"
+            maxSize="420px"
+            collapsible
+            collapsedSize="0%"
+            onResize={(size) => setInspectorCollapsed(size.asPercentage === 0)}
+            className="workspace-panel"
+          >
+            <Inspector
+              node={selectedNode}
+              edge={selectedEdge}
+              multipleCount={selectedIds.length > 1 ? selectedIds.length : undefined}
+              nodeCount={documentState.nodes.length}
+              edgeCount={documentState.edges.length}
+              definition={definition}
+              onChange={updateSelectedNode}
+              onRename={() => selectedNode && useWorkspaceStore.getState().addActivity({ kind: "node-updated", message: `${selectedNode.data.label} updated.` })}
+              onDelete={() => selectedNode && deleteNodes([selectedNode.id])}
+              onDeleteEdge={() => selectedEdge && useWorkspaceStore.getState().removeEdge(selectedEdge.id)}
+              onDuplicate={duplicateSelection}
+              onClearSelection={() => { setSelectedIds([]); setSelectedEdgeIds([]); }}
+              onLoadExample={requestExample}
+              simNode={simResult?.nodes.find((n) => n.id === selectedNode?.id)}
+            />
+          </Panel>
+        </Group>
+
+        {/* ---------- shortcuts dialog ---------- */}
+        <DialogRoot open={shortcutsOpen} onOpenChange={(open) => setShortcutsOpen(open)}>
+          <DialogPortal>
+            <DialogBackdrop />
+            <DialogPopup>
+              <DialogTitle>Keyboard shortcuts</DialogTitle>
+              <DialogDescription>Canvas shortcuts work when you are not typing in a field.</DialogDescription>
+              <table className="shortcut-table">
+                <tbody>
+                  {[
+                    ["Undo", "Ctrl+Z"], ["Redo", "Ctrl+Shift+Z or Ctrl+Y"], ["Duplicate selected", "Ctrl+D"],
+                    ["Delete selected", "Delete or Backspace"], ["Save now", "Ctrl+S"], ["Fit view", "F"],
+                    ["Shortcuts", "Ctrl+/"], ["Box select", "Hold Shift and drag"], ["Pan canvas", "Drag with middle / right mouse, or Space"],
+                  ].map(([action, keys]) => (
+                    <tr key={action}><th scope="row">{action}</th><td><kbd>{keys}</kbd></td></tr>
+                  ))}
+                </tbody>
+              </table>
+              <div className="ui-dialog-actions">
+                <DialogClose render={<Button variant="secondary">Close shortcuts</Button>} />
+              </div>
+            </DialogPopup>
+          </DialogPortal>
+        </DialogRoot>
+
+        {/* ---------- confirm dialog ---------- */}
+        <DialogRoot open={confirm !== null} onOpenChange={(open) => { if (!open) setConfirm(null); }}>
+          <DialogPortal>
+            <DialogBackdrop />
+            <DialogPopup>
+              <DialogTitle>{confirm?.kind === "clear" ? "Clear this canvas?" : "Replace canvas with the example?"}</DialogTitle>
+              <DialogDescription>
+                {confirm?.kind === "clear"
+                  ? `This removes all ${documentState.nodes.length} components and ${documentState.edges.length} connections from the workspace. You can undo immediately after clearing.`
+                  : "This replaces the current architecture with the example web architecture. You can undo immediately after loading it."}
+              </DialogDescription>
+              <div className="ui-dialog-actions">
+                <DialogClose render={<Button variant="secondary">Cancel</Button>} />
+                <Button
+                  variant={confirm?.kind === "clear" ? "danger" : "primary"}
+                  onClick={() => { const kind = confirm?.kind; setConfirm(null); if (kind === "clear") clearCanvas(); else loadExample(); }}
+                >
+                  {confirm?.kind === "clear" ? "Clear canvas" : "Load example architecture"}
+                </Button>
+              </div>
+            </DialogPopup>
+          </DialogPortal>
+        </DialogRoot>
+      </div>
+    </TooltipProvider>
+  );
+}
+
+function Inspector(props: {
+  node?: ArchflowNode;
+  edge?: ArchflowEdge;
+  multipleCount?: number;
+  nodeCount: number;
+  edgeCount: number;
+  definition?: ComponentDefinition;
+  onChange: (updater: (node: ArchflowNode) => ArchflowNode) => void;
+  onRename: () => void;
+  onDelete: () => void;
+  onDeleteEdge: () => void;
+  onDuplicate: () => void;
+  onClearSelection: () => void;
+  onLoadExample: () => void;
+  simNode?: NodeSimStats;
+}) {
+  const { node, edge, definition } = props;
+
+  if (props.multipleCount) {
+    return (
+      <aside className="side-panel inspector-panel" aria-label="Inspector">
+        <div className="panel-heading"><SurfaceLabel>Inspector</SurfaceLabel></div>
+        <div className="inspector-empty">
+          <h2>{props.multipleCount} components selected</h2>
+          <p>Select a single component to edit its name, configuration, resources, and learning notes.</p>
+          <div className="inspector-actions">
+            <Button variant="secondary" onClick={props.onDuplicate}><Copy size={16} aria-hidden="true" /> Duplicate selected</Button>
+            <Button variant="ghost" onClick={props.onClearSelection}>Clear selection</Button>
+          </div>
+        </div>
+      </aside>
+    );
+  }
+
+  if (edge && !node) {
+    const label = `${edge.source} to ${edge.target}`;
+    void label;
+    return (
+      <aside className="side-panel inspector-panel" aria-label="Inspector">
+        <div className="panel-heading"><SurfaceLabel>Inspector</SurfaceLabel></div>
+        <div className="inspector-empty">
+          <h2>Connection selected</h2>
+          <p>Protocol: <strong>{edge.data?.protocol ?? "HTTP"}</strong></p>
+          <div className="inspector-actions">
+            <Button variant="danger" onClick={props.onDeleteEdge}><Trash2 size={16} aria-hidden="true" /> Delete connection</Button>
+            <Button variant="ghost" onClick={props.onClearSelection}>Clear selection</Button>
+          </div>
+        </div>
+      </aside>
+    );
+  }
+
+  if (!node || !definition) {
+    return (
+      <aside className="side-panel inspector-panel" aria-label="Inspector">
+        <div className="panel-heading"><SurfaceLabel>Inspector</SurfaceLabel></div>
+        <div className="inspector-empty">
+          <h2>Nothing selected</h2>
+          <p>Select a component on the canvas to edit its configuration and read how it behaves. Use Shift+drag to select several components at once.</p>
+          <p className="inspector-counts">{props.nodeCount} components · {props.edgeCount} connections</p>
+          <div className="inspector-actions">
+            <Button variant="primary" onClick={props.onLoadExample}>Load example architecture</Button>
+          </div>
+        </div>
+      </aside>
+    );
+  }
+
+  const setConfig = (key: string, value: unknown) => {
+    props.onChange((current) => ({ ...current, data: { ...current.data, config: { ...current.data.config, [key]: value } } }));
+  };
+  const setResource = (key: "capacity" | "latencyMs" | "replicas", value: string | number) => {
+    props.onChange((current) => ({ ...current, data: { ...current.data, resources: { ...current.data.resources, [key]: value } } }));
+  };
+
+  return (
+    <aside className="side-panel inspector-panel" aria-label="Inspector">
+      <div className="panel-heading">
+        <SurfaceLabel>Inspector</SurfaceLabel>
+        <span className="inspector-heading-actions">
+          <IconButton aria-label={`Duplicate ${node.data.label}`} onClick={props.onDuplicate}><Copy size={16} aria-hidden="true" /></IconButton>
+          <IconButton aria-label={`Delete ${node.data.label}`} onClick={props.onDelete}><Trash2 size={16} aria-hidden="true" /></IconButton>
+        </span>
+      </div>
+      <div className="inspector-scroll">
+        <div className="inspector-identity">
+          <span className="library-item-icon" aria-hidden="true"><ComponentGlyph type={node.data.registryType} /></span>
+          <div className="inspector-identity-text">
+            <h2>{node.data.label}</h2>
+            <p>{definition.category} · {definition.name}</p>
+          </div>
+        </div>
+
+        <AccordionSection title="Identity" defaultOpen>
+          <div className="inspector-fields">
+            <TextField
+              label="Name"
+              value={node.data.label}
+              maxLength={160}
+              onChange={(e) => props.onChange((c) => ({ ...c, data: { ...c.data, label: e.currentTarget.value } }))}
+              onBlur={props.onRename}
+            />
+            <div className="ui-field">
+              <span>Type</span>
+              <span className="identity-type-value">{definition.name}</span>
+            </div>
+          </div>
+        </AccordionSection>
+
+        <AccordionSection title="Description" defaultOpen>
+          <p className="inspector-copy">{node.data.description || definition.description}</p>
+        </AccordionSection>
+
+        <AccordionSection title="Configuration" defaultOpen>
+          <ConfigFields schemaKey={definition.configSchema} config={node.data.config} onChange={setConfig} />
+        </AccordionSection>
+
+        <AccordionSection title="Resources">
+          <div className="inspector-fields">
+            <TextField label="Capacity" hint="A short note used by later simulation work." value={node.data.resources.capacity} placeholder="e.g. 4k requests per second" onChange={(e) => setResource("capacity", e.currentTarget.value)} />
+            <NumberField label="Typical latency" suffix="ms" value={node.data.resources.latencyMs} min={0} max={100000} onChange={(e) => { const v = Number(e.currentTarget.value); if (Number.isFinite(v)) setResource("latencyMs", Math.round(v)); }} />
+            <NumberField label="Replicas" value={node.data.resources.replicas} min={1} max={100} onChange={(e) => { const v = Number(e.currentTarget.value); if (Number.isFinite(v)) setResource("replicas", Math.max(1, Math.round(v))); }} />
+          </div>
+        </AccordionSection>
+
+        {props.simNode ? (
+          <AccordionSection title="Last simulation">
+            <div className="learning-content">
+              <p className="inspector-copy">
+                Utilization {(props.simNode.utilization * 100).toFixed(1)}% · processed {props.simNode.processed.toLocaleString()} · failed {props.simNode.failed.toLocaleString()} · max queue {props.simNode.maxQueueDepth.toLocaleString()}
+                {props.simNode.droppedCacheHits > 0 ? ` · cache hits ${props.simNode.droppedCacheHits.toLocaleString()}` : ""}
+                {props.simNode.jobsCompleted > 0 ? ` · jobs completed ${props.simNode.jobsCompleted.toLocaleString()}` : ""}
+                {props.simNode.queueBuffered > 0 ? ` · jobs still queued ${props.simNode.queueBuffered.toLocaleString()}` : ""}
+              </p>
+            </div>
+          </AccordionSection>
+        ) : null}
+
+        <AccordionSection title="Learning" defaultOpen>
+          <div className="learning-content">
+            <div className="learning-group"><SurfaceLabel>What it is</SurfaceLabel><p>{definition.learning.what}</p></div>
+            <div className="learning-group"><SurfaceLabel>Why use it</SurfaceLabel><p>{definition.learning.why}</p></div>
+            <div className="learning-group"><SurfaceLabel>How it behaves</SurfaceLabel><p>{definition.learning.behavior}</p></div>
+            <LearningList title="Use cases" items={definition.learning.useCases} />
+            <LearningList title="Strengths" items={definition.learning.pros} />
+            <LearningList title="Trade-offs" items={definition.learning.cons} />
+            <div className="learning-group"><SurfaceLabel>Performance</SurfaceLabel><p>{definition.learning.performance}</p></div>
+            <LearningList title="Failure modes" items={definition.learning.failureScenarios} />
+            <LearningList title="Real examples" items={definition.learning.realExamples} />
+          </div>
+        </AccordionSection>
+
+        <div className="inspector-danger">
+          <Button variant="danger" onClick={props.onDelete}><Trash2 size={16} aria-hidden="true" /> Delete {node.data.label}</Button>
+        </div>
+      </div>
+    </aside>
+  );
+}
+
+function ConfigFields({ schemaKey, config, onChange }: { schemaKey: string; config: Record<string, unknown>; onChange: (key: string, value: unknown) => void }) {
+  const num = (key: string, fallback: number) => (typeof config[key] === "number" ? (config[key] as number) : fallback);
+  const str = (key: string, fallback: string) => (typeof config[key] === "string" ? (config[key] as string) : fallback);
+
+  if (schemaKey === "service") {
+    return (
+      <div className="inspector-fields">
+        <NumberField label="Port" value={num("port", 8080)} min={1} max={65535} onChange={(e) => { const v = Number(e.currentTarget.value); if (Number.isFinite(v)) onChange("port", v); }} />
+        <TextField label="Health check path" value={str("healthCheck", "/health")} onChange={(e) => onChange("healthCheck", e.currentTarget.value)} />
+      </div>
+    );
+  }
+  if (schemaKey === "database") {
+    return (
+      <div className="inspector-fields">
+        <SelectField label="Engine" value={str("engine", "PostgreSQL")} options={["PostgreSQL", "MySQL", "Redis", "DynamoDB"].map((v) => ({ label: v, value: v }))} onValueChange={(v) => onChange("engine", v)} />
+        <NumberField label="Storage" suffix="GB" value={num("storageGb", 100)} min={1} max={100000} onChange={(e) => { const v = Number(e.currentTarget.value); if (Number.isFinite(v)) onChange("storageGb", v); }} />
+      </div>
+    );
+  }
+  if (schemaKey === "cache") {
+    return (
+      <div className="inspector-fields">
+        <SelectField label="Eviction policy" value={str("eviction", "LRU")} options={["LRU", "LFU", "TTL"].map((v) => ({ label: v, value: v }))} onValueChange={(v) => onChange("eviction", v)} />
+        <NumberField label="TTL" suffix="s" value={num("ttlSeconds", 300)} min={1} max={604800} onChange={(e) => { const v = Number(e.currentTarget.value); if (Number.isFinite(v)) onChange("ttlSeconds", v); }} />
+      </div>
+    );
+  }
+  if (schemaKey === "queue") {
+    return (
+      <div className="inspector-fields">
+        <SelectField label="Delivery guarantee" value={str("delivery", "at-least-once")} options={["at-most-once", "at-least-once", "exactly-once"].map((v) => ({ label: v, value: v }))} onValueChange={(v) => onChange("delivery", v)} />
+        <NumberField label="Retention" suffix="h" value={num("retentionHours", 72)} min={1} max={8760} onChange={(e) => { const v = Number(e.currentTarget.value); if (Number.isFinite(v)) onChange("retentionHours", v); }} />
+      </div>
+    );
+  }
+  if (schemaKey === "ratelimit") {
+    return (
+      <div className="inspector-fields">
+        <NumberField label="Allowed rate" suffix="rps" value={num("rateLimitRps", 1000)} min={1} max={1000000} onChange={(e) => { const v = Number(e.currentTarget.value); if (Number.isFinite(v)) onChange("rateLimitRps", Math.round(v)); }} />
+        <NumberField label="Burst allowance" value={num("burst", 20)} min={1} max={100000} onChange={(e) => { const v = Number(e.currentTarget.value); if (Number.isFinite(v)) onChange("burst", Math.round(v)); }} hint="Requests above the rate are rejected during simulation." />
+      </div>
+    );
+  }
+  if (schemaKey === "breaker") {
+    return (
+      <div className="inspector-fields">
+        <NumberField label="Failure threshold" value={num("failureThreshold", 3)} min={1} max={100} onChange={(e) => { const v = Number(e.currentTarget.value); if (Number.isFinite(v)) onChange("failureThreshold", Math.round(v)); }} />
+        <NumberField label="Cooldown" suffix="s" value={num("cooldownSec", 10)} min={1} max={3600} onChange={(e) => { const v = Number(e.currentTarget.value); if (Number.isFinite(v)) onChange("cooldownSec", Math.round(v)); }} hint="Failures through this breaker open it for the cooldown period." />
+      </div>
+    );
+  }
+  if (schemaKey === "replicas") {
+    return (
+      <div className="inspector-fields">
+        <NumberField label="Replicas" value={num("replicas", 2)} min={1} max={100} onChange={(e) => { const v = Number(e.currentTarget.value); if (Number.isFinite(v)) onChange("replicas", Math.max(1, Math.round(v))); }} />
+      </div>
+    );
+  }
+  return <p className="inspector-copy">This component has no additional configuration options yet.</p>;
+}
+
+
