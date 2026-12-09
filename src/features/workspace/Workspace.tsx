@@ -1,9 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
-import { Group, Panel, Separator, type PanelImperativeHandle } from "react-resizable-panels";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent } from "react";
 import {
-  Activity, Box, Check, Cog, Copy, Database, Download, Gauge, GaugeCircle, Globe2, Keyboard,
+  Activity, Box, Cog, Copy, Database, Download, Gauge, GaugeCircle, Globe2, Keyboard,
   ListEnd, Loader2, Magnet, Monitor, MoreHorizontal, Network, PackageOpen, PanelBottom,
   PanelLeft, PanelRight, Pause, Play, Plus, Redo2, RotateCcw, Search, Server, ShieldAlert, Trash2, Undo2, Waypoints,
   Workflow, X, Zap, type LucideIcon,
@@ -17,7 +16,7 @@ import { createArchflowEdge, createNodeFromRegistry, duplicateSelectedNodes, isV
 import { useWorkspaceStore } from "../../store/workspace";
 import { BreakscaleAdapter, ourTypeForTheirKind, theirKindFor, type BreakscaleHandle, type BsMetrics } from "../canvas/BreakscaleAdapter";
 import {
-  AccordionSection, Badge, Button, DialogBackdrop, DialogClose, DialogDescription, DialogPopup,
+  AccordionSection, Button, DialogBackdrop, DialogClose, DialogDescription, DialogPopup,
   DialogPortal, DialogRoot, DialogTitle, IconButton, MenuItem, MenuPopup, MenuPortal, MenuPositioner,
   MenuRoot, MenuSeparator, MenuTrigger, NumberField, SegmentedControl, SelectField, SliderField, SurfaceLabel,
   TextField, ToolbarButton, TooltipPopup, TooltipPortal, TooltipPositioner, TooltipProvider,
@@ -43,21 +42,6 @@ function ComponentGlyph({ type, size = 16 }: { type: string; size?: number }) {
 
 function uid(prefix: string) {
   return `${prefix}-${Date.now()}-${Math.round(Math.random() * 1e9).toString(36)}`;
-}
-
-const PANEL_KEY = "archflow.panels.v1";
-
-type PanelsLayout = { horizontal?: Record<string, number>; center?: Record<string, number> };
-
-function readPanelLayout(): PanelsLayout {
-  try {
-    const raw = window.localStorage.getItem(PANEL_KEY);
-    return raw ? (JSON.parse(raw) as PanelsLayout) : {};
-  } catch { return {}; }
-}
-
-function savePanelLayout(layout: PanelsLayout) {
-  try { window.localStorage.setItem(PANEL_KEY, JSON.stringify(layout)); } catch { /* storage unavailable */ }
 }
 
 function formatTime(ts: number) {
@@ -87,10 +71,7 @@ export default function Workspace() {
   const adapterRef = useRef<BreakscaleHandle | null>(null);
   const canvasSafeRef = useRef<HTMLDivElement | null>(null);
   const dragBaselineRef = useRef<WorkspaceDocument | null>(null);
-  const libraryRef = useRef<PanelImperativeHandle>(null);
-  const inspectorRef = useRef<PanelImperativeHandle>(null);
-  const bottomRef = useRef<PanelImperativeHandle>(null);
-  const panelsRef = useRef<PanelsLayout>({});
+  const saveErrorNotifiedRef = useRef(false);
 
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [selectedEdgeIds, setSelectedEdgeIds] = useState<string[]>([]);
@@ -100,7 +81,6 @@ export default function Workspace() {
   const [libraryCollapsed, setLibraryCollapsed] = useState(false);
   const [inspectorCollapsed, setInspectorCollapsed] = useState(false);
   const [bottomCollapsed, setBottomCollapsed] = useState(false);
-  const [panelLayout, setPanelLayout] = useState<PanelsLayout>({});
   const [saveNonce, setSaveNonce] = useState(0);
   const [bottomTab, setBottomTab] = useState("activity");
   const [simRps, setSimRps] = useState(100);
@@ -127,8 +107,6 @@ export default function Workspace() {
     let cancelled = false;
     const storage = createBrowserWorkspaceStorage();
     storageRef.current = storage;
-    panelsRef.current = readPanelLayout();
-    if (!cancelled) setPanelLayout(panelsRef.current);
     useWorkspaceStore.getState().setSaveStatus("loading");
     void storage.load().then((result) => {
       if (cancelled) return;
@@ -137,6 +115,7 @@ export default function Workspace() {
         setSelectedIds(result.document.selectedNodeId ? [result.document.selectedNodeId] : []);
         useWorkspaceStore.getState().addActivity({ kind: "loaded", message: `Workspace "${result.document.name}" loaded from this browser.` });
         useWorkspaceStore.getState().setSaveStatus("saved");
+        notify({ title: "Welcome back", description: `"${result.document.name}" was saved locally in this browser.`, tone: "success" });
       } else if (result.status === "empty") {
         useWorkspaceStore.getState().setSaveStatus("idle");
         useWorkspaceStore.getState().addActivity({ kind: "loaded", message: "New workspace started. Changes save automatically in this browser." });
@@ -158,9 +137,14 @@ export default function Workspace() {
       void storage.save(useWorkspaceStore.getState().document).then((result) => {
         if (result.status === "ok") {
           useWorkspaceStore.getState().setSaveStatus("saved");
+          saveErrorNotifiedRef.current = false;
         } else {
           useWorkspaceStore.getState().setSaveStatus("error", result.message);
           useWorkspaceStore.getState().addActivity({ kind: "error", message: result.message });
+          if (!saveErrorNotifiedRef.current) {
+            saveErrorNotifiedRef.current = true;
+            notify({ title: result.message, description: "Your latest changes are held in memory. Retry from the canvas menu if this persists.", tone: "error" });
+          }
         }
       });
     }, 500);
@@ -169,8 +153,11 @@ export default function Workspace() {
 
   useEffect(() => {
     if (!hydrated || window.innerWidth >= 900) return;
-    libraryRef.current?.collapse();
-    inspectorRef.current?.collapse();
+    const raf = requestAnimationFrame(() => {
+      setLibraryCollapsed(true);
+      setInspectorCollapsed(true);
+    });
+    return () => cancelAnimationFrame(raf);
   }, [hydrated]);
 
   const selectedNode = useMemo(() => {
@@ -266,7 +253,7 @@ export default function Workspace() {
     setSimLoading(true);
     setSimError(null);
     setBottomTab("simulation");
-    bottomRef.current?.expand();
+    setBottomCollapsed(false);
     const faults: SimFault[] = faultNodeId && faultTo > faultFrom
       ? [{ nodeId: faultNodeId, type: faultType, fromSec: Math.max(0, faultFrom), toSec: Math.min(faultTo, simDuration) }]
       : [];
@@ -318,7 +305,7 @@ export default function Workspace() {
     setCanvasResetKey((k) => k + 1);
     setLiveStatus("running");
     setBottomTab("simulation");
-    bottomRef.current?.expand();
+    setBottomCollapsed(false);
     useWorkspaceStore.getState().addActivity({ kind: "simulation", message: `Live simulation started at ${simRps} rps (seed ${simSeed}).` });
   }, [liveStatus, simRps, simSeed]);
 
@@ -462,14 +449,6 @@ export default function Workspace() {
     return componentRegistry.filter((c) => !q || `${c.name} ${c.category} ${c.description}`.toLowerCase().includes(q));
   }, [search]);
 
-  const saveBadge = saveStatus === "saving" || saveStatus === "loading"
-    ? <Badge><Loader2 size={14} aria-hidden="true" /> {saveStatus === "loading" ? "Loading workspace" : "Saving"}</Badge>
-    : saveStatus === "saved"
-      ? <Badge tone="success"><Check size={14} aria-hidden="true" /> Saved locally</Badge>
-      : saveStatus === "error"
-        ? <Badge tone="danger">Save failed</Badge>
-        : <Badge>Not saved yet</Badge>;
-
   const selectionSet = useMemo(
     () => new Set([...selectedIds, ...selectedEdgeIds]),
     [selectedIds, selectedEdgeIds],
@@ -487,46 +466,57 @@ export default function Workspace() {
 
   return (
     <TooltipProvider delay={500} closeDelay={0}>
-      <div className="workspace-shell">
+      <div className="workspace-shell" style={{ "--lib-w": libraryCollapsed ? "0px" : "264px", "--insp-w": inspectorCollapsed ? "0px" : "300px", "--dock-h": bottomCollapsed ? "52px" : "252px" } as CSSProperties}>
         <a className="skip-link" href="#canvas-region">Skip to canvas</a>
 
-        {/* ---------- header ---------- */}
-        <header className="workspace-header">
-          <div className="header-group header-group-left">
-          <div className="header-brand">
-            <span className="brand-mark" aria-hidden="true"><Workflow size={16} /></span>
-            <span className="brand-name">Archflow</span>
-          </div>
 
-          <label className="sr-only" htmlFor="workspace-name">Workspace name</label>
-          <input
-            id="workspace-name"
-            className="workspace-name-input"
-            key={documentState.name}
-            defaultValue={documentState.name}
-            maxLength={160}
-            onBlur={(e) => {
-              const name = e.currentTarget.value.trim();
-              if (name && name !== documentState.name) {
-                useWorkspaceStore.getState().setWorkspaceName(name);
-                useWorkspaceStore.getState().addActivity({ kind: "saved", message: `Workspace renamed to "${name}".` });
-              } else if (!name) e.currentTarget.value = documentState.name;
-            }}
-            onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
-          />
-
-          <div className="header-save" role="status" aria-live="polite">
-            {saveBadge}
-            {saveStatus === "error" ? (
-              <span className="save-error-text">
-                {saveError} <button type="button" className="save-retry" onClick={() => setSaveNonce((n) => n + 1)}>Retry save</button>
-              </span>
-            ) : null}
-          </div>
-          </div>
-
-          <div className="header-actions header-group">
-            <TooltipRoot>
+        {/* ---------- full-bleed canvas with floating panels ---------- */}
+<main id="canvas-region" className="canvas-region canvas-region-full" aria-label="Architecture canvas">
+                  <h1 className="sr-only">Architecture canvas</h1>
+                  <div ref={canvasSafeRef} className="canvas-safe-sentinel" aria-hidden="true" />
+                  <CanvasErrorBoundary resetKey={canvasResetKey} onReset={() => setCanvasResetKey((k) => k + 1)}>
+                  <BreakscaleAdapter
+                    ref={adapterRef}
+                    key={canvasResetKey}
+                    document={documentState}
+                    selection={selectionSet}
+                    running={liveStatus === "running"}
+                    speed={liveSpeed}
+                    trafficRps={simRps}
+                    seed={simSeed}
+                    timeoutMs={simTimeoutMs}
+                    retries={simRetries}
+                    durationSec={simDuration}
+                    fitSignal={fitSignal}
+                    resetKey={canvasResetKey}
+                    onSelectionChange={handleBsSelection}
+                    onMoveNode={handleBsMove}
+                    onMoveStart={handleBsMoveStart}
+                    onMoveEnd={handleBsMoveEnd}
+                    onConnect={handleBsConnect}
+                    onDeleteSelection={handleBsDelete}
+                    onAddNodeByKind={(kind, x, y) => {
+                      const type = ourTypeForTheirKind(kind);
+                      if (!type) {
+                        notify({ title: `"${kind}" is not available in the Archflow registry yet.`, tone: "error" });
+                        return;
+                      }
+                      addNode(type, { x, y });
+                    }}
+                    onRenameNode={(id, label) => {
+                      useWorkspaceStore.getState().updateNode(id, (n) => ({ ...n, data: { ...n.data, label } }));
+                    }}
+                    onMetrics={(m) => { bsMetricsRef.current = m; setBsMetrics(m); }}
+                    onFinished={handleLiveFinished}
+                    visibleRef={canvasSafeRef}
+                  />
+                  </CanvasErrorBoundary>
+                  <div className="canvas-topbar">
+                    <div className="canvas-topbar-group">
+                      <span className="brand-mark" aria-hidden="true"><Workflow size={16} /></span>
+                      <span className="brand-name">Archflow</span>
+                      <span className="header-divider" aria-hidden="true" />
+<TooltipRoot>
               <TooltipTrigger render={<ToolbarButton aria-label="Undo" disabled={pastLen === 0} onClick={() => useWorkspaceStore.getState().undo()}><Undo2 size={16} aria-hidden="true" /></ToolbarButton>} />
               <TooltipPortal><TooltipPositioner><TooltipPopup>Undo (Ctrl+Z)</TooltipPopup></TooltipPositioner></TooltipPortal>
             </TooltipRoot>
@@ -535,23 +525,29 @@ export default function Workspace() {
               <TooltipPortal><TooltipPositioner><TooltipPopup>Redo (Ctrl+Shift+Z)</TooltipPopup></TooltipPositioner></TooltipPortal>
             </TooltipRoot>
 
-            <span className="header-divider" aria-hidden="true" />
-            <TooltipRoot>
+                                  {saveStatus === "error" ? (
+                        <span className="save-error-text">
+                          {saveError} <button type="button" className="save-retry" onClick={() => setSaveNonce((n) => n + 1)}>Retry</button>
+                        </span>
+                      ) : null}
+                    </div>
+                    <div className="canvas-topbar-group">
+<TooltipRoot>
               <TooltipTrigger render={<ToolbarButton aria-label="Toggle snap to grid" active={documentState.snapToGrid} onClick={() => useWorkspaceStore.getState().setSnapToGrid(!documentState.snapToGrid)}><Magnet size={16} aria-hidden="true" /></ToolbarButton>} />
               <TooltipPortal><TooltipPositioner><TooltipPopup>Snap to grid</TooltipPopup></TooltipPositioner></TooltipPortal>
             </TooltipRoot>
 
             <span className="header-divider" aria-hidden="true" />
             <TooltipRoot>
-              <TooltipTrigger render={<ToolbarButton aria-label={libraryCollapsed ? "Show component library" : "Hide component library"} active={!libraryCollapsed} onClick={() => { if (libraryCollapsed) libraryRef.current?.expand(); else libraryRef.current?.collapse(); }}><PanelLeft size={16} aria-hidden="true" /></ToolbarButton>} />
+              <TooltipTrigger render={<ToolbarButton aria-label={libraryCollapsed ? "Show component library" : "Hide component library"} active={!libraryCollapsed} onClick={() => { if (libraryCollapsed) setLibraryCollapsed(false); else setLibraryCollapsed(true); }}><PanelLeft size={16} aria-hidden="true" /></ToolbarButton>} />
               <TooltipPortal><TooltipPositioner><TooltipPopup>Component library</TooltipPopup></TooltipPositioner></TooltipPortal>
             </TooltipRoot>
             <TooltipRoot>
-              <TooltipTrigger render={<ToolbarButton aria-label={inspectorCollapsed ? "Show inspector" : "Hide inspector"} active={!inspectorCollapsed} onClick={() => { if (inspectorCollapsed) inspectorRef.current?.expand(); else inspectorRef.current?.collapse(); }}><PanelRight size={16} aria-hidden="true" /></ToolbarButton>} />
+              <TooltipTrigger render={<ToolbarButton aria-label={inspectorCollapsed ? "Show inspector" : "Hide inspector"} active={!inspectorCollapsed} onClick={() => { if (inspectorCollapsed) setInspectorCollapsed(false); else setInspectorCollapsed(true); }}><PanelRight size={16} aria-hidden="true" /></ToolbarButton>} />
               <TooltipPortal><TooltipPositioner><TooltipPopup>Inspector</TooltipPopup></TooltipPositioner></TooltipPortal>
             </TooltipRoot>
             <TooltipRoot>
-              <TooltipTrigger render={<ToolbarButton aria-label={bottomCollapsed ? "Show activity panel" : "Hide activity panel"} active={!bottomCollapsed} onClick={() => { if (bottomCollapsed) bottomRef.current?.expand(); else bottomRef.current?.collapse(); }}><PanelBottom size={16} aria-hidden="true" /></ToolbarButton>} />
+              <TooltipTrigger render={<ToolbarButton aria-label={bottomCollapsed ? "Show activity panel" : "Hide activity panel"} active={!bottomCollapsed} onClick={() => { if (bottomCollapsed) setBottomCollapsed(false); else setBottomCollapsed(true); }}><PanelBottom size={16} aria-hidden="true" /></ToolbarButton>} />
               <TooltipPortal><TooltipPositioner><TooltipPopup>Activity panel</TooltipPopup></TooltipPositioner></TooltipPortal>
             </TooltipRoot>
 
@@ -565,43 +561,81 @@ export default function Workspace() {
                     <MenuItem onClick={() => deleteSelected()} disabled={selectedIds.length === 0 && selectedEdgeIds.length === 0}><Trash2 size={16} aria-hidden="true" /> Delete selected</MenuItem>
                     <MenuSeparator />
                     <MenuItem onClick={() => setConfirm({ kind: "clear" })} disabled={documentState.nodes.length === 0}><Trash2 size={16} aria-hidden="true" /> Clear canvas</MenuItem>
+                    <MenuItem onClick={() => requestExample()}><Download size={16} aria-hidden="true" /> Load example architecture</MenuItem>
+                    <MenuItem onClick={() => void runSimulation()} disabled={simLoading}><Play size={16} aria-hidden="true" /> Run batch simulation</MenuItem>
                   </MenuPopup>
                 </MenuPositioner>
               </MenuPortal>
             </MenuRoot>
-
-            <TooltipRoot>
+                      <TooltipRoot>
               <TooltipTrigger render={<ToolbarButton aria-label="Keyboard shortcuts" onClick={() => setShortcutsOpen(true)}><Keyboard size={16} aria-hidden="true" /></ToolbarButton>} />
               <TooltipPortal><TooltipPositioner><TooltipPopup>Shortcuts (Ctrl+/)</TooltipPopup></TooltipPositioner></TooltipPortal>
             </TooltipRoot>
-            <Button variant="secondary" onClick={requestExample}>Load example</Button>
-            <Button variant="primary" loading={simLoading} onClick={() => void runSimulation()}>Run batch</Button>
-          </div>
-        </header>
+                    </div>
+                  </div>
+                  <div className="live-transport" aria-label="Live simulation transport">
+                    <div className="transport-load">
+                      <span className="transport-label">Offered load</span>
+                      <span className="transport-load-value">
+                        <strong className="code-value">{simRps.toLocaleString()}</strong>
+                        <span>requests a second</span>
+                      </span>
+                    </div>
+                    <input
+                      className="transport-slider"
+                      type="range"
+                      aria-label="Offered traffic in requests per second"
+                      min={10}
+                      max={3000}
+                      step={10}
+                      value={simRps}
+                      onChange={(e) => { setSimRps(Number(e.currentTarget.value)); }}
+                    />
+                    <div className="transport-metrics" role="status" aria-live="off">
+                      <span className="transport-metric-big">
+                        <span className="transport-label">System p95</span>
+                        <strong className="code-value">{bsMetrics ? `${Math.round(bsMetrics.p95)}ms` : "—"}</strong>
+                      </span>
+                      <span className="transport-metric">
+                        <span className="transport-label">Goodput</span>
+                        <strong className="code-value">{bsMetrics ? `${Math.round(bsMetrics.goodputRps)}/s` : "—"}</strong>
+                      </span>
+                      <span className="transport-metric">
+                        <span className="transport-label">Failing</span>
+                        <strong className="code-value" data-alert={!!bsMetrics && bsMetrics.errorRate > 0.01}>{bsMetrics ? `${(bsMetrics.errorRate * 100).toFixed(1)}%` : "—"}</strong>
+                      </span>
+                      <span className="transport-metric">
+                        <span className="transport-label">Lost</span>
+                        <strong className="code-value" data-alert={!!bsMetrics && bsMetrics.totalFailed > 0}>{bsMetrics ? `${Math.round(bsMetrics.totalFailed / Math.max(0.1, bsMetrics.timeMs / 1000))}/s` : "—"}</strong>
+                      </span>
+                    </div>
+                    <div className="transport-controls">
+                      {liveStatus === "running" ? (
+                        <IconButton aria-label="Pause live simulation" onClick={() => setLiveStatus("paused")} className="transport-play"><Pause size={16} aria-hidden="true" /></IconButton>
+                      ) : (
+                        <IconButton aria-label={liveStatus === "paused" ? "Resume live simulation" : "Play live simulation"} onClick={() => { if (liveStatus === "paused") setLiveStatus("running"); else startLive(); }} className="transport-play"><Play size={16} aria-hidden="true" /></IconButton>
+                      )}
+                      <IconButton aria-label="Reset live simulation" disabled={liveStatus === "idle"} onClick={resetLive}><RotateCcw size={16} aria-hidden="true" /></IconButton>
+                    </div>
+                  </div>
+                  {documentState.nodes.length === 0 && !documentState.onboardingDismissed ? (
+                    <div className="canvas-onboarding">
+                      <Workflow size={20} aria-hidden="true" />
+                      <h2>Start with a component</h2>
+                      <p>Drag a component from the library onto the canvas, or use its Add button. Connect components by dragging from a handle, then select one to edit it in the inspector.</p>
+                      <div className="onboarding-actions">
+                        <Button variant="primary" onClick={requestExample}>Load example architecture</Button>
+                        <Button variant="ghost" onClick={() => useWorkspaceStore.getState().setOnboardingDismissed(true)}>Dismiss</Button>
+                      </div>
+                      <p className="onboarding-keys">Press <kbd>Ctrl</kbd>+<kbd>/</kbd> for shortcuts. <kbd>F</kbd> fits the view.</p>
+                    </div>
+                  ) : null}
+                </main>
 
-        {/* ---------- main panels ---------- */}
-        <Group
-          id="archflow-horizontal"
-          className="workspace-group"
-          defaultLayout={panelLayout.horizontal}
-          onLayoutChanged={(layout) => { panelsRef.current = { ...panelsRef.current, horizontal: layout }; savePanelLayout(panelsRef.current); }}
-          aria-label="Workspace panels"
-        >
-          <Panel
-            id="library"
-            panelRef={libraryRef}
-            defaultSize="264px"
-            minSize="200px"
-            maxSize="360px"
-            collapsible
-            collapsedSize="0%"
-            onResize={(size) => setLibraryCollapsed(size.asPercentage === 0)}
-            className="workspace-panel"
-          >
-            <aside className="side-panel library-panel" aria-label="Component library">
+        <aside className={`side-panel library-panel floating-card library-card${libraryCollapsed ? " is-collapsed" : ""}`} aria-label="Component library" aria-hidden={!libraryCollapsed ? undefined : true}>
               <div className="panel-heading">
                 <SurfaceLabel>Components</SurfaceLabel>
-                <IconButton aria-label="Hide component library" onClick={() => libraryRef.current?.collapse()}><PanelLeft size={16} aria-hidden="true" /></IconButton>
+                <IconButton aria-label="Hide component library" onClick={() => setLibraryCollapsed(true)}><PanelLeft size={16} aria-hidden="true" /></IconButton>
               </div>
               <div className="library-search">
                 <label className="sr-only" htmlFor="library-search">Search components</label>
@@ -674,140 +708,33 @@ export default function Workspace() {
                 ) : null}
               </div>
             </aside>
-          </Panel>
 
-          <Separator aria-label="Resize component library panel" />
+        <div className={`floating-card inspector-card${inspectorCollapsed ? " is-collapsed" : ""}`} aria-hidden={inspectorCollapsed || undefined}>
+          <Inspector
+              node={selectedNode}
+              edge={selectedEdge}
+              multipleCount={selectedIds.length > 1 ? selectedIds.length : undefined}
+              nodeCount={documentState.nodes.length}
+              edgeCount={documentState.edges.length}
+              definition={definition}
+              onChange={updateSelectedNode}
+              onRename={() => selectedNode && useWorkspaceStore.getState().addActivity({ kind: "node-updated", message: `${selectedNode.data.label} updated.` })}
+              onDelete={() => selectedNode && deleteNodes([selectedNode.id])}
+              onDeleteEdge={() => selectedEdge && useWorkspaceStore.getState().removeEdge(selectedEdge.id)}
+              onDuplicate={duplicateSelection}
+              onClearSelection={() => { setSelectedIds([]); setSelectedEdgeIds([]); }}
+              onLoadExample={requestExample}
+              simNode={simResult?.nodes.find((n) => n.id === selectedNode?.id)}
+            />
+        </div>
 
-          <Panel id="center" minSize="320px" className="workspace-panel">
-            <Group
-              id="archflow-center-vertical"
-              orientation="vertical"
-              className="workspace-group"
-              defaultLayout={panelLayout.center}
-              onLayoutChanged={(layout) => { panelsRef.current = { ...panelsRef.current, center: layout }; savePanelLayout(panelsRef.current); }}
-              aria-label="Canvas and activity panels"
-            >
-              <Panel id="canvas-panel" defaultSize="78%" minSize="240px" className="workspace-panel">
-                <main id="canvas-region" className="canvas-region" aria-label="Architecture canvas">
-                  <h1 className="sr-only">Architecture canvas</h1>
-                  <div ref={canvasSafeRef} className="canvas-safe-sentinel" aria-hidden="true" />
-                  <CanvasErrorBoundary resetKey={canvasResetKey} onReset={() => setCanvasResetKey((k) => k + 1)}>
-                  <BreakscaleAdapter
-                    ref={adapterRef}
-                    key={canvasResetKey}
-                    document={documentState}
-                    selection={selectionSet}
-                    running={liveStatus === "running"}
-                    speed={liveSpeed}
-                    trafficRps={simRps}
-                    seed={simSeed}
-                    timeoutMs={simTimeoutMs}
-                    retries={simRetries}
-                    durationSec={simDuration}
-                    fitSignal={fitSignal}
-                    resetKey={canvasResetKey}
-                    onSelectionChange={handleBsSelection}
-                    onMoveNode={handleBsMove}
-                    onMoveStart={handleBsMoveStart}
-                    onMoveEnd={handleBsMoveEnd}
-                    onConnect={handleBsConnect}
-                    onDeleteSelection={handleBsDelete}
-                    onAddNodeByKind={(kind, x, y) => {
-                      const type = ourTypeForTheirKind(kind);
-                      if (!type) {
-                        notify({ title: `"${kind}" is not available in the Archflow registry yet.`, tone: "error" });
-                        return;
-                      }
-                      addNode(type, { x, y });
-                    }}
-                    onRenameNode={(id, label) => {
-                      useWorkspaceStore.getState().updateNode(id, (n) => ({ ...n, data: { ...n.data, label } }));
-                    }}
-                    onMetrics={(m) => { bsMetricsRef.current = m; setBsMetrics(m); }}
-                    onFinished={handleLiveFinished}
-                    visibleRef={canvasSafeRef}
-                  />
-                  </CanvasErrorBoundary>
-                  <div className="live-transport" aria-label="Live simulation transport">
-                    <div className="transport-load">
-                      <span className="transport-label">Offered load</span>
-                      <span className="transport-load-value">
-                        <strong className="code-value">{simRps.toLocaleString()}</strong>
-                        <span>requests a second</span>
-                      </span>
-                    </div>
-                    <input
-                      className="transport-slider"
-                      type="range"
-                      aria-label="Offered traffic in requests per second"
-                      min={10}
-                      max={3000}
-                      step={10}
-                      value={simRps}
-                      onChange={(e) => { setSimRps(Number(e.currentTarget.value)); }}
-                    />
-                    <div className="transport-metrics" role="status" aria-live="off">
-                      <span className="transport-metric-big">
-                        <span className="transport-label">System p95</span>
-                        <strong className="code-value">{bsMetrics ? `${Math.round(bsMetrics.p95)}ms` : "—"}</strong>
-                      </span>
-                      <span className="transport-metric">
-                        <span className="transport-label">Goodput</span>
-                        <strong className="code-value">{bsMetrics ? `${Math.round(bsMetrics.goodputRps)}/s` : "—"}</strong>
-                      </span>
-                      <span className="transport-metric">
-                        <span className="transport-label">Failing</span>
-                        <strong className="code-value" data-alert={!!bsMetrics && bsMetrics.errorRate > 0.01}>{bsMetrics ? `${(bsMetrics.errorRate * 100).toFixed(1)}%` : "—"}</strong>
-                      </span>
-                      <span className="transport-metric">
-                        <span className="transport-label">Lost</span>
-                        <strong className="code-value" data-alert={!!bsMetrics && bsMetrics.totalFailed > 0}>{bsMetrics ? `${Math.round(bsMetrics.totalFailed / Math.max(0.1, bsMetrics.timeMs / 1000))}/s` : "—"}</strong>
-                      </span>
-                    </div>
-                    <div className="transport-controls">
-                      {liveStatus === "running" ? (
-                        <IconButton aria-label="Pause live simulation" onClick={() => setLiveStatus("paused")} className="transport-play"><Pause size={16} aria-hidden="true" /></IconButton>
-                      ) : (
-                        <IconButton aria-label={liveStatus === "paused" ? "Resume live simulation" : "Play live simulation"} onClick={() => { if (liveStatus === "paused") setLiveStatus("running"); else startLive(); }} className="transport-play"><Play size={16} aria-hidden="true" /></IconButton>
-                      )}
-                      <IconButton aria-label="Reset live simulation" disabled={liveStatus === "idle"} onClick={resetLive}><RotateCcw size={16} aria-hidden="true" /></IconButton>
-                      <SegmentedControl
-                        label="Playback speed"
-                        value={String(liveSpeed)}
-                        options={[{ label: "1×", value: "1" }, { label: "2×", value: "2" }, { label: "4×", value: "4" }, { label: "8×", value: "8" }]}
-                        onValueChange={(v) => setLiveSpeed(Number(v))}
-                      />
-                    </div>
-                  </div>
-                  {documentState.nodes.length === 0 && !documentState.onboardingDismissed ? (
-                    <div className="canvas-onboarding">
-                      <Workflow size={20} aria-hidden="true" />
-                      <h2>Start with a component</h2>
-                      <p>Drag a component from the library onto the canvas, or use its Add button. Connect components by dragging from a handle, then select one to edit it in the inspector.</p>
-                      <div className="onboarding-actions">
-                        <Button variant="primary" onClick={requestExample}>Load example architecture</Button>
-                        <Button variant="ghost" onClick={() => useWorkspaceStore.getState().setOnboardingDismissed(true)}>Dismiss</Button>
-                      </div>
-                      <p className="onboarding-keys">Press <kbd>Ctrl</kbd>+<kbd>/</kbd> for shortcuts. <kbd>F</kbd> fits the view.</p>
-                    </div>
-                  ) : null}
-                </main>
-              </Panel>
-
-              <Separator aria-label="Resize activity panel" />
-
-              <Panel
-                id="bottom"
-                panelRef={bottomRef}
-                defaultSize="22%"
-                minSize="120px"
-                maxSize="48%"
-                collapsible
-                collapsedSize="0%"
-                onResize={(size) => setBottomCollapsed(size.asPercentage === 0)}
-                className="workspace-panel"
-              >
-                <section className="bottom-panel" aria-label="Workspace activity">
+        {bottomCollapsed ? (
+          <div className="bottom-dock-pill">
+            <span className="code-value">{documentState.nodes.length} components · {documentState.edges.length} connections{bsMetrics ? ` · p95 ${Math.round(bsMetrics.p95)}ms` : ""}</span>
+            <button type="button" className="ui-button ui-button--ghost" onClick={() => setBottomCollapsed(false)}>Show activity panel</button>
+          </div>
+        ) : (
+          <section className="bottom-panel bottom-dock" aria-label="Workspace activity">
                   <TabsRoot value={bottomTab} onValueChange={(v) => setBottomTab(String(v))}>
                     <div className="bottom-panel-head">
                       <TabsList aria-label="Workspace panels">
@@ -817,7 +744,8 @@ export default function Workspace() {
                         <TabsTab value="simulation"><Play size={16} aria-hidden="true" /> Simulation</TabsTab>
                         <TabsIndicator />
                       </TabsList>
-                      <IconButton aria-label="Hide activity panel" onClick={() => bottomRef.current?.collapse()}><PanelBottom size={16} aria-hidden="true" /></IconButton>
+                      <span className="bottom-dock-info code-value">{documentState.nodes.length} components · {documentState.edges.length} connections{bsMetrics ? ` · p95 ${Math.round(bsMetrics.p95)}ms · ${((1 - bsMetrics.errorRate) * 100).toFixed(1)}% ok` : ""}</span>
+                      <IconButton aria-label="Hide activity panel" onClick={() => setBottomCollapsed(true)}><PanelBottom size={16} aria-hidden="true" /></IconButton>
                     </div>
                     <TabsPanel value="activity" className="bottom-tab-panel">
                       {activity.length === 0 ? (
@@ -1015,41 +943,8 @@ export default function Workspace() {
                     </TabsPanel>
                   </TabsRoot>
                 </section>
-              </Panel>
-            </Group>
-          </Panel>
+        )}
 
-          <Separator aria-label="Resize inspector panel" />
-
-          <Panel
-            id="inspector"
-            panelRef={inspectorRef}
-            defaultSize="280px"
-            minSize="260px"
-            maxSize="420px"
-            collapsible
-            collapsedSize="0%"
-            onResize={(size) => setInspectorCollapsed(size.asPercentage === 0)}
-            className="workspace-panel"
-          >
-            <Inspector
-              node={selectedNode}
-              edge={selectedEdge}
-              multipleCount={selectedIds.length > 1 ? selectedIds.length : undefined}
-              nodeCount={documentState.nodes.length}
-              edgeCount={documentState.edges.length}
-              definition={definition}
-              onChange={updateSelectedNode}
-              onRename={() => selectedNode && useWorkspaceStore.getState().addActivity({ kind: "node-updated", message: `${selectedNode.data.label} updated.` })}
-              onDelete={() => selectedNode && deleteNodes([selectedNode.id])}
-              onDeleteEdge={() => selectedEdge && useWorkspaceStore.getState().removeEdge(selectedEdge.id)}
-              onDuplicate={duplicateSelection}
-              onClearSelection={() => { setSelectedIds([]); setSelectedEdgeIds([]); }}
-              onLoadExample={requestExample}
-              simNode={simResult?.nodes.find((n) => n.id === selectedNode?.id)}
-            />
-          </Panel>
-        </Group>
 
         {/* ---------- shortcuts dialog ---------- */}
         <DialogRoot open={shortcutsOpen} onOpenChange={(open) => setShortcutsOpen(open)}>
