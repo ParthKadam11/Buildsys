@@ -36,6 +36,10 @@ Motion tokens belong in the design system. Use the project's custom ease-out cur
 
 Left library, right inspector, and bottom activity panel are resizable and collapsible. Keep a usable canvas minimum, persist panel layout through localStorage, support divider double-click reset and keyboard adjustment, and expose correctly named separators with ARIA. On narrow screens, collapse panels rather than making the canvas unusable.
 
+## Commits
+
+Use lowercase conventional commit subjects, one sentence each: `feat:`, `fix:`, `chore:`, `docs:`, `refactor:`, `test:`, or `style:`, followed by a lowercase description with no trailing period (for example `fix: stop panels hiding under each other`). Never use title-case or sentence-case subjects.
+
 ## Verification and documentation
 
 Do not claim an unfinished feature is implemented. Before handoff, run the available lint, typecheck, test, and production build commands; inspect desktop and narrow layouts; test keyboard/focus behavior; and report browser/device checks that could not be run. Update README and `docs/PRODUCT.md`, `docs/ARCHITECTURE.md`, `docs/ROADMAP.md`, and `docs/DECISIONS.md` to describe the shipped implementation and its limitations.
