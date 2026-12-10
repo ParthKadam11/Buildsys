@@ -636,14 +636,6 @@
   color: var(--text);
 }
 
-.cv-card.is-selected .cv-card-primary-text {
-  font-size: var(--fs-lg);
-}
-
-.cv-card.is-selected.has-strip .cv-card-primary-text {
-  font-size: var(--fs-num);
-}
-
 .cv-card-companion {
   flex: 0 0 auto;
   font-family: var(--mono);

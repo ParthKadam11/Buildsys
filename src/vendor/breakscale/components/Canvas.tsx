@@ -155,7 +155,7 @@ import './Canvas.css';
 /* Archflow patch: wider/taller card to fit the stats footer row
    (utilisation, queue depth, p95, throughput) under the meter. */
 export const NODE_W = 216;
-export const NODE_H = 144;
+export const NODE_H = 160;
 /** Radii come from the design scale (3/4/6). The node body is the 6. */
 const NODE_R = 6;
 /** The spotlight ring's gap from the node, and its tag's size. */
@@ -3637,7 +3637,7 @@ export const NodeView = memo(function NodeView({
                     </span>
                     <span className="cv-card-stat">
                       <span className="cv-stat-val">{Math.round(stats.throughput)}</span>
-                      <span className="cv-stat-cap">done/s</span>
+                      <span className="cv-stat-cap">done</span>
                     </span>
                   </div>
                 )}

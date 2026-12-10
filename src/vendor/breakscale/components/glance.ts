@@ -86,7 +86,7 @@ export function glanceLayout(s: number): GlanceLayout {
     nameY = pad + nameSize * 0.6;
     cursor = pad + nameSize * 1.2;
   }
-  const meterY = 132;
+  const meterY = 148;
   const valueNatural = cursor + 6 * s + valueSize * 0.8;
   const valueSpread = nameY + (meterY - nameY) * 0.52;
   const valueY = Math.min(Math.max(valueNatural, valueSpread), meterY - valueSize * 1.2);
@@ -114,7 +114,7 @@ export const MIN_TAP_PX = 44;
  * MIN_TAP_PX on screen. `s` is glanceScale's world px per screen px; zero
  * when the card is already tall enough.
  */
-export function nodeHitPad(s: number, nodeH = 144): number {
+export function nodeHitPad(s: number, nodeH = 160): number {
   if (!(s > 0)) return 0;
   return Math.max(0, (MIN_TAP_PX * s - nodeH) / 2);
 }
