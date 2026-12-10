@@ -39,10 +39,17 @@ export interface NodeSimStats {
   category: ComponentCategory | string;
   processed: number;
   failed: number;
+  /** Estimated lifetime hits (processed × vendor's windowed hitRate); UI shows cacheHitRate. */
   droppedCacheHits: number;
+  /** Vendor snapshot hit rate (recent window), 0..1. Cache/CDN kinds only. */
+  cacheHitRate: number;
+  /** Vendor snapshot smoothed utilisation at end of run, 0..1+. */
   utilization: number;
+  /** Vendor snapshot queue depth at end of run (legacy field name kept for API shape). */
   avgQueueDepth: number;
+  /** Vendor snapshot queue depth at end of run (legacy field name kept for API shape). */
   maxQueueDepth: number;
+  /** Vendor snapshot per-node p50 latency at end of run. */
   avgLatencyMs: number;
   queueBuffered: number;
   jobsCompleted: number;
@@ -138,25 +145,6 @@ export function simulateArchitecture(document: WorkspaceDocument, options: Simul
   const sampleEverySec = durationSec > 120 ? Math.ceil(durationSec / 120) : 1;
   const series: SeriesPoint[] = [];
 
-  interface NodeTrack {
-    maxUtil: number;
-    maxOwnUtil: number;
-    maxQueue: number;
-    queueSum: number;
-    queueSamples: number;
-    lastP50: number;
-  }
-  const tracks = new Map<string, NodeTrack>();
-  for (const node of document.nodes) {
-    tracks.set(node.id, { maxUtil: 0, maxOwnUtil: 0, maxQueue: 0, queueSum: 0, queueSamples: 0, lastP50: 0 });
-  }
-  const slotsById = new Map(
-    topology.nodes.map((n) => [
-      n.id,
-      ((n.config.instances ?? (n.kind === "replica" ? n.config.replicaCount : 1)) || 1) * (n.config.capacity || 1),
-    ]),
-  );
-
   engine.startTally();
   let elapsed = 0;
   let lastSampleSec = 0;
@@ -165,27 +153,6 @@ export function simulateArchitecture(document: WorkspaceDocument, options: Simul
     const step = Math.min(100, durationMs - elapsed);
     engine.advance(step);
     elapsed += step;
-
-    // Sample queue/utilisation every 500ms of sim time (1s on long runs).
-    const sampleMs = durationSec > 600 ? 1000 : 500;
-    if (elapsed % Math.max(100, sampleMs) === 0 || elapsed === durationMs) {
-      const snap = engine.snapshot();
-      for (const node of document.nodes) {
-        const st = snap.nodes[node.id];
-        const track = tracks.get(node.id);
-        if (!st || !track) continue;
-        // Effective occupancy: vendor utilization counts own work only, so a
-        // caller blocked on a slow downstream looks idle while holding slots.
-        const waiting = st.waitingOnDownstream ?? 0;
-        const occupancy = Math.min(1, st.utilization + waiting / (slotsById.get(node.id) ?? 1));
-        track.maxUtil = Math.max(track.maxUtil, occupancy);
-        track.maxOwnUtil = Math.max(track.maxOwnUtil, st.utilization);
-        track.maxQueue = Math.max(track.maxQueue, st.queued);
-        track.queueSum += st.queued;
-        track.queueSamples += 1;
-        if (st.p50 > 0) track.lastP50 = st.p50;
-      }
-    }
 
     const sec = Math.floor(elapsed / 1000);
     if (sec >= lastSampleSec + sampleEverySec && elapsed % 1000 === 0) {
@@ -226,12 +193,15 @@ export function simulateArchitecture(document: WorkspaceDocument, options: Simul
     }
   }
 
+  // Every per-node number below is the vendor snapshot's own measurement at
+  // the end of the run — no sampling, occupancy math, or other derivations
+  // on the Archflow side.
   const nodes: NodeSimStats[] = document.nodes.map((node) => {
     const st = finalSnap.nodes[node.id];
-    const track = tracks.get(node.id);
     const kind = OUR_TO_THEIRS[node.data.registryType] ?? "service";
     const isCacheKind = kind === "cache" || kind === "cdn";
     const processed = st?.totalCompleted ?? 0;
+    const cacheHitRate = isCacheKind ? (st?.hitRate ?? 0) : 0;
     return {
       id: node.id,
       label: node.data.label,
@@ -239,30 +209,30 @@ export function simulateArchitecture(document: WorkspaceDocument, options: Simul
       category: getComponentDefinition(node.data.registryType)?.category ?? "Unknown",
       processed,
       failed: st?.totalFailed ?? 0,
-      droppedCacheHits: isCacheKind ? Math.round(processed * (st?.hitRate ?? 0)) : 0,
-      utilization: track?.maxUtil ?? st?.utilization ?? 0,
-      avgQueueDepth: track && track.queueSamples > 0 ? track.queueSum / track.queueSamples : 0,
-      maxQueueDepth: track?.maxQueue ?? 0,
-      avgLatencyMs: track?.lastP50 ?? st?.p50 ?? 0,
+      droppedCacheHits: Math.round(processed * cacheHitRate),
+      cacheHitRate,
+      utilization: st?.utilization ?? 0,
+      avgQueueDepth: st?.queued ?? 0,
+      maxQueueDepth: st?.queued ?? 0,
+      avgLatencyMs: st?.p50 ?? 0,
       queueBuffered: st?.queued ?? 0,
       jobsCompleted: kind === "worker" ? processed : 0,
     };
   });
 
-  // Rank by own-work utilisation: a caller blocked on the real bottleneck
-  // also shows full occupancy, but its own work is not the saturated resource.
+  // Rank by the vendor's own utilisation; ties broken by queue depth.
   const bottleneckNode = [...nodes]
     .filter((n) => n.type !== "client")
-    .sort((a, b) => (tracks.get(b.id)?.maxOwnUtil ?? 0) - (tracks.get(a.id)?.maxOwnUtil ?? 0))[0] ?? null;
+    .sort((a, b) => b.utilization - a.utilization || b.queueBuffered - a.queueBuffered)[0] ?? null;
   const bottleneck =
-    bottleneckNode && (tracks.get(bottleneckNode.id)?.maxOwnUtil ?? 0) >= 0.5 ? bottleneckNode : null;
+    bottleneckNode && bottleneckNode.utilization >= 0.5 ? bottleneckNode : null;
 
   const explanations: string[] = [];
   if (bottleneck) {
     explanations.push(
-      bottleneck.maxQueueDepth > 0
-        ? `${bottleneck.label} is the bottleneck: peak utilisation ${Math.round(bottleneck.utilization * 100)}% with a queue up to ${bottleneck.maxQueueDepth}. Adding instances there helps most.`
-        : `${bottleneck.label} is the bottleneck: peak utilisation ${Math.round(bottleneck.utilization * 100)}%. Adding instances there helps most.`,
+      bottleneck.queueBuffered > 0
+        ? `${bottleneck.label} is the bottleneck: utilisation ${Math.round(bottleneck.utilization * 100)}% with ${bottleneck.queueBuffered} requests queued at the end of the run. Adding instances there helps most.`
+        : `${bottleneck.label} is the bottleneck: utilisation ${Math.round(bottleneck.utilization * 100)}%. Adding instances there helps most.`,
     );
   }
   const topReason = Object.entries(failureReasons).sort((a, b) => b[1] - a[1])[0];

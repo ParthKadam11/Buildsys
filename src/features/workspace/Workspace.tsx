@@ -1124,7 +1124,7 @@ export default function Workspace() {
                             <div className="sim-node-table-wrap">
                               <table className="sim-node-table">
                                 <thead>
-                                  <tr><th scope="col">Component</th><th scope="col">Utilization</th><th scope="col">Processed</th><th scope="col">Failed</th><th scope="col">Max queue</th></tr>
+                                  <tr><th scope="col">Component</th><th scope="col">Utilization</th><th scope="col">Processed</th><th scope="col">Failed</th><th scope="col">Queued (end)</th></tr>
                                 </thead>
                                 <tbody>
                                   {simResult.nodes.map((n) => (
@@ -1358,8 +1358,8 @@ function Inspector(props: {
           <AccordionSection title="Last simulation">
             <div className="learning-content">
               <p className="inspector-copy">
-                Utilization {(props.simNode.utilization * 100).toFixed(1)}% · processed {props.simNode.processed.toLocaleString()} · failed {props.simNode.failed.toLocaleString()} · max queue {props.simNode.maxQueueDepth.toLocaleString()}
-                {props.simNode.droppedCacheHits > 0 ? ` · cache hits ${props.simNode.droppedCacheHits.toLocaleString()}` : ""}
+                Utilization {(props.simNode.utilization * 100).toFixed(1)}% · processed {props.simNode.processed.toLocaleString()} · failed {props.simNode.failed.toLocaleString()} · queued at end {props.simNode.queueBuffered.toLocaleString()}
+                {props.simNode.cacheHitRate > 0 ? ` · recent hit rate ${(props.simNode.cacheHitRate * 100).toFixed(0)}%` : ""}
                 {props.simNode.jobsCompleted > 0 ? ` · jobs completed ${props.simNode.jobsCompleted.toLocaleString()}` : ""}
                 {props.simNode.queueBuffered > 0 ? ` · jobs still queued ${props.simNode.queueBuffered.toLocaleString()}` : ""}
               </p>
