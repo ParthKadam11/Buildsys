@@ -63,8 +63,15 @@ function faultEvents(faults: SimFault[]): FaultEvent[] {
       events.push({ atMs, action: "inject", nodeId: fault.nodeId, kind: "slow", opts: { factor: 5 } });
     } else {
       // "stall" is Archflow's name for a pause: the node stops, work waits
-      // and finishes late, exactly the vendor 'pause' fault.
-      events.push({ atMs, action: "inject", nodeId: fault.nodeId, kind: "pause" });
+      // and finishes late, exactly the vendor 'pause' fault. The sanitizer
+      // drops pause injects without opts.pauseMs, so carry the window length.
+      events.push({
+        atMs,
+        action: "inject",
+        nodeId: fault.nodeId,
+        kind: "pause",
+        opts: { pauseMs: Math.max(1, clearMs - atMs) },
+      });
     }
     if (clearMs > atMs) events.push({ atMs: clearMs, action: "clear", nodeId: fault.nodeId });
   }
@@ -87,12 +94,13 @@ export function buildTopology(document: WorkspaceDocument, options: TopologyOpti
     }
 
     // Fleet size: the Resources replica count wins when set above 1, else
-    // the Configuration "replicas" field (lb/worker/replica schemas).
-    const cfgReplicas = typeof cfg.replicas === "number" && cfg.replicas > 1 ? Math.round(cfg.replicas) : undefined;
+    // the Configuration "replicas" field (lb/worker/replica schemas), whose
+    // explicit value (including 1) is honored for replicaCount.
+    const cfgReplicas = typeof cfg.replicas === "number" && cfg.replicas >= 1 ? Math.round(cfg.replicas) : undefined;
     const chosenReplicas = node.data.resources.replicas > 1 ? node.data.resources.replicas : cfgReplicas;
     if (chosenReplicas !== undefined) {
       if (kind === "replica") config.replicaCount = chosenReplicas;
-      else config.instances = chosenReplicas;
+      else if (chosenReplicas > 1) config.instances = chosenReplicas;
     }
 
     // Rate limiter: Archflow's config fields are the vendor token-bucket knobs.

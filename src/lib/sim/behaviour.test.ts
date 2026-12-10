@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { Engine } from "../../vendor/breakscale/sim/engine";
 import { createNodeFromRegistry } from "../workspace-actions";
 import { simulateArchitecture, type SimulateOptions } from "./engine";
+import { buildTopology } from "./topology";
 import type { WorkspaceDocument } from "../domain";
 
 /**
@@ -251,5 +253,361 @@ describe("component behaviour in composition", () => {
     const one = simulateArchitecture(build(1), opts({ trafficRps: 800, durationSec: 6 }));
     const four = simulateArchitecture(build(4), opts({ trafficRps: 800, durationSec: 6 }));
     expect(four.summary.successRate).toBeGreaterThan(one.summary.successRate + 0.2);
+  });
+});
+
+/* ------------------------------------------------------------------ *
+ * Capacity estimation: Little's law (concurrency = λ × W) and slot
+ * ceilings (throughput = instances × capacity / service time).
+ * ------------------------------------------------------------------ */
+describe("capacity ceilings follow Little's law", () => {
+  it("server throughput caps at instances × capacity / serviceMs (≈320 rps)", () => {
+    const r = simulateArchitecture(
+      doc([node("client", "c"), node("server", "s", 200)], [["c", "s"]]),
+      opts({ trafficRps: 2000, durationSec: 6 }),
+    );
+    const completedRps = r.summary.completed / 6;
+    expect(completedRps).toBeGreaterThan(240);
+    expect(completedRps).toBeLessThan(420);
+    expect(r.summary.successRate).toBeLessThan(0.3);
+  });
+
+  it("latency inflates as utilisation approaches the ceiling", () => {
+    const build = () => doc([node("client", "c"), node("server", "s", 200)], [["c", "s"]]);
+    const low = simulateArchitecture(build(), opts({ trafficRps: 80, durationSec: 8 }));
+    const nearCeiling = simulateArchitecture(build(), opts({ trafficRps: 300, durationSec: 8 }));
+    expect(nearCeiling.summary.p95Ms).toBeGreaterThan(low.summary.p95Ms * 1.3);
+    expect(low.summary.successRate).toBeGreaterThan(0.98);
+  });
+
+  it("database ceiling bites only when the tier above is scaled out of the way", () => {
+    const build = () => {
+      const server = node("server", "s", 200);
+      server.data.resources.replicas = 4;
+      server.data.config = { replicas: 4 };
+      return doc([node("client", "c"), server, node("database", "db", 400)], [["c", "s"], ["s", "db"]]);
+    };
+    const below = simulateArchitecture(build(), opts({ trafficRps: 150, durationSec: 8 }));
+    const above = simulateArchitecture(build(), opts({ trafficRps: 350, durationSec: 8 }));
+    expect(below.summary.successRate).toBeGreaterThan(0.9);
+    expect(above.summary.failed).toBeGreaterThan(200);
+    expect(above.summary.bottleneckNodeId).toBe("db");
+  });
+
+  it("CDN origin share tracks the hit rate at scale", () => {
+    const r = simulateArchitecture(
+      doc([node("client", "c"), node("cdn", "cdn", 200), node("server", "s", 400)], [["c", "cdn"], ["cdn", "s"]]),
+      opts({ trafficRps: 500, durationSec: 8 }),
+    );
+    const originShare = (byId(r, "s")?.processed ?? 0) / r.summary.offered;
+    expect(originShare).toBeGreaterThan(0.03);
+    expect(originShare).toBeLessThan(0.2);
+  });
+
+  it("token bucket admits sustained rate plus one burst, then throttles", () => {
+    const limiter = node("rate-limiter", "rl", 200);
+    limiter.data.config = { rateLimitRps: 100, burst: 50 };
+    const r = simulateArchitecture(
+      doc([node("client", "c"), limiter, node("server", "s", 400)], [["c", "rl"], ["rl", "s"]]),
+      opts({ trafficRps: 500, durationSec: 2 }),
+    );
+    // ~100 admitted/s + 50 burst over 2s ≈ 250 admissions.
+    expect(r.summary.completed).toBeGreaterThan(170);
+    expect(r.summary.completed).toBeLessThan(340);
+    expect(r.summary.failureReasons["throttled"] ?? 0).toBeGreaterThan(500);
+  });
+});
+
+/* ------------------------------------------------------------------ *
+ * Canonical compositions (cache-aside reads, protected APIs, SPOF).
+ * ------------------------------------------------------------------ */
+describe("canonical compositions", () => {
+  it("cache-aside read path keeps most reads off the database", () => {
+    const r = simulateArchitecture(
+      doc(
+        [
+          node("client", "c"), node("api-gateway", "g", 200), node("server", "s", 400),
+          node("cache", "cache", 600), node("database", "db", 800),
+        ],
+        [["c", "g"], ["g", "s"], ["s", "cache"], ["cache", "db"]],
+      ),
+      opts({ trafficRps: 200, durationSec: 8 }),
+    );
+    const server = byId(r, "s");
+    const db = byId(r, "db");
+    expect(server?.processed ?? 0).toBeGreaterThan(800);
+    expect(db?.processed ?? 99999).toBeLessThan((server?.processed ?? 0) * 0.4);
+    expect(byId(r, "cache")?.droppedCacheHits ?? 0).toBeGreaterThan(200);
+  });
+
+  it("a limiter in front protects the service behind it", () => {
+    const build = (withLimiter: boolean) => {
+      const limiter = node("rate-limiter", "rl", 200);
+      limiter.data.config = { rateLimitRps: 100, burst: 10 };
+      return withLimiter
+        ? doc([node("client", "c"), limiter, node("server", "s", 400)], [["c", "rl"], ["rl", "s"]])
+        : doc([node("client", "c"), node("server", "s", 400)], [["c", "s"]]);
+    };
+    const protectedRun = simulateArchitecture(build(true), opts({ trafficRps: 500, durationSec: 6 }));
+    const bareRun = simulateArchitecture(build(false), opts({ trafficRps: 500, durationSec: 6 }));
+    // The server behind the limiter only ever sees admitted traffic.
+    expect(byId(protectedRun, "s")?.processed ?? 99999).toBeLessThan((byId(bareRun, "s")?.processed ?? 0) * 0.6);
+    expect(byId(protectedRun, "s")?.failed ?? 99999).toBeLessThan(byId(bareRun, "s")?.failed ?? 0);
+  });
+
+  it("a single server is a single point of failure; a crashed pair of backends fails all", () => {
+    const single = simulateArchitecture(
+      doc([node("client", "c"), node("server", "s", 200)], [["c", "s"]]),
+      opts({ durationSec: 6, faults: [{ nodeId: "s", type: "crash", fromSec: 0, toSec: 6 }] }),
+    );
+    expect(single.summary.completed).toBe(0);
+
+    const both = simulateArchitecture(
+      doc(
+        [node("client", "c"), node("load-balancer", "lb", 200), node("server", "a", 400), node("server", "b", 400, 200)],
+        [["c", "lb"], ["lb", "a"], ["lb", "b"]],
+      ),
+      opts({
+        durationSec: 6,
+        faults: [
+          { nodeId: "a", type: "crash", fromSec: 0, toSec: 6 },
+          { nodeId: "b", type: "crash", fromSec: 0, toSec: 6 },
+        ],
+      }),
+    );
+    expect(both.summary.completed).toBe(0);
+    expect(both.summary.failureReasons["crashed"] ?? 0).toBeGreaterThan(100);
+  });
+
+  it("two clients split the offered load between them", () => {
+    const r = simulateArchitecture(
+      doc(
+        [node("client", "c1"), node("client", "c2", 0, 200), node("server", "s", 300)],
+        [["c1", "s"], ["c2", "s"]],
+      ),
+      opts({ trafficRps: 200, durationSec: 8 }),
+    );
+    expect(r.summary.offered).toBeGreaterThan(1400);
+    expect(r.summary.offered).toBeLessThan(1800);
+    expect(byId(r, "c1")?.processed ?? 0).toBeGreaterThan(500);
+    expect(byId(r, "c2")?.processed ?? 0).toBeGreaterThan(500);
+  });
+
+  it("least-loaded balancing favours the faster backend", () => {
+    const slow = node("server", "slow", 400);
+    slow.data.resources.latencyMs = 200;
+    const fast = node("server", "fast", 400, 200);
+    fast.data.resources.latencyMs = 10;
+    const r = simulateArchitecture(
+      doc([node("client", "c"), node("load-balancer", "lb", 200), slow, fast], [["c", "lb"], ["lb", "slow"], ["lb", "fast"]]),
+      opts({ trafficRps: 200, durationSec: 8 }),
+    );
+    expect((byId(r, "fast")?.processed ?? 0)).toBeGreaterThan((byId(r, "slow")?.processed ?? 0) * 1.5);
+  });
+
+  it("gateway's own token bucket throttles beyond its sustained rate", () => {
+    const r = simulateArchitecture(
+      doc([node("client", "c"), node("api-gateway", "g", 200), node("server", "s", 400)], [["c", "g"], ["g", "s"]]),
+      opts({ trafficRps: 1000, durationSec: 5 }),
+    );
+    // Vendor gateway default: 300 rps sustained + 300 burst, ~1% bad auth.
+    expect(r.summary.failureReasons["throttled"] ?? 0).toBeGreaterThan(1500);
+    const unauthorized = r.summary.failureReasons["unauthorized"] ?? 0;
+    expect(unauthorized).toBeGreaterThan(3);
+    expect(unauthorized).toBeLessThan(80);
+  });
+});
+
+/* ------------------------------------------------------------------ *
+ * Reliability: recovery, cascades, stalls, retry+timeout interplay.
+ * ------------------------------------------------------------------ */
+describe("reliability behaviours", () => {
+  it("circuit breaker recovers after the downstream heals", () => {
+    const build = () => {
+      const breaker = node("circuit-breaker", "cb", 200);
+      breaker.data.config = { failureThreshold: 3, cooldownSec: 1 };
+      return doc([node("client", "c"), breaker, node("server", "s", 400)], [["c", "cb"], ["cb", "s"]]);
+    };
+    const dead = simulateArchitecture(
+      build(),
+      opts({ durationSec: 8, faults: [{ nodeId: "s", type: "crash", fromSec: 0, toSec: 8 }] }),
+    );
+    const recovered = simulateArchitecture(
+      build(),
+      opts({ durationSec: 12, faults: [{ nodeId: "s", type: "crash", fromSec: 0, toSec: 4 }] }),
+    );
+    expect(dead.summary.successRate).toBeLessThan(0.05);
+    expect(recovered.summary.successRate).toBeGreaterThan(0.5);
+    expect(recovered.summary.failureReasons["rejected"] ?? 0).toBeGreaterThan(20);
+  });
+
+  it("a dead database back-pressures into shedding at the server", () => {
+    const r = simulateArchitecture(
+      doc(
+        [node("client", "c"), node("server", "s", 200), node("database", "db", 400)],
+        [["c", "s"], ["s", "db"]],
+      ),
+      opts({ trafficRps: 400, durationSec: 8, faults: [{ nodeId: "db", type: "crash", fromSec: 0, toSec: 8 }] }),
+    );
+    expect(r.summary.failureReasons["shed"] ?? 0).toBeGreaterThan(100);
+    expect(r.summary.successRate).toBeLessThan(0.05);
+  });
+
+  it("a stall pauses work late rather than failing it as a crash", () => {
+    const build = () =>
+      doc(
+        [node("client", "c"), node("server", "s", 200), node("database", "db", 400)],
+        [["c", "s"], ["s", "db"]],
+      );
+    const healthy = simulateArchitecture(build(), opts({ trafficRps: 100, durationSec: 10 }));
+    const stalled = simulateArchitecture(
+      build(),
+      opts({ trafficRps: 100, durationSec: 10, faults: [{ nodeId: "s", type: "stall", fromSec: 2, toSec: 6 }] }),
+    );
+    expect(stalled.summary.failureReasons["crashed"] ?? 0).toBe(0);
+    // Pause semantics: work waits and finishes late; callers with a timeout
+    // (the client's default 1s) give up during the pause instead of the
+    // node crashing underneath them.
+    expect(stalled.summary.failureReasons["timeout"] ?? 0).toBeGreaterThan(50);
+    expect(stalled.summary.successRate).toBeLessThan(healthy.summary.successRate - 0.2);
+    expect(stalled.summary.p95Ms).toBeGreaterThan(healthy.summary.p95Ms);
+  });
+
+  it("slow faults inflate latency without a timeout, and timeouts cut them off", () => {
+    const build = () =>
+      doc(
+        [node("client", "c"), node("server", "s", 200), node("database", "db", 400)],
+        [["c", "s"], ["s", "db"]],
+      );
+    const faults = [{ nodeId: "db", type: "slow" as const, fromSec: 0, toSec: 10 }];
+    const open = simulateArchitecture(build(), opts({ trafficRps: 50, durationSec: 8, faults }));
+    const timed = simulateArchitecture(build(), opts({ trafficRps: 50, durationSec: 8, timeoutMs: 80, faults }));
+    expect(open.summary.p95Ms).toBeGreaterThan(120); // 5x on a 30ms database call
+    expect(timed.summary.p95Ms).toBeLessThan(open.summary.p95Ms);
+  });
+
+  it("replica count scales read throughput", () => {
+    const build = (replicas: number) => {
+      const replica = node("read-replica", "db", 400);
+      replica.data.resources.replicas = replicas;
+      replica.data.config = { replicas };
+      const server = node("server", "s", 200); // scaled out so only the replica tier varies
+      server.data.resources.replicas = 4;
+      server.data.config = { replicas: 4 };
+      return doc([node("client", "c"), server, replica], [["c", "s"], ["s", "db"]]);
+    };
+    const one = simulateArchitecture(build(1), opts({ trafficRps: 600, durationSec: 8 }));
+    const four = simulateArchitecture(build(4), opts({ trafficRps: 600, durationSec: 8 }));
+    expect(four.summary.successRate).toBeGreaterThan(one.summary.successRate + 0.15);
+  });
+});
+
+/* ------------------------------------------------------------------ *
+ * Vendor traffic patterns (set on the client config upstream): the
+ * same average rate breaks systems differently by shape.
+ * ------------------------------------------------------------------ */
+function runVendor(
+  document: WorkspaceDocument,
+  trafficRps: number,
+  durationSec: number,
+  mutate?: (topology: ReturnType<typeof buildTopology>) => void,
+) {
+  const topology = buildTopology(document, { trafficRps });
+  mutate?.(topology);
+  const engine = new Engine(topology, 42);
+  engine.startTally();
+  for (let elapsed = 0; elapsed < durationSec * 1000; elapsed += 100) engine.advance(100);
+  engine.stopTally();
+  return { tally: engine.readTally(), snap: engine.snapshot() };
+}
+function p95Of(latencies: Float64Array): number {
+  if (latencies.length === 0) return 0;
+  const sorted = Float64Array.from(latencies).sort();
+  return sorted[Math.min(sorted.length - 1, Math.ceil(0.95 * sorted.length) - 1)];
+}
+
+describe("traffic patterns", () => {
+  const build = () => doc([node("client", "c"), node("server", "s", 200)], [["c", "s"]]);
+
+  it("spikes find queue limits a steady average does not", () => {
+    const steady = runVendor(build(), 150, 10);
+    const spiky = runVendor(build(), 150, 10, (topo) => {
+      const client = topo.nodes.find((n) => n.id === "c");
+      if (client) {
+        client.config.traffic = "spike";
+        client.config.trafficPeriodS = 10;
+      }
+      const server = topo.nodes.find((n) => n.id === "s");
+      if (server) server.config.queueLimit = 8;
+    });
+    expect(spiky.tally?.failed ?? 0).toBeGreaterThan(steady.tally?.failed ?? 0);
+    expect(syncFailureCount(spiky.tally)).toBeGreaterThan(0);
+  });
+
+  it("bursty arrivals raise tail latency at the same average rate", () => {
+    const steady = runVendor(build(), 200, 10);
+    const bursty = runVendor(build(), 200, 10, (topo) => {
+      const client = topo.nodes.find((n) => n.id === "c");
+      if (client) {
+        client.config.traffic = "bursty";
+        client.config.burstSize = 20;
+      }
+    });
+    expect(p95Of(bursty.tally?.latencies ?? new Float64Array(0))).toBeGreaterThan(
+      p95Of(steady.tally?.latencies ?? new Float64Array(0)),
+    );
+  });
+
+  it("a ramp offers less over its first cycle than a steady baseline", () => {
+    const ramp = runVendor(build(), 200, 10, (topo) => {
+      const client = topo.nodes.find((n) => n.id === "c");
+      if (client) {
+        client.config.traffic = "ramp";
+        client.config.trafficPeriodS = 10;
+      }
+    });
+    expect(ramp.tally?.arrived ?? 99999).toBeLessThan(200 * 10 * 0.8);
+    expect(ramp.tally?.arrived ?? 0).toBeGreaterThan(200 * 10 * 0.3);
+  });
+});
+
+function syncFailureCount(tally: ReturnType<typeof runVendor>["tally"]): number {
+  if (!tally) return 0;
+  return tally.failed;
+}
+
+/* ------------------------------------------------------------------ *
+ * Cross-scenario invariants: conservation and percentile ordering.
+ * ------------------------------------------------------------------ */
+describe("result invariants", () => {
+  const scenarios: [string, WorkspaceDocument, SimulateOptions][] = [
+    ["chain", doc([node("client", "c"), node("server", "s", 200), node("database", "db", 400)], [["c", "s"], ["s", "db"]]), opts({ trafficRps: 120, durationSec: 6 })],
+    ["overload", doc([node("client", "c"), node("server", "s", 200)], [["c", "s"]]), opts({ trafficRps: 1500, durationSec: 5 })],
+    ["queue", doc([node("client", "c"), node("server", "s", 200), node("message-queue", "q", 400), node("worker", "w", 600)], [["c", "s"], ["s", "q"], ["q", "w"]]), opts({ durationSec: 6 })],
+    ["crash", doc([node("client", "c"), node("server", "s", 200)], [["c", "s"]]), opts({ durationSec: 6, faults: [{ nodeId: "s", type: "crash", fromSec: 1, toSec: 5 }] })],
+  ];
+
+  it.each(scenarios)("%s: offered = completed + failed + inflight, percentiles ordered", (_name, document, options) => {
+    const r = simulateArchitecture(document, options);
+    expect(r.summary.offered).toBe(r.summary.completed + r.summary.failed + r.summary.inflight);
+    if (r.summary.completed > 0) {
+      expect(r.summary.p50Ms).toBeLessThanOrEqual(r.summary.p95Ms);
+      expect(r.summary.p95Ms).toBeLessThanOrEqual(r.summary.p99Ms);
+      expect(r.summary.successRate).toBeCloseTo(
+        r.summary.completed / (r.summary.completed + r.summary.failed),
+        10,
+      );
+    }
+    for (const point of r.series) {
+      expect(point.completed).toBeGreaterThanOrEqual(0);
+      expect(point.failed).toBeGreaterThanOrEqual(0);
+    }
+  });
+
+  it("different seeds give different arrival streams at the same settings", () => {
+    const build = () => doc([node("client", "c"), node("server", "s", 200)], [["c", "s"]]);
+    const a = simulateArchitecture(build(), opts({ seed: 1 }));
+    const b = simulateArchitecture(build(), opts({ seed: 2 }));
+    expect(a.summary.offered).not.toBe(b.summary.offered);
   });
 });
