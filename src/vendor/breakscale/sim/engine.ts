@@ -3251,20 +3251,35 @@ export class Engine implements BehaviourCtx {
     const cut = this.cutEdges;
     const anyCut = cut.size > 0;
 
+    // Archflow patch: a crashed backend reads as permanently idle (no busy
+    // slots, no queue), so least-loaded would lock onto it and fail nearly
+    // every request. Real load balancers health-check and route around dead
+    // backends. Exclude fully-down targets (crash/restart; a restart fault
+    // clears itself on recovery) whenever a live alternative exists.
+    const isDown = (id: string): boolean => {
+      const f = this.faults.get(id);
+      return f !== undefined && (f.kind === 'crash' || f.kind === 'restart');
+    };
+
     if (out.length === 1) return anyCut && cut.has(out[0].id) ? null : out[0];
 
     let total = 0;
     let uniform = true;
     let firstLive = -1;
+    let firstRoutable = -1;
     for (let i = 0; i < out.length; i++) {
       if (anyCut && cut.has(out[i].id)) continue;
+      if (firstRoutable < 0) firstRoutable = i;
+      if (isDown(out[i].to)) continue;
       const w = out[i].weight > 0 ? out[i].weight : 0;
       total += w;
       if (firstLive < 0) firstLive = i;
       else if (Math.abs(out[i].weight - out[firstLive].weight) > 1e-9) uniform = false;
     }
     // Every edge is cut: there is no route, and the caller reports it as such.
-    if (firstLive < 0) return null;
+    // Every live backend is down: fall back to the first routable edge so the
+    // request fails at the dead target ('crashed') instead of as 'no-route'.
+    if (firstLive < 0) return firstRoutable >= 0 ? out[firstRoutable] : null;
 
     if (uniform) {
       // Least-loaded: fewest queued+busy relative to the slots of every live
@@ -3274,6 +3289,7 @@ export class Engine implements BehaviourCtx {
       let bestLoad = Infinity;
       for (let i = 0; i < out.length; i++) {
         if (anyCut && cut.has(out[i].id)) continue;
+        if (isDown(out[i].to)) continue;
         const target = this.nodes.get(out[i].to);
         if (!target) continue;
         const own = target.behaviour.load;
@@ -3297,6 +3313,7 @@ export class Engine implements BehaviourCtx {
     let last = out[firstLive];
     for (let i = 0; i < out.length; i++) {
       if (anyCut && cut.has(out[i].id)) continue;
+      if (isDown(out[i].to)) continue;
       const w = out[i].weight > 0 ? out[i].weight : 0;
       last = out[i];
       r -= w;

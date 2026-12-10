@@ -140,6 +140,7 @@ export function simulateArchitecture(document: WorkspaceDocument, options: Simul
 
   interface NodeTrack {
     maxUtil: number;
+    maxOwnUtil: number;
     maxQueue: number;
     queueSum: number;
     queueSamples: number;
@@ -147,7 +148,7 @@ export function simulateArchitecture(document: WorkspaceDocument, options: Simul
   }
   const tracks = new Map<string, NodeTrack>();
   for (const node of document.nodes) {
-    tracks.set(node.id, { maxUtil: 0, maxQueue: 0, queueSum: 0, queueSamples: 0, lastP50: 0 });
+    tracks.set(node.id, { maxUtil: 0, maxOwnUtil: 0, maxQueue: 0, queueSum: 0, queueSamples: 0, lastP50: 0 });
   }
   const slotsById = new Map(
     topology.nodes.map((n) => [
@@ -178,6 +179,7 @@ export function simulateArchitecture(document: WorkspaceDocument, options: Simul
         const waiting = st.waitingOnDownstream ?? 0;
         const occupancy = Math.min(1, st.utilization + waiting / (slotsById.get(node.id) ?? 1));
         track.maxUtil = Math.max(track.maxUtil, occupancy);
+        track.maxOwnUtil = Math.max(track.maxOwnUtil, st.utilization);
         track.maxQueue = Math.max(track.maxQueue, st.queued);
         track.queueSum += st.queued;
         track.queueSamples += 1;
@@ -247,11 +249,13 @@ export function simulateArchitecture(document: WorkspaceDocument, options: Simul
     };
   });
 
+  // Rank by own-work utilisation: a caller blocked on the real bottleneck
+  // also shows full occupancy, but its own work is not the saturated resource.
   const bottleneckNode = [...nodes]
     .filter((n) => n.type !== "client")
-    .sort((a, b) => b.utilization - a.utilization)[0] ?? null;
+    .sort((a, b) => (tracks.get(b.id)?.maxOwnUtil ?? 0) - (tracks.get(a.id)?.maxOwnUtil ?? 0))[0] ?? null;
   const bottleneck =
-    bottleneckNode && bottleneckNode.utilization >= 0.5 ? bottleneckNode : null;
+    bottleneckNode && (tracks.get(bottleneckNode.id)?.maxOwnUtil ?? 0) >= 0.5 ? bottleneckNode : null;
 
   const explanations: string[] = [];
   if (bottleneck) {
@@ -282,7 +286,11 @@ export function simulateArchitecture(document: WorkspaceDocument, options: Simul
       completed,
       failed,
       inflight: Math.max(0, offered - completed - failed),
-      acceptedAsync: tally?.jobsQueued ?? 0,
+      // Tally jobsQueued counts queue-kind accepts only; a stream broker's
+      // publishes are acked the same way but tallied as its own completions.
+      acceptedAsync:
+        (tally?.jobsQueued ?? 0) +
+        nodes.reduce((acc, n) => acc + (OUR_TO_THEIRS[n.type] === "streambroker" ? n.processed : 0), 0),
       jobsCompleted: nodes.reduce((acc, n) => acc + n.jobsCompleted, 0),
       retries: 0,
       abandoned: failureReasons["timeout"] ?? 0,
