@@ -1,46 +1,70 @@
-# Simulation backend
+# Simulation
 
-Archflow's simulation runs server-side so the same engine can later power
-live metrics, challenges, and AI-assisted experiments without duplicating
-model code in the browser. The design was inspired by BreakScale
-(workersio/breakscale): measured percentiles instead of formulas, finite
-capacity with real queues, and deterministic seeded runs. The implementation
-here is original to Archflow and written against our own registry/component
-model; no BreakScale code was copied.
+Archflow's simulation is the **vendored BreakScale engine**
+(`src/vendor/breakscale/sim/`, MIT — workersio/breakscale), driven through one
+shared seam for both the live canvas and the server batch API. The vendored
+`sim/` files are identical to upstream except one documented patch (load-balancer
+health-check routing in `sim/engine.ts`). There is no second, home-grown engine:
+an earlier Archflow implementation was deleted when batch moved onto the vendor
+engine so live and batch numbers cannot drift apart.
 
-## Engine (`src/lib/sim/engine.ts`)
+## Topology building (`src/lib/sim/topology.ts`)
 
-A pure TypeScript discrete-event simulator with no React/DOM/I/O:
+`buildTopology(document, options)` is the only document→Topology mapping, used
+by both modes:
 
-- Requests are tokens travelling the architecture graph from entry
-  components (clients, or indegree-0 nodes).
-- Every component has finite service slots (`slotsPerReplica × replicas`),
-  a FIFO waiting queue with a per-type limit, and shed-on-full behavior.
-- Service times are gamma-distributed (mean × coefficient of variation per
-  component type, overridden by a node's Latency field). A seeded
-  mulberry32 RNG plus gamma sampling makes runs reproducible.
-- Percentiles (p50/p95/p99) are measured from completed tokens, never
-  derived from the mean.
-- Per-component behavior:
-  - Load Balancer round-robins across healthy downstream targets.
-  - Cache/CDN short-circuit on a hit (hit rate by eviction policy; 90% CDN).
-  - Message Queue / Stream Broker accept work asynchronously and hand jobs
-    to downstream Workers, which process them with their own slots.
-  - Rate Limiter enforces a token bucket (`rateLimitRps`, `burst`).
-  - Circuit Breaker opens after consecutive failures on paths through it,
-    fast-fails during cooldown, then allows traffic again.
-  - Server/Gateway call all downstream targets sequentially; Database,
-    Read Replica, Object Storage, Serverless are finite-slot services.
-- Options: traffic rate (Poisson arrivals), duration, seed, per-request
-  timeout with retries (timed-out work keeps burning downstream capacity
-  in the background, which is how retry amplification shows up), and
-  faults (crash / slow ×5 / stall ×20 on a node during a time window).
-- Output: offered/completed/failed/inflight, success rate, measured
-  latency percentiles, failure-reason breakdown, per-node utilization,
-  queue depths, processed/failed counts, a per-second completion series,
-  and plain-language bottleneck explanations.
-- Safety caps: at most 500k offered requests per run; the API rejects
-  larger runs with an explanatory error.
+- Registry kinds map to vendor kinds (`server → service`, `database → db`,
+  `serverless → lambda`, …); unmapped kinds fall back to `service`.
+- Every node starts from the vendor preset defaults (`defaultConfig(kind)` from
+  `sim/presets.ts` — the exact knobs a freshly dropped upstream node carries),
+  then inspector config fields override them one-to-one (capacity, queue limit,
+  error rate, service variation, timeout/retries, cache keyed model, breaker
+  threshold/window/open/probes, token-bucket rate/burst, gateway auth, lambda
+  cold-start/concurrency, broker partitions, object-store prefix rate, client
+  traffic pattern/period/burst/herd/key-skew, …).
+- Resources: `latencyMs` becomes `serviceMs` for work-performing kinds
+  (queue/broker ack costs are vendor-owned and excluded); replicas become
+  `instances` (or `replicaCount` for read replicas).
+- Offered traffic is split evenly across client nodes (`trafficRps / clients`).
+- Edges referencing missing nodes are dropped. Faults become a timed
+  `FaultEvent[]` schedule on the topology (crash → `crash`, slow → `slow` ×5,
+  stall → `pause` with the window as `pauseMs`).
+- The seed rides on the topology (`topology.seed`), as in upstream saved designs.
+
+## Live mode (`src/features/canvas/BreakscaleAdapter.tsx`)
+
+The adapter owns one engine instance and drives it exactly like upstream’s App:
+
+- `advanceAtSpeed` (upstream `speed.ts`, copied verbatim): repeated
+  frame-size advances at 0.5/1/2/4× with an 8ms frame budget; a `SpeedMeter`
+  reports the achieved speed when the machine cannot sustain the chosen one.
+- Snapshots render at 10Hz; transport metrics are the snapshot’s system
+  figures (windowed rates/percentiles — upstream’s own definitions).
+- Config-only edits (load slider, inspector knobs) go through
+  `engine.updateNodeConfig(...)`; structural edits hot-swap via
+  `engine.setTopology(...)`. Both preserve runtime state.
+- Per-node sparklines are 1Hz×60 ring buffers sampled on the engine clock from
+  `readoutFor(...).spark`, mirroring upstream’s App.
+- Fault injection is imperative (`injectFailure`), with heal-all clearing the
+  tracked set. Play/pause/reset recreate the engine from the current topology
+  and seed; live runs are continuous (no duration finish).
+
+## Batch mode (`src/lib/sim/engine.ts`, `POST /api/simulate`)
+
+`simulateArchitecture(document, options)` builds the same topology, runs the
+engine headlessly in 100ms steps to `durationSec`, and reads the engine tally
+(`startTally`/`stopTally`/`readTally`):
+
+- `offered/completed/failed` and per-reason failure counts are tally-exact.
+- Latency percentiles and mean are computed from every successful request’s
+  measured end-to-end latency in the tally — never estimated.
+- Per-node rows report the final snapshot verbatim (utilisation, queue depth,
+  p50, hit rate, lifetime completed/failed).
+- `acceptedAsync` = tally jobs queued + broker completions;
+  `jobsCompleted` = worker completions. Retry *attempts* are not counted by
+  upstream’s tally, so `summary.retries` is always 0 (retries still happen in
+  the engine when configured; they just aren’t reported).
+- Safety cap: runs estimating over 1,000,000 offered requests are rejected.
 
 ## API
 
@@ -60,41 +84,13 @@ A pure TypeScript discrete-event simulator with no React/DOM/I/O:
 ```
 
 `document` is validated with the same Zod schema used for persistence.
-Invalid documents, unknown fault targets, and oversized runs return HTTP
-400 with an explanatory `error` (and `details` for schema issues).
+Invalid documents, documents without a client entry component, unknown fault
+targets, and oversized runs return HTTP 400 with an explanatory `error`
+(and `details` for schema issues).
 
-## UI
+## Determinism
 
-The bottom panel's **Simulation** tab (or the **Run simulation** header
-button) posts the current canvas to the API and renders the measured
-summary, per-second completion chart, explanations, and a per-component
-table. Selecting a component also shows its last-run stats in the
-inspector's "Last simulation" section.
-
-### Live mode
-
-The same engine also runs steppable in the browser (`SimEngine.advanceTo`):
-
-- Play / Pause / Reset with 1×–8× speed control.
-- Tokens visibly flow along edges on the canvas (blue requests, green
-  async jobs), queue at busy components, and dim when abandoned after a
-  timeout. Positions interpolate between engine snapshots via
-  requestAnimationFrame without per-frame React renders.
-- A Traffic slider retargets arrivals mid-run (`setTrafficRps`), so you
-  can drag load up until queues form and watch it break.
-- Fault injection while running: select a component, then Crash (node
-  down) or Slow (5× service) it for 10 simulated seconds, or Heal all
-  active faults.
-- Live counters (completed/failed/in-flight/success/p95), per-component
-  busy/queue readouts, and a finish summary. Live runs add a 180ms
-  per-hop transit model so movement is visible; batch API runs use 0ms
-  transit for exact latency measurement.
-
-Both modes share one engine core, so live behavior and batch numbers are
-the same model.
-
-## Not yet
-
-Traffic-shape presets (ramp/spike/cycle), pinned comparison runs,
-saving/replaying a specific live run as a shareable link, and guided
-challenges are future phases (see ROADMAP).
+Same document + seed + options ⇒ identical numbers, live and batch. A test in
+`src/lib/sim/engine.test.ts` compares batch output against a direct vendor
+`Engine` run (including with edge outcomes enabled, as live uses) and asserts
+exact equality of offered/completed/failed and p95.

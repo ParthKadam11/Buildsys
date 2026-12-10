@@ -2,7 +2,7 @@
 
 ## Required skills before UI work
 
-Before building, reviewing, or polishing UI, load the narrowest relevant skills via the skill tool. For every substantial UI phase, reload the skills that govern that phase. Start with `better-interface` plus its owning domains, then select as relevant: `better-layout`, `better-colors`, `better-typography`, `better-ui`, `better-writing`, `better-accessibility`, `emil-design-eng`, `apple-design`, `gestures`, `animate`, `better-motion`, `transitions-dev`, `transitions-polish`, `review-animations`, `animation-performance`, `pick-ui-library`, `state-machine`, `break`, and `viewport-audit`. Do not invent UI primitives or interactions before consulting `pick-ui-library`.
+Before building, reviewing, or polishing UI, load the narrowest relevant skills via the skill tool. For every substantial UI phase, reload the skills that govern that phase. Start with `docs/DESIGN_SYSTEM.md` for a descriptive tour of the current system (tokens, shell, canvas cards, vendor seam, simulation data flow), then `better-interface` plus its owning domains, then select as relevant: `better-layout`, `better-colors`, `better-typography`, `better-ui`, `better-writing`, `better-accessibility`, `emil-design-eng`, `apple-design`, `gestures`, `animate`, `better-motion`, `transitions-dev`, `transitions-polish`, `review-animations`, `animation-performance`, `pick-ui-library`, `state-machine`, `break`, and `viewport-audit`. Do not invent UI primitives or interactions before consulting `pick-ui-library`.
 
 ## Product and architecture
 
