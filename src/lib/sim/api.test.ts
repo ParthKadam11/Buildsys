@@ -46,6 +46,26 @@ describe("simulation API", () => {
     expect(huge.status).toBe(400);
   });
 
+  it("rejects documents with no client entry component", async () => {
+    const doc = createExampleArchitecture();
+    const noClient = { ...doc, nodes: doc.nodes.filter((n) => n.data.registryType !== "client") };
+    const res = await POST(request({ document: noClient, trafficRps: 10, durationSec: 5, seed: 1 }));
+    expect(res.status).toBe(400);
+    const json = (await res.json()) as { error: string };
+    expect(json.error).toMatch(/entry component/);
+  });
+
+  it("accepts stall faults and applies them", async () => {
+    const res = await POST(request({
+      document: createExampleArchitecture(),
+      trafficRps: 100,
+      durationSec: 10,
+      seed: 42,
+      faults: [{ nodeId: "example-cache", type: "stall", fromSec: 2, toSec: 5 }],
+    }));
+    expect(res.status).toBe(200);
+  });
+
   it("rejects faults targeting unknown nodes", async () => {
     const res = await POST(request({
       document: createExampleArchitecture(),

@@ -611,3 +611,195 @@ describe("result invariants", () => {
     expect(a.summary.offered).not.toBe(b.summary.offered);
   });
 });
+
+/* ------------------------------------------------------------------ *
+ * Queues under sustained pressure, async failure visibility, and
+ * the serverless concurrency ceiling (maxConcurrency / serviceMs).
+ * ------------------------------------------------------------------ */
+describe("queues, workers and lambda ceilings", () => {
+  it("a queue that fills up eventually sheds producers", () => {
+    const worker = node("worker", "w", 600);
+    worker.data.resources.latencyMs = 200;
+    worker.data.resources.replicas = 1;
+    worker.data.config = { replicas: 1 };
+    const r = simulateArchitecture(
+      doc(
+        [node("client", "c"), node("server", "s", 200), node("message-queue", "q", 400), worker],
+        [["c", "s"], ["s", "q"], ["q", "w"]],
+      ),
+      // 400 rps in, ~20 jobs/s drained: the 5000-deep queue fills in ~13s.
+      opts({ trafficRps: 400, durationSec: 30 }),
+    );
+    expect(r.summary.acceptedAsync).toBeGreaterThan(4000);
+    expect(r.summary.acceptedAsync).toBeLessThan(7500);
+    expect(r.summary.failureReasons["shed"] ?? 0).toBeGreaterThan(1000);
+  });
+
+  it("worker job failures stay invisible to producers who already got their ack", () => {
+    const r = simulateArchitecture(
+      doc(
+        [node("client", "c"), node("server", "s", 200), node("message-queue", "q", 400), node("worker", "w", 600), node("database", "db", 800)],
+        [["c", "s"], ["s", "q"], ["q", "w"], ["w", "db"]],
+      ),
+      opts({ trafficRps: 100, durationSec: 8, faults: [{ nodeId: "db", type: "crash", fromSec: 0, toSec: 8 }] }),
+    );
+    // Producers were acked at enqueue; only the worker sees the dead database.
+    expect(r.summary.successRate).toBeGreaterThan(0.9);
+    expect(byId(r, "w")?.failed ?? 0).toBeGreaterThan(100);
+    expect(r.summary.jobsCompleted).toBe(0);
+  });
+
+  it("lambda throughput caps at maxConcurrency / service time", () => {
+    const fn = node("serverless", "fn", 200);
+    fn.data.resources.latencyMs = 200; // 40 concurrent × 5/s = 200/s ceiling
+    const r = simulateArchitecture(doc([node("client", "c"), fn], [["c", "fn"]]),
+      opts({ trafficRps: 400, durationSec: 6 }));
+    expect(r.summary.successRate).toBeGreaterThan(0.3);
+    expect(r.summary.successRate).toBeLessThan(0.7);
+    expect(r.summary.failureReasons["throttled"] ?? 0).toBeGreaterThan(400);
+  });
+});
+
+/* ------------------------------------------------------------------ *
+ * Routing shapes: weighted splits, fan-out, diamonds, loops.
+ * ------------------------------------------------------------------ */
+describe("routing shapes", () => {
+  it("weighted split is honoured in node throughputs", () => {
+    const document = doc(
+      [node("client", "c"), node("load-balancer", "lb", 200), node("server", "a", 400), node("server", "b", 400, 200)],
+      [["c", "lb"], ["lb", "a"], ["lb", "b"]],
+    );
+    const { snap } = runVendor(document, 200, 10, (topo) => {
+      for (const edge of topo.edges) if (edge.to === "a") edge.weight = 3;
+    });
+    const a = snap.nodes["a"]?.totalCompleted ?? 0;
+    const b = snap.nodes["b"]?.totalCompleted ?? 0;
+    expect(a).toBeGreaterThan(b * 2);
+    expect(a).toBeLessThan(b * 4.5);
+  });
+
+  it("fan-out reaches every downstream", () => {
+    const r = simulateArchitecture(
+      doc(
+        [node("client", "c"), node("server", "s", 200), node("database", "dba", 400), node("database", "dbb", 400, 200)],
+        [["c", "s"], ["s", "dba"], ["s", "dbb"]],
+      ),
+      opts({ trafficRps: 200, durationSec: 8 }),
+    );
+    expect(byId(r, "dba")?.processed ?? 0).toBeGreaterThan(200);
+    expect(byId(r, "dbb")?.processed ?? 0).toBeGreaterThan(200);
+  });
+
+  it("diamond topology converges on the shared database", () => {
+    const r = simulateArchitecture(
+      doc(
+        [node("client", "c"), node("load-balancer", "lb", 200), node("server", "a", 400), node("server", "b", 400, 200), node("database", "db", 600)],
+        [["c", "lb"], ["lb", "a"], ["lb", "b"], ["a", "db"], ["b", "db"]],
+      ),
+      opts({ trafficRps: 100, durationSec: 8 }),
+    );
+    expect(r.summary.successRate).toBeGreaterThan(0.95);
+    expect(byId(r, "db")?.processed ?? 0).toBeGreaterThan(600);
+    expect(byId(r, "a")?.processed ?? 0).toBeGreaterThan(200);
+    expect(byId(r, "b")?.processed ?? 0).toBeGreaterThan(200);
+  });
+
+  it("a wiring loop terminates requests instead of spinning forever", () => {
+    const document = doc(
+      [node("client", "c"), node("server", "a", 200), node("server", "b", 400), node("database", "db", 600)],
+      [["c", "a"], ["a", "b"], ["b", "a"], ["a", "db"]],
+    );
+    const { tally, snap } = runVendor(document, 100, 8);
+    const loopStops = Object.values(snap.loopStops ?? {}).reduce((acc, n) => acc + n, 0);
+    expect((tally?.failuresByReason["depth"] ?? 0) + loopStops).toBeGreaterThan(0);
+  });
+
+  it("edges pointing at missing nodes are ignored, not fatal", () => {
+    const document: WorkspaceDocument = {
+      ...doc([node("client", "c"), node("server", "s", 200)], [["c", "s"]]),
+      edges: [
+        { id: "e0", source: "c", target: "s", type: "archflow" },
+        { id: "e1", source: "s", target: "ghost", type: "archflow" },
+      ],
+    };
+    const r = simulateArchitecture(document, opts({ trafficRps: 50, durationSec: 6 }));
+    expect(r.summary.successRate).toBeGreaterThan(0.95);
+  });
+});
+
+/* ------------------------------------------------------------------ *
+ * Breaker against a slow (not dead) downstream, remaining traffic
+ * patterns, and hot-prefix behaviour.
+ * ------------------------------------------------------------------ */
+describe("more reliability and pattern behaviours", () => {
+  it("circuit breaker trips on timeout errors from a slow downstream", () => {
+    // The breaker is pass-through: the timeout that matters is the wrapped
+    // service's own call timeout (server -> db), whose failures the breaker
+    // observes and trips on.
+    const r = simulateArchitecture(
+      doc(
+        [node("client", "c"), node("circuit-breaker", "cb", 200), node("server", "s", 400), node("database", "db", 600)],
+        [["c", "cb"], ["cb", "s"], ["s", "db"]],
+      ),
+      // 30 rps stays under the slowed database's ~40 rps ceiling, so calls
+      // enter service (150ms) and actually hit the 80ms caller timeout
+      // instead of being shed at its queue.
+      opts({ trafficRps: 30, durationSec: 10, timeoutMs: 80, faults: [{ nodeId: "db", type: "slow", fromSec: 0, toSec: 10 }] }),
+    );
+    // A handful of timeouts trip the breaker (min samples: 5); for the rest
+    // of the run it fails fast with 'rejected' and the downstream is spared.
+    expect(r.summary.failureReasons["timeout"] ?? 0).toBeGreaterThan(3);
+    expect(r.summary.failureReasons["rejected"] ?? 0).toBeGreaterThan(100);
+  });
+
+  it("a herd of simultaneous callers overwhelms what steady traffic does not", () => {
+    const build = () => doc([node("client", "c"), node("server", "s", 200)], [["c", "s"]]);
+    const steady = runVendor(build(), 50, 10);
+    const herd = runVendor(build(), 50, 10, (topo) => {
+      const client = topo.nodes.find((n) => n.id === "c");
+      if (client) {
+        client.config.traffic = "herd";
+        client.config.trafficPeriodS = 10;
+        client.config.herdSize = 300;
+      }
+      const server = topo.nodes.find((n) => n.id === "s");
+      if (server) server.config.queueLimit = 16;
+    });
+    expect(steady.tally?.failed ?? 99).toBeLessThan(5);
+    expect(herd.tally?.failed ?? 0).toBeGreaterThan(50);
+  });
+
+  it("diurnal traffic averages 1.125x baseline over a full cycle (0.25 trough, 2x peak)", () => {
+    const build = () => doc([node("client", "c"), node("server", "s", 200)], [["c", "s"]]);
+    const diurnal = runVendor(build(), 100, 60, (topo) => {
+      const client = topo.nodes.find((n) => n.id === "c");
+      if (client) client.config.traffic = "diurnal";
+    });
+    // cosine factor averages (0.25 + 2) / 2 = 1.125x baseline over one period.
+    expect(diurnal.tally?.arrived ?? 0).toBeGreaterThan(100 * 60 * 1.0);
+    expect(diurnal.tally?.arrived ?? 99999).toBeLessThan(100 * 60 * 1.25);
+  });
+
+  it("a hot key throttles on its prefix while even traffic sails through", () => {
+    const build = () => doc([node("client", "c"), node("object-storage", "store", 200)], [["c", "store"]]);
+    const even = runVendor(build(), 600, 6);
+    const hot = runVendor(build(), 600, 6, (topo) => {
+      const client = topo.nodes.find((n) => n.id === "c");
+      if (client) client.config.keySkew = 2;
+    });
+    const evenThrottled = even.tally?.failuresByReason["throttled"] ?? 0;
+    const hotThrottled = hot.tally?.failuresByReason["throttled"] ?? 0;
+    expect(hotThrottled).toBeGreaterThan(evenThrottled + 150);
+  });
+
+  it("the shipped example architecture keeps every node busy", async () => {
+    const { createExampleArchitecture } = await import("../example");
+    const r = simulateArchitecture(createExampleArchitecture(), opts({ durationSec: 10 }));
+    expect(r.nodes.length).toBeGreaterThanOrEqual(8);
+    for (const n of r.nodes) {
+      if (n.type === "client") continue;
+      expect(n.processed, `${n.label} should process work`).toBeGreaterThan(0);
+    }
+    expect(r.summary.successRate).toBeGreaterThan(0.9);
+  });
+});
