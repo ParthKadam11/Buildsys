@@ -14,7 +14,7 @@
 
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode } from "react";
 import "../../vendor/breakscale/tokens.css";
-import Canvas from "../../vendor/breakscale/components/Canvas";
+import Canvas, { readoutFor, sourceBacklogs, SPARK_LEN } from "../../vendor/breakscale/components/Canvas";
 import { Engine } from "../../vendor/breakscale/sim/engine";
 import { SpeedMeter, advanceAtSpeed, shortfall, type Speed } from "../../vendor/breakscale/speed";
 import type { NodeKind, RouteStats, SimSnapshot } from "../../vendor/breakscale/sim/types";
@@ -75,6 +75,13 @@ export const BreakscaleAdapter = forwardRef<BreakscaleHandle, AdapterProps>(func
   const speedRef = useRef(speed);
   const [snap, setSnap] = useState<SimSnapshot | null>(null);
   const [routes, setRoutes] = useState<RouteStats[]>([]);
+  // Per-node sparkline history, copied from upstream App.tsx: ring buffers
+  // sampled on the engine clock (1Hz x 60), NaN = not yet sampled.
+  const sparkRef = useRef(new Map<string, Float32Array>());
+  const sparkTickRef = useRef(-1);
+  const [sparkData, setSparkData] = useState<ReadonlyMap<string, Float32Array>>(() => new Map());
+
+
 
   useEffect(() => { speedRef.current = speed; }, [speed]);
 
@@ -128,6 +135,27 @@ export const BreakscaleAdapter = forwardRef<BreakscaleHandle, AdapterProps>(func
     prevStructureRef.current = structureKey;
     prevConfigById.current = configById;
   }, [engineSignature]);
+
+  useEffect(() => {
+    if (!snap) return;
+    const tick = Math.floor(snap.system.timeMs / 1000);
+    if (tick === sparkTickRef.current) return;
+    const rewound = tick < sparkTickRef.current;
+    sparkTickRef.current = tick;
+    const prev = sparkRef.current;
+    const next = new Map<string, Float32Array>();
+    const backlogs = sourceBacklogs(topology, snap.nodes);
+    for (const n of topology.nodes) {
+      const st = snap.nodes[n.id];
+      const old = rewound ? undefined : prev.get(n.id);
+      const buf = new Float32Array(SPARK_LEN).fill(Number.NaN);
+      if (old) buf.set(old.subarray(1));
+      buf[SPARK_LEN - 1] = st ? readoutFor(n.kind, st, n.config, backlogs.get(n.id) ?? 0).spark : 0;
+      next.set(n.id, buf);
+    }
+    sparkRef.current = next;
+    setSparkData(next);
+  }, [snap, topology]);
 
   useEffect(() => {
     if (resetKey === 0) return;
@@ -245,6 +273,7 @@ export const BreakscaleAdapter = forwardRef<BreakscaleHandle, AdapterProps>(func
       fitSignal={props.fitSignal}
       visibleRef={props.visibleRef}
       zoomLeadingActions={props.zoomLeadingActions}
+      spark={sparkData}
     />
   );
 });

@@ -691,17 +691,15 @@
 
 .cv-card-meterzone {
   flex: 0 0 auto;
-  height: 10px;
+  height: 6px;
 }
 
 .cv-card-foot {
   flex: 0 0 auto;
   margin-top: auto;
-  height: 18px;
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 4px;
-  align-items: baseline;
   font-family: var(--mono);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -710,11 +708,42 @@
 
 .cv-card-stat {
   min-width: 0;
+  display: grid;
+  gap: 2px;
   overflow: hidden;
-  text-overflow: ellipsis;
   font-size: var(--fs-sm);
   font-weight: var(--fw-num);
   color: var(--text);
+}
+
+.cv-stat-val {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Micro-bars under the first three footer stats: utilisation and queue
+   depth read against their own ceilings; p95 on a log scale (1s = full). */
+.cv-stat-bar {
+  display: block;
+  height: 3px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--border) 70%, transparent);
+  overflow: hidden;
+}
+
+.cv-stat-fill {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--text-dim);
+}
+
+.cv-node.is-warn .cv-stat-fill.is-util {
+  background: var(--warn-mark);
+}
+
+.cv-node.is-danger .cv-stat-fill.is-util {
+  background: var(--danger-mark);
 }
 
 .cv-stat-cap {
@@ -901,6 +930,19 @@
   vector-effect: non-scaling-stroke;
   pointer-events: none;
   transition: stroke-opacity var(--dur-fast) var(--ease);
+}
+
+/* Archflow patch: area fill under the trace + a solid endpoint dot, so the
+   current value reads at the right edge without hunting for the line. */
+.cv-spark-area {
+  fill: var(--text-dim);
+  fill-opacity: 0.14;
+  pointer-events: none;
+}
+
+.cv-spark-end {
+  fill: var(--text);
+  pointer-events: none;
 }
 
 .cv-node:hover .cv-spark,

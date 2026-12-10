@@ -292,9 +292,9 @@ function fitGlance(
 }
 
 const SPARK_X = 136;
-const SPARK_Y = 66;
+const SPARK_Y = 62;
 const SPARK_W = 64;
-const SPARK_H = 18;
+const SPARK_H = 22;
 /** One sample per second over the same 60s window the charts show. */
 export const SPARK_LEN = 60;
 
@@ -1614,8 +1614,9 @@ interface SparkProps {
 }
 
 const Spark = memo(function Spark({ data, unit }: SparkProps) {
-  const points = useMemo(() => {
-    if (!data || data.length < 2) return '';
+  const { line, area, lastX, lastY } = useMemo(() => {
+    const empty = { line: '', area: '', lastX: 0, lastY: 0 };
+    if (!data || data.length < 2) return empty;
     let max = 0;
     let filled = 0;
     for (let i = 0; i < data.length; i++) {
@@ -1625,7 +1626,7 @@ const Spark = memo(function Spark({ data, unit }: SparkProps) {
       if (v > max) max = v;
     }
     // A single sample is a dot, not a trend; draw nothing until there are two.
-    if (filled < 2) return '';
+    if (filled < 2) return empty;
     /**
      * Fractional series read against a fixed 0..1 domain, so a node at 20%
      * looks like a node at 20% rather than being auto-scaled to fill the box.
@@ -1650,7 +1651,16 @@ const Spark = memo(function Spark({ data, unit }: SparkProps) {
       const y = SPARK_H - clamp(v / top, 0, 1) * SPARK_H;
       out.push(`${x.toFixed(1)},${y.toFixed(1)}`);
     }
-    return out.join(' ');
+    const line = out.join(' ');
+    const last = out[out.length - 1].split(',');
+    const lx = Number(last[0]);
+    const ly = Number(last[1]);
+    return {
+      line,
+      area: `${line} ${lx.toFixed(1)},${SPARK_H} 0,${SPARK_H}`,
+      lastX: lx,
+      lastY: ly,
+    };
   }, [data, unit]);
 
   return (
@@ -1662,7 +1672,9 @@ const Spark = memo(function Spark({ data, unit }: SparkProps) {
         x2={SPARK_W}
         y2={SPARK_H + 0.5}
       />
-      {points && <polyline className="cv-spark" points={points} />}
+      {area && <polygon className="cv-spark-area" points={area} />}
+      {line && <polyline className="cv-spark" points={line} />}
+      {line && <circle className="cv-spark-end" cx={lastX} cy={lastY} r={1.8} />}
     </g>
   );
 });
@@ -3597,14 +3609,31 @@ export const NodeView = memo(function NodeView({
                     <span className="cv-card-stat">
                       <span className="cv-stat-val">{Math.round(stats.utilization * 100)}%</span>
                       <span className="cv-stat-cap">util</span>
+                      <span className="cv-stat-bar">
+                        <span className="cv-stat-fill is-util" style={{ width: `${Math.min(100, Math.max(0, stats.utilization * 100))}%` }} />
+                      </span>
                     </span>
                     <span className="cv-card-stat">
                       <span className="cv-stat-val">{stats.queued + backlog}</span>
                       <span className="cv-stat-cap">queue</span>
+                      <span className="cv-stat-bar">
+                        <span
+                          className="cv-stat-fill"
+                          style={{
+                            width: `${stats.queueLimit > 0 ? Math.min(100, Math.max(0, ((stats.queued + backlog) / stats.queueLimit) * 100)) : 0}%`,
+                          }}
+                        />
+                      </span>
                     </span>
                     <span className="cv-card-stat">
                       <span className="cv-stat-val">{stats.p95 > 0 ? `${Math.round(stats.p95)}ms` : '—'}</span>
                       <span className="cv-stat-cap">p95</span>
+                      <span className="cv-stat-bar">
+                        <span
+                          className="cv-stat-fill"
+                          style={{ width: `${stats.p95 > 0 ? Math.min(100, (Math.log10(1 + stats.p95) / 3) * 100) : 0}%` }}
+                        />
+                      </span>
                     </span>
                     <span className="cv-card-stat">
                       <span className="cv-stat-val">{Math.round(stats.throughput)}</span>
