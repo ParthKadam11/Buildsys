@@ -613,6 +613,176 @@ describe("result invariants", () => {
 });
 
 /* ------------------------------------------------------------------ *
+ * Whole-system designs: complete architectures whose behaviour
+ * emerges from how the tiers compose (per the system-design skill:
+ * start from the workload estimate, then add exactly the tiers the
+ * estimate calls for — cache for reads, queue for async work,
+ * replicas for read scale, breakers/limits for protection).
+ * ------------------------------------------------------------------ */
+describe("system designs end to end", () => {
+  it("URL-shortener read path: cache-aside keeps redirects off the database", () => {
+    const build = (withCache: boolean) =>
+      withCache
+        ? doc(
+            [node("client", "c"), node("api-gateway", "g", 200), node("server", "s", 400), node("cache", "cache", 600), node("database", "db", 800)],
+            [["c", "g"], ["g", "s"], ["s", "cache"], ["cache", "db"]],
+          )
+        : doc(
+            [node("client", "c"), node("api-gateway", "g", 200), node("server", "s", 400), node("database", "db", 600)],
+            [["c", "g"], ["g", "s"], ["s", "db"]],
+          );
+    // 200 rps stays under the gateway preset's 300 rps token bucket, so the
+    // comparison isolates the cache tier rather than gateway throttling.
+    const cached = simulateArchitecture(build(true), opts({ trafficRps: 200, durationSec: 10 }));
+    const direct = simulateArchitecture(build(false), opts({ trafficRps: 200, durationSec: 10 }));
+    // Same workload: the database tier only sees cache misses (~20%).
+    expect(byId(cached, "db")?.processed ?? 99999).toBeLessThan((byId(direct, "db")?.processed ?? 0) * 0.45);
+    expect(cached.summary.successRate).toBeGreaterThan(0.95);
+  });
+
+  it("two cache layers multiply: CDN + cache leave the database almost idle", () => {
+    const r = simulateArchitecture(
+      doc(
+        [node("client", "c"), node("cdn", "cdn", 200), node("server", "s", 400), node("cache", "cache", 600), node("database", "db", 800)],
+        [["c", "cdn"], ["cdn", "s"], ["s", "cache"], ["cache", "db"]],
+      ),
+      opts({ trafficRps: 500, durationSec: 10 }),
+    );
+    // (1 - 0.92) * (1 - 0.8) = 1.6% of offered should reach the database.
+    const dbShare = (byId(r, "db")?.processed ?? 99999) / r.summary.offered;
+    expect(dbShare).toBeLessThan(0.06);
+    expect(r.summary.successRate).toBeGreaterThan(0.95);
+  });
+
+  it("image pipeline: producers stay fast while workers drain asynchronously", () => {
+    const worker = node("worker", "w", 800);
+    worker.data.resources.latencyMs = 150;
+    worker.data.resources.replicas = 2;
+    worker.data.config = { replicas: 2 };
+    const r = simulateArchitecture(
+      doc(
+        [
+          node("client", "c"), node("api-gateway", "g", 200), node("server", "s", 400),
+          node("message-queue", "q", 600), worker, node("object-storage", "store", 1000),
+        ],
+        [["c", "g"], ["g", "s"], ["s", "q"], ["q", "w"], ["w", "store"]],
+      ),
+      opts({ trafficRps: 200, durationSec: 10 }),
+    );
+    // Uploads ack at enqueue; processing completes in the background.
+    expect(r.summary.successRate).toBeGreaterThan(0.95);
+    expect(r.summary.acceptedAsync).toBeGreaterThan(1200);
+    expect(r.summary.jobsCompleted).toBeGreaterThan(300);
+    expect(byId(r, "store")?.processed ?? 0).toBeGreaterThan(300);
+    expect(r.summary.p95Ms).toBeLessThan(500); // producer latency excludes job time
+  });
+
+  it("capacity-planned tiers carry the estimated load; under-provisioned tiers do not", () => {
+    // Estimate (Little's law + headroom): 500 rps, server holds each request
+    // for ~25ms own work + ~30ms db call = 55ms -> ~28 concurrent slots at
+    // rho=1; provision 8 instances x 8 slots = 64. DB reads scale with
+    // instances, but its 10% writes serialise on a 15ms lock (~66 writes/s
+    // ceiling): at 500 rps writes are 50/s, under the lock ceiling, while
+    // at 800 rps they would bound the whole system no matter the instances.
+    const build = (serverReplicas: number, dbReplicas: number) => {
+      const server = node("server", "s", 200);
+      server.data.resources.replicas = serverReplicas;
+      server.data.config = { replicas: serverReplicas };
+      const db = node("database", "db", 400);
+      db.data.resources.replicas = dbReplicas;
+      return doc([node("client", "c"), server, db], [["c", "s"], ["s", "db"]]);
+    };
+    const sized = simulateArchitecture(build(8, 8), opts({ trafficRps: 500, durationSec: 8 }));
+    const under = simulateArchitecture(build(2, 8), opts({ trafficRps: 500, durationSec: 8 }));
+    expect(sized.summary.successRate).toBeGreaterThan(0.9);
+    expect(under.summary.successRate).toBeLessThan(sized.summary.successRate - 0.25);
+  });
+
+  it("a circuit breaker bounds the attempts a retrying caller wastes on a dead tier", () => {
+    const build = (withBreaker: boolean) =>
+      withBreaker
+        ? doc(
+            [node("client", "c"), node("circuit-breaker", "cb", 200), node("server", "s", 400), node("database", "db", 600)],
+            [["c", "cb"], ["cb", "s"], ["s", "db"]],
+          )
+        : doc(
+            [node("client", "c"), node("server", "s", 400), node("database", "db", 600)],
+            [["c", "s"], ["s", "db"]],
+          );
+    const faults = [{ nodeId: "db", type: "crash" as const, fromSec: 0, toSec: 10 }];
+    const bare = simulateArchitecture(build(false), opts({ durationSec: 10, maxRetries: 2, faults }));
+    const guarded = simulateArchitecture(build(true), opts({ durationSec: 10, maxRetries: 2, faults }));
+    const bareAttempts = (byId(bare, "db")?.failed ?? 0) + (byId(bare, "db")?.processed ?? 0);
+    const guardedAttempts = (byId(guarded, "db")?.failed ?? 0) + (byId(guarded, "db")?.processed ?? 0);
+    expect(bareAttempts).toBeGreaterThan(200);
+    expect(guardedAttempts).toBeLessThan(bareAttempts * 0.5);
+  });
+
+  it("stream fan-out delivers to every consumer group", () => {
+    const r = simulateArchitecture(
+      doc(
+        [
+          node("client", "c"), node("server", "s", 200), node("stream-broker", "b", 400),
+          node("worker", "w1", 600), node("worker", "w2", 600, 200),
+        ],
+        [["c", "s"], ["s", "b"], ["b", "w1"], ["b", "w2"]],
+      ),
+      opts({ trafficRps: 100, durationSec: 8 }),
+    );
+    expect(byId(r, "w1")?.jobsCompleted ?? 0).toBeGreaterThan(50);
+    expect(byId(r, "w2")?.jobsCompleted ?? 0).toBeGreaterThan(50);
+  });
+
+  it("flash-sale bursts: queued producers ride out spikes that break synchronous workers", () => {
+    const bursty = (topo: ReturnType<typeof buildTopology>) => {
+      const client = topo.nodes.find((n) => n.id === "c");
+      if (client) {
+        client.config.traffic = "bursty";
+        client.config.burstSize = 60;
+      }
+    };
+    const syncWorker = node("worker", "w", 400);
+    syncWorker.data.resources.latencyMs = 10;
+    const syncDoc = doc(
+      [node("client", "c"), node("server", "s", 200), syncWorker],
+      [["c", "s"], ["s", "w"]],
+    );
+    const queuedWorker = node("worker", "w", 600);
+    queuedWorker.data.resources.latencyMs = 10;
+    const queuedDoc = doc(
+      [node("client", "c"), node("message-queue", "q", 400), queuedWorker],
+      [["c", "q"], ["q", "w"]],
+    );
+    const sync = runVendor(syncDoc, 200, 10, bursty);
+    const queued = runVendor(queuedDoc, 200, 10, bursty);
+    const syncSuccess = (sync.tally?.completed ?? 0) / Math.max(1, sync.tally?.arrived ?? 1);
+    const queuedSuccess = (queued.tally?.completed ?? 0) / Math.max(1, queued.tally?.arrived ?? 1);
+    expect(queuedSuccess).toBeGreaterThan(syncSuccess + 0.25);
+  });
+
+  it("splitting object storage behind a balancer doubles the prefix ceiling", () => {
+    const hotKeys = (topo: ReturnType<typeof buildTopology>) => {
+      const client = topo.nodes.find((n) => n.id === "c");
+      if (client) client.config.keySkew = 2;
+    };
+    const single = runVendor(
+      doc([node("client", "c"), node("object-storage", "store", 200)], [["c", "store"]]),
+      1200, 6, hotKeys,
+    );
+    const doubled = runVendor(
+      doc(
+        [node("client", "c"), node("load-balancer", "lb", 200), node("object-storage", "sa", 400), node("object-storage", "sb", 400, 200)],
+        [["c", "lb"], ["lb", "sa"], ["lb", "sb"]],
+      ),
+      1200, 6, hotKeys,
+    );
+    const singleSuccess = (single.tally?.completed ?? 0) / Math.max(1, single.tally?.arrived ?? 1);
+    const doubledSuccess = (doubled.tally?.completed ?? 0) / Math.max(1, doubled.tally?.arrived ?? 1);
+    expect(doubledSuccess).toBeGreaterThan(singleSuccess + 0.12);
+  });
+});
+
+/* ------------------------------------------------------------------ *
  * Queues under sustained pressure, async failure visibility, and
  * the serverless concurrency ceiling (maxConcurrency / serviceMs).
  * ------------------------------------------------------------------ */
