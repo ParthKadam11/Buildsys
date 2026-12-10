@@ -155,9 +155,9 @@ import './Canvas.css';
 /* Archflow patch: wider/taller card to fit the stats footer row
    (utilisation, queue depth, p95, throughput) under the meter. */
 export const NODE_W = 216;
-export const NODE_H = 160;
+export const NODE_H = 104;
 /** Radii come from the design scale (3/4/6). The node body is the 6. */
-const NODE_R = 6;
+const NODE_R = 10;
 /** The spotlight ring's gap from the node, and its tag's size. */
 const SPOT_PAD = 8;
 const SPOT_TAG_W = 48;
@@ -264,7 +264,7 @@ function fitPrimary(
   label: string,
   selected: boolean,
 ): { textLength?: number; lengthAdjust?: 'spacingAndGlyphs' } {
-  const budget = SPARK_X - PAD_X - 6;
+  const budget = NODE_W - PAD_X * 2 - 6;
   const vs = selected ? VAL_SELECTED_STYLE : VAL_PRIMARY_STYLE;
   const gap = value && label ? CELL_GAP_W + 1 : 0;
   const w = measureText(value, vs) + measureText(label, CAP_STYLE) + gap;
@@ -291,10 +291,19 @@ function fitGlance(
   return { textLength: budget, lengthAdjust: 'spacingAndGlyphs' };
 }
 
-const SPARK_X = 136;
-const SPARK_Y = 62;
-const SPARK_W = 64;
-const SPARK_H = 22;
+/** The metrics drawer that opens below the compact card. */
+const DRAWER_H = 120;
+/** Vertical centre of the compact card's header row: 14 top padding + half the 32px chip. */
+const CARD_HEAD_CY = 30;
+/** Hit square of the drawer toggle in the header's top-right corner. */
+const EXPAND_HIT = 24;
+/** The drawer's trend band: spark, unit strip or queue vessel, full inner width. */
+const TREND_Y = NODE_H + 14;
+const TREND_H = 28;
+const SPARK_X = PAD_X;
+const SPARK_Y = TREND_Y;
+const SPARK_W = NODE_W - PAD_X * 2;
+const SPARK_H = TREND_H;
 /** One sample per second over the same 60s window the charts show. */
 export const SPARK_LEN = 60;
 
@@ -312,11 +321,11 @@ export const SPARK_LEN = 60;
  * 64 partitions legible: 64 cells in 64px is 1.00px each, which cannot carry
  * a readable fill height, while 64 cells in 160px is 2.50px each, which can.
  */
-const STRIP_Y = 92;
+const STRIP_Y = TREND_Y + 8;
 const STRIP_H = 12;
 
-const METER_Y = 110;
-const METER_H = 3;
+const METER_Y = 86;
+const METER_H = 4;
 const METER_W = NODE_W - PAD_X * 2;
 /**
  * Load at which the meter grows a threshold tick.
@@ -3257,6 +3266,9 @@ interface NodeViewProps {
    * Absent or 'none' draws no line bar.
    */
   line?: LineState;
+  /** The metrics drawer below the compact card is open. */
+  expanded: boolean;
+  onToggleExpand: (id: string) => void;
 }
 
 /**
@@ -3293,6 +3305,8 @@ export const NodeView = memo(function NodeView({
   breakMark,
   violationMark,
   line = 'none',
+  expanded,
+  onToggleExpand,
 }: NodeViewProps) {
   const live = stats ? readoutFor(node.kind, stats, node.config, backlog, route) : null;
   const readout = live && fault === 'crash' ? downReadout(live) : live;
@@ -3402,6 +3416,16 @@ export const NodeView = memo(function NodeView({
   const sparkUnit = readout ? readout.sparkUnit : true;
 
   const full = detail === 2;
+  const canExpand = full && readout !== null;
+  const open = expanded && canExpand;
+  const bodyH = open ? NODE_H + DRAWER_H : NODE_H;
+  const toggleRef = useRef<SVGGElement>(null);
+  const toggle = useCallback(() => {
+    const hadFocus = document.activeElement === toggleRef.current;
+    onToggleExpand(node.id);
+    // Opening re-orders the node to paint above its neighbours, which drops focus.
+    if (hadFocus) requestAnimationFrame(() => toggleRef.current?.focus());
+  }, [node.id, onToggleExpand]);
   // The glance line takes the header's room: the icon and the 14px name
   // are both unreadable at the zooms it is drawn at.
   const gl = glance > 0 && !full ? glanceLayout(glance) : null;
@@ -3524,7 +3548,7 @@ export const NodeView = memo(function NodeView({
       <rect
         className="cv-node-body"
         width={NODE_W}
-        height={NODE_H}
+        height={bodyH}
         rx={NODE_R}
         ry={NODE_R}
       />
@@ -3561,90 +3585,81 @@ export const NodeView = memo(function NodeView({
               </span>
             </div>
             {readout && (
-              <>
-                <div className="cv-card-primary">
-                  <span
-                    className="cv-card-primary-text"
-                    title={`${readout.primary.value} ${readout.primary.label}`}
-                    style={
-                      readout.primary.value.length + readout.primary.label.length > 14
-                        ? { fontSize: 13 }
-                        : undefined
-                    }
-                  >
-                    <span className="cv-val">{readout.primary.value}</span>
-                    {readout.primary.label && <span className="cv-cap"> {readout.primary.label}</span>}
-                  </span>
-                  {structure === 'strip' ? (
-                    (readout.a.value || readout.a.label) ? (
-                      <span className="cv-card-companion">
-                        <span className="cv-val">{readout.a.value}</span>
-                        {readout.a.value && readout.a.label ? ' ' : null}
-                        <span className="cv-cap">{readout.a.label}</span>
-                      </span>
-                    ) : null
-                  ) : (
-                    <span className="cv-card-spark-slot" />
-                  )}
-                </div>
-                {full && (structure !== 'strip' ? (
-                  <div className="cv-card-secondary">
-                    <span className="cv-card-cell">
-                      <span className="cv-val">{readout.a.value}</span>
-                      {readout.a.value && readout.a.label ? ' ' : null}
-                      <span className="cv-cap">{readout.a.label}</span>
-                    </span>
-                    <span className="cv-card-cell is-right">
-                      <span className="cv-val">{readout.b.value}</span>
-                      {readout.b.value && readout.b.label ? ' ' : null}
-                      <span className="cv-cap">{readout.b.label}</span>
-                    </span>
-                  </div>
-                ) : full ? (
-                  <div className="cv-card-stripzone" />
-                ) : null)}
-                {full && <div className="cv-card-meterzone" />}
-                {full && stats && (
-                  <div className="cv-card-foot">
-                    <span className="cv-card-stat">
-                      <span className="cv-stat-val">{Math.round(stats.utilization * 100)}%</span>
-                      <span className="cv-stat-cap">util</span>
-                      <span className="cv-stat-bar">
-                        <span className="cv-stat-fill is-util" style={{ width: `${Math.min(100, Math.max(0, stats.utilization * 100))}%` }} />
-                      </span>
-                    </span>
-                    <span className="cv-card-stat">
-                      <span className="cv-stat-val">{stats.queued + backlog}</span>
-                      <span className="cv-stat-cap">queue</span>
-                      <span className="cv-stat-bar">
-                        <span
-                          className="cv-stat-fill"
-                          style={{
-                            width: `${stats.queueLimit > 0 ? Math.min(100, Math.max(0, ((stats.queued + backlog) / stats.queueLimit) * 100)) : 0}%`,
-                          }}
-                        />
-                      </span>
-                    </span>
-                    <span className="cv-card-stat">
-                      <span className="cv-stat-val">{stats.p95 > 0 ? `${Math.round(stats.p95)}ms` : '—'}</span>
-                      <span className="cv-stat-cap">p95</span>
-                      <span className="cv-stat-bar">
-                        <span
-                          className="cv-stat-fill"
-                          style={{ width: `${stats.p95 > 0 ? Math.min(100, (Math.log10(1 + stats.p95) / 3) * 100) : 0}%` }}
-                        />
-                      </span>
-                    </span>
-                    <span className="cv-card-stat">
-                      <span className="cv-stat-val">{Math.round(stats.throughput)}</span>
-                      <span className="cv-stat-cap">done</span>
-                    </span>
-                  </div>
-                )}
-              </>
+              <div className="cv-card-primary">
+                <span className="cv-card-primary-text" title={`${readout.primary.value} ${readout.primary.label}`}>
+                  <span className="cv-val">{readout.primary.value}</span>
+                  {readout.primary.label && <span className="cv-cap"> {readout.primary.label}</span>}
+                </span>
+              </div>
             )}
           </div>
         </foreignObject>
+      )}
+      {foActive && open && readout && (
+        <foreignObject x={0} y={NODE_H} width={NODE_W} height={DRAWER_H} className="cv-node-fo" aria-hidden="true">
+          <div className="cv-drawer">
+            <div className="cv-drawer-trend" />
+            <div className="cv-card-secondary">
+              <span className="cv-card-cell">
+                <span className="cv-val">{readout.a.value}</span>
+                {readout.a.value && readout.a.label ? ' ' : null}
+                <span className="cv-cap">{readout.a.label}</span>
+              </span>
+              <span className="cv-card-cell is-right">
+                <span className="cv-val">{readout.b.value}</span>
+                {readout.b.value && readout.b.label ? ' ' : null}
+                <span className="cv-cap">{readout.b.label}</span>
+              </span>
+            </div>
+            {stats && (
+                  <div className="cv-card-foot">
+                    <span className="cv-card-stat is-util">
+                      <span className="cv-stat-cap">util</span>
+                      <span className="cv-stat-val">{Math.round(stats.utilization * 100)}%</span>
+                    </span>
+                    <span className="cv-card-stat">
+                      <span className="cv-stat-cap">queue</span>
+                      <span className="cv-stat-val">{stats.queued + backlog}</span>
+                    </span>
+                    <span className="cv-card-stat">
+                      <span className="cv-stat-cap">p95</span>
+                      <span className="cv-stat-val">{stats.p95 > 0 ? `${Math.round(stats.p95)}ms` : '—'}</span>
+                    </span>
+                    <span className="cv-card-stat">
+                      <span className="cv-stat-cap">done</span>
+                      <span className="cv-stat-val">{Math.round(stats.throughput)}</span>
+                    </span>
+                  </div>
+            )}
+          </div>
+        </foreignObject>
+      )}
+
+      {canExpand && (
+        <g
+          ref={toggleRef}
+          className={`cv-expand${open ? ' is-open' : ''}`}
+          transform={`translate(${NODE_W - PAD_X - EXPAND_HIT},${CARD_HEAD_CY - EXPAND_HIT / 2})`}
+          role="button"
+          tabIndex={0}
+          aria-label={open ? `Hide metrics for ${node.label}` : `Show more metrics for ${node.label}`}
+          aria-expanded={open}
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation();
+            toggle();
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              e.stopPropagation();
+              toggle();
+            }
+          }}
+        >
+          <rect className="cv-expand-hit" width={EXPAND_HIT} height={EXPAND_HIT} rx={6} />
+          <path className="cv-expand-chevron" d="M8 10.5l4 4 4-4" />
+        </g>
       )}
 
       {/*
@@ -3674,7 +3689,7 @@ export const NodeView = memo(function NodeView({
           x={-RING_GAP}
           y={-RING_GAP}
           width={NODE_W + RING_GAP * 2}
-          height={NODE_H + RING_GAP * 2}
+          height={bodyH + RING_GAP * 2}
           rx={NODE_R + RING_GAP}
           ry={NODE_R + RING_GAP}
         />
@@ -3686,7 +3701,7 @@ export const NodeView = memo(function NodeView({
           x={-RING_GAP * 2}
           y={-RING_GAP * 2}
           width={NODE_W + RING_GAP * 4}
-          height={NODE_H + RING_GAP * 4}
+          height={bodyH + RING_GAP * 4}
           rx={NODE_R + RING_GAP * 2}
           ry={NODE_R + RING_GAP * 2}
         />
@@ -3701,7 +3716,7 @@ export const NodeView = memo(function NodeView({
             x={-RING_GAP * 3}
             y={-RING_GAP * 3}
             width={NODE_W + RING_GAP * 6}
-            height={NODE_H + RING_GAP * 6}
+            height={bodyH + RING_GAP * 6}
             rx={NODE_R + RING_GAP * 3}
             ry={NODE_R + RING_GAP * 3}
           />
@@ -3856,7 +3871,7 @@ export const NodeView = memo(function NodeView({
         </text>
       )}
 
-      {full && readout && (
+      {open && readout && (
         <>
 
 
@@ -3945,8 +3960,8 @@ export const NodeView = memo(function NodeView({
         x={PAD_X}
         y={gl ? gl.meterY : METER_Y}
         width={METER_W}
-        height={METER_H}
-        rx={1.5}
+        height={gl ? gl.meterH : METER_H}
+        rx={gl ? gl.meterH / 2 : METER_H / 2}
       />
       {meterW > 0 && (
         <rect
@@ -3954,15 +3969,8 @@ export const NodeView = memo(function NodeView({
           x={PAD_X}
           y={gl ? gl.meterY : METER_Y}
           width={meterW}
-          height={METER_H}
-          rx={1.5}
-        />
-      )}
-      {showLine && stats && !gl && (
-        <WaitingLine
-          queued={stats.queued}
-          limit={stats.queueLimit}
-          refusing={line === 'refusing'}
+          height={gl ? gl.meterH : METER_H}
+          rx={gl ? gl.meterH / 2 : METER_H / 2}
         />
       )}
 
@@ -3971,9 +3979,9 @@ export const NodeView = memo(function NodeView({
       <rect
         className="cv-meter-tick"
         x={PAD_X + METER_W * WARN_AT}
-        y={(gl ? gl.meterY : METER_Y) - 1}
-        width={1}
-        height={METER_H + 2}
+        y={gl ? gl.meterY - cs : METER_Y - 1}
+        width={cs}
+        height={gl ? gl.meterH + 2 * cs : METER_H + 2}
       />
 
       {/*
@@ -7180,6 +7188,14 @@ export default function Canvas({
 
   const detail: 0 | 1 | 2 = view.k >= DETAIL_ZOOM ? 2 : view.k >= MINIMAL_ZOOM ? 1 : 0;
   const glance = glanceScale(view.k);
+  const [expandedIds, setExpandedIds] = useState<ReadonlySet<string>>(() => new Set());
+  const onToggleExpand = useCallback((id: string) => {
+    setExpandedIds((prev) => {
+      const next = new Set(prev);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  }, []);
   const ledgerRef = useRef<HTMLDivElement | null>(null);
   useLedgerFit(ledgerRef, topology.nodes.length > 0);
   const showEdgeLabels = view.k >= 1;
@@ -7609,10 +7625,15 @@ export default function Canvas({
             )}
 
             <g className="cv-nodes">
-              {topology.nodes.map((n) => (
+              {[
+                ...topology.nodes.filter((n) => !expandedIds.has(n.id)),
+                ...topology.nodes.filter((n) => expandedIds.has(n.id)),
+              ].map((n) => (
                 <NodeView
                   key={n.id}
                   node={n}
+                  expanded={expandedIds.has(n.id)}
+                  onToggleExpand={onToggleExpand}
                   stats={snapshot?.nodes[n.id] ?? null}
                   spark={spark?.get(n.id)}
                   selected={selectedIds.has(n.id)}

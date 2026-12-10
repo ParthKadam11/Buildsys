@@ -160,12 +160,28 @@ Cards are rendered by the vendored canvas with text laid out as a real HTML
 component inside a `<foreignObject>` (`NodeView` in
 `src/vendor/breakscale/components/Canvas.tsx`, styles in `Canvas.css`), so
 spacing comes from CSS flex/grid instead of hand-tuned SVG baselines. Card size
-is fixed at 216×144 world units at every zoom; content never resizes the card.
+is 216×104 world units at every zoom; content never resizes the card.
+
+**Compact by default, drawer on demand.** The resting card shows only the
+header (chip, name, kind, instance badge, health mark), the primary readout
+and one 4px load meter. A chevron in the header’s top-right corner (an SVG
+`role="button"` with `aria-expanded`, Enter/Space, and its own pointerdown so
+it never starts a drag) opens a 120px drawer under the card holding the trend
+(sparkline, unit strip or queue vessel at full inner width), the secondary
+figures, and the util/queue/p95/done stats. The drawer hangs below the node’s
+geometry: ports, hit-testing and layout still use the 104px card, and an
+expanded node paints last so its drawer overlaps neighbours. The separate
+waiting-line bar is no longer drawn on the card. Below 70% zoom the card is
+one centred, screen-sized block (name with health mark, value, 3px meter)
+that scales as a unit.
+
+The anatomy below predates the compact card; row sizes now live in
+`Canvas.css` (`.cv-card`, `.cv-drawer`).
 
 Full-detail anatomy, top to bottom (padding 12px top / 16px sides / 6px bottom):
 
-- **Header** (36px chip row, hairline beneath): icon chip (36px, surface-2
-  tile, neutral border, glyph in text color) · name (14px/550, ellipsis) with
+- **Header** (36px chip row, no divider; card corner radius 10px): icon chip
+  (36px, 8px radius, faint text-tinted tile and border, glyph in text color) · name (14px/550, ellipsis) with
   kind label under it (11px uppercase tracked, dim) · instance badge (`Nx`,
   `+n` while warming) and health mark (hollow ring = warn, filled disc =
   danger, square = faulted) at the right.
@@ -180,11 +196,11 @@ Full-detail anatomy, top to bottom (padding 12px top / 16px sides / 6px bottom):
   snapshot cadence (no width transition — it made every meter lag permanently),
   neutral at rest, warn/danger marks only when breaching. The waiting-line bar
   (queue depth vs limit) draws just above it where applicable.
-- **Stats footer:** four fixed grid cells — utilisation %, queue depth
-  (including feeder backlog for pull-based workers), p95 ms, throughput/s —
-  the first three with micro-bars (utilisation vs slots, queue vs its limit,
-  p95 on a log scale to 1s). Utilisation’s bar takes the warn/danger mark when
-  health does.
+- **Stats footer:** four columns spread edge to edge — utilisation %, queue
+  depth (including feeder backlog for pull-based workers), p95 ms,
+  throughput/s — each an uppercase label above a mono value, with no bars (the
+  meter already shows load). Utilisation’s value takes the warn/danger colour
+  when health does.
 - **Sparkline slot:** per-node 1Hz×60 history of the readout’s spark metric,
   area-filled with an endpoint dot at the current value; fractional series use
   a fixed 0–1 domain (relaxed below 10% so idle nodes still show variation).

@@ -515,7 +515,7 @@
 .cv-card {
   box-sizing: border-box;
   height: 100%;
-  padding: 12px 16px 6px;
+  padding: 14px 16px 0;
   display: flex;
   flex-direction: column;
   font-family: var(--sans);
@@ -527,17 +527,15 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  padding-bottom: 8px;
-  border-bottom: 1px solid color-mix(in srgb, var(--k-stroke, var(--border)) 28%, transparent);
 }
 
 .cv-card-chip {
   flex: 0 0 auto;
-  width: 36px;
-  height: 36px;
-  border-radius: 9px;
-  background: var(--surface-2);
-  border: 1px solid var(--border);
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+  border: 1px solid color-mix(in srgb, var(--text) 8%, transparent);
   display: grid;
   place-items: center;
   color: var(--text);
@@ -577,6 +575,76 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  /* Room for the drawer toggle, which is SVG drawn over this corner. */
+  margin-inline-end: 26px;
+}
+
+.cv-expand {
+  cursor: pointer;
+  outline: none;
+}
+
+.cv-expand-hit {
+  fill: transparent;
+  transition: fill var(--dur-fast) var(--ease);
+}
+
+@media (hover: hover) {
+  .cv-expand:hover .cv-expand-hit {
+    fill: color-mix(in srgb, var(--text) 8%, transparent);
+  }
+}
+
+.cv-expand:focus-visible .cv-expand-hit {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+
+.cv-expand-chevron {
+  fill: none;
+  stroke: var(--text-dim);
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: transform var(--dur-fast) var(--ease);
+}
+
+.cv-expand.is-open .cv-expand-chevron {
+  transform: rotate(180deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cv-expand-chevron,
+  .cv-expand-hit {
+    transition: none;
+  }
+}
+
+.cv-drawer {
+  box-sizing: border-box;
+  height: 100%;
+  padding: 0 16px 10px;
+  display: flex;
+  flex-direction: column;
+  font-family: var(--sans);
+  color: var(--text);
+  border-top: 1px solid color-mix(in srgb, var(--text) 8%, transparent);
+}
+
+/* Reserved band: the SVG spark, unit strip or queue vessel draws here. */
+.cv-drawer-trend {
+  flex: 0 0 auto;
+  height: 42px;
+}
+
+.cv-drawer .cv-card-secondary {
+  margin-top: 10px;
+}
+
+.cv-drawer .cv-card-foot {
+  margin-top: 12px;
 }
 
 .cv-card-badge {
@@ -618,8 +686,8 @@
   display: flex;
   align-items: baseline;
   gap: 8px;
-  height: 24px;
-  margin-top: 8px;
+  height: 20px;
+  margin-top: 12px;
 }
 
 .cv-card-primary-text {
@@ -690,10 +758,9 @@
   flex: 0 0 auto;
   margin-top: auto;
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 4px;
-  font-family: var(--mono);
-  font-variant-numeric: tabular-nums;
+  grid-auto-flow: column;
+  justify-content: space-between;
+  gap: 8px;
   white-space: nowrap;
   overflow: hidden;
 }
@@ -701,49 +768,35 @@
 .cv-card-stat {
   min-width: 0;
   display: grid;
-  gap: 2px;
+  gap: 1px;
   overflow: hidden;
-  font-size: var(--fs-sm);
-  font-weight: var(--fw-num);
-  color: var(--text);
 }
 
 .cv-stat-val {
   overflow: hidden;
   text-overflow: ellipsis;
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-num);
+  line-height: 1.25;
+  color: var(--text);
 }
 
-/* Micro-bars under the first three footer stats: utilisation and queue
-   depth read against their own ceilings; p95 on a log scale (1s = full). */
-.cv-stat-bar {
-  display: block;
-  height: 3px;
-  border-radius: 2px;
-  background: color-mix(in srgb, var(--border) 70%, transparent);
-  overflow: hidden;
+.cv-node.is-warn .cv-card-stat.is-util .cv-stat-val {
+  color: var(--warn);
 }
 
-.cv-stat-fill {
-  display: block;
-  height: 100%;
-  border-radius: 2px;
-  background: var(--text-dim);
-}
-
-.cv-node.is-warn .cv-stat-fill.is-util {
-  background: var(--warn-mark);
-}
-
-.cv-node.is-danger .cv-stat-fill.is-util {
-  background: var(--danger-mark);
+.cv-node.is-danger .cv-card-stat.is-util .cv-stat-val {
+  color: var(--danger);
 }
 
 .cv-stat-cap {
-  margin-inline-start: 4px;
   font-family: var(--sans);
   font-size: var(--fs-label);
   font-weight: var(--fw-med);
-  letter-spacing: 0.03em;
+  line-height: 1.2;
+  letter-spacing: var(--tr-label);
   text-transform: uppercase;
   color: var(--k-ink, var(--text-dim));
 }

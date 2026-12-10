@@ -21,8 +21,10 @@ export const GLANCE_NAME_PX = 11;
 export const GLANCE_VALUE_PX = 12;
 export const GLANCE_CAP_PX = 10;
 
-/** The card's world height above its meter, which the two lines share. */
-const TOP = 8;
+const NODE_H = 104;
+const METER_PX = 3;
+/** Name row 13 + gap 4 + value 14 + gap 5 + meter 3. */
+const BLOCK_PX = 39;
 
 /**
  * World px per screen px for the glance line, or 0 for no glance line.
@@ -49,6 +51,8 @@ export interface GlanceLayout {
   valueY: number;
   /** Where the meter sits in glance mode: near the card's bottom edge. */
   meterY: number;
+  /** Meter thickness in world px: a fixed 3 screen px, so it never thins to a shimmering hairline. */
+  meterH: number;
   /** The gap between value and caption, in world px. */
   capGap: number;
   /** Tier A (moderate zoom-out): icon chip + kind label are shown. */
@@ -65,44 +69,24 @@ export function glanceLayout(s: number): GlanceLayout {
   const nameSize = GLANCE_NAME_PX * s;
   const valueSize = GLANCE_VALUE_PX * s;
   const capSize = GLANCE_CAP_PX * s;
-  const pad = 6 * s;
-  // Tier A (s <= 1.82, k >= ~0.55): the card is tall enough on screen for a
-  // chip + name + kind header. Below that the chip alone would eat the
-  // card's screen height, so glance falls back to name + value only.
-  const showChip = s <= 1.82;
-  const chipSize = 28 * s;
-  const glyphSize = 19 * s;
-  const chipY = pad;
-  let nameY: number;
-  let kindY: number | null = null;
-  let cursor: number;
-  if (showChip) {
-    const textH = nameSize * 1.25 + 2 * s + capSize * 1.3;
-    const textTop = pad + Math.max(0, (chipSize - textH) / 2);
-    nameY = textTop + nameSize * 0.62 + nameSize * 0.35;
-    kindY = nameY + capSize * 1.15;
-    cursor = pad + chipSize;
-  } else {
-    nameY = pad + nameSize * 0.6;
-    cursor = pad + nameSize * 1.2;
-  }
-  const meterY = 148;
-  const valueNatural = cursor + 6 * s + valueSize * 0.8;
-  const valueSpread = nameY + (meterY - nameY) * 0.52;
-  const valueY = Math.min(Math.max(valueNatural, valueSpread), meterY - valueSize * 1.2);
+  // One block in screen px — name, value, meter — centred in the card and
+  // scaled as a unit, so zooming never pulls the pieces apart or swaps tiers.
+  // At the s clamp (1 / FIT_MIN_NARROW) the block is 103 of 104.
+  const top = Math.max(0, (NODE_H - BLOCK_PX * s) / 2);
   return {
     nameSize,
     valueSize,
     capSize,
-    nameY,
-    valueY,
-    meterY,
+    nameY: top + 6.5 * s,
+    valueY: top + 28 * s,
+    meterY: top + 36 * s,
+    meterH: METER_PX * s,
     capGap: 4 * s,
-    showChip,
-    chipSize,
-    chipY,
-    glyphSize,
-    kindY,
+    showChip: false,
+    chipSize: 0,
+    chipY: top,
+    glyphSize: 0,
+    kindY: null,
   };
 }
 
