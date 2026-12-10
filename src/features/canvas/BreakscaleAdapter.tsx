@@ -12,7 +12,7 @@
  * Archflow document actions.
  */
 
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode } from "react";
 import "../../vendor/breakscale/tokens.css";
 import Canvas from "../../vendor/breakscale/components/Canvas";
 import { Engine } from "../../vendor/breakscale/sim/engine";
@@ -120,6 +120,8 @@ interface AdapterProps {
   onMetrics?: (m: BsMetrics) => void;
   onFinished?: () => void;
   visibleRef?: React.RefObject<HTMLElement | null>;
+  /** Workspace actions rendered at the leading edge of the canvas zoom cluster. */
+  zoomLeadingActions?: ReactNode;
 }
 
 export const BreakscaleAdapter = forwardRef<BreakscaleHandle, AdapterProps>(function BreakscaleAdapter(props, ref) {
@@ -261,6 +263,7 @@ export const BreakscaleAdapter = forwardRef<BreakscaleHandle, AdapterProps>(func
       viewCenterRef={viewCenterRef}
       fitSignal={props.fitSignal}
       visibleRef={props.visibleRef}
+      zoomLeadingActions={props.zoomLeadingActions}
     />
   );
 });

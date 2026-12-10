@@ -14,6 +14,7 @@ import type {
   MouseEvent as ReactMouseEvent,
   MutableRefObject,
   PointerEvent as ReactPointerEvent,
+  ReactNode,
   RefObject,
 } from 'react';
 import type {
@@ -631,6 +632,11 @@ export interface CanvasProps {
    * canvas, so the camera clears the titles under it again for a new one.
    */
   spotlightKey?: number | null;
+  /**
+   * Shell-owned actions rendered at the leading edge of the zoom cluster
+   * (Archflow places Undo/Redo there). Omitted renders nothing.
+   */
+  zoomLeadingActions?: ReactNode;
 }
 
 /* ------------------------------------------------------------------ *
@@ -4168,6 +4174,7 @@ export default function Canvas({
   onContextMenu,
   onClipboardWrite,
   menuApiRef,
+  zoomLeadingActions,
 }: CanvasProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const surfaceRef = useRef<HTMLDivElement | null>(null);
@@ -7833,35 +7840,6 @@ export default function Canvas({
         </p>
       )}
 
-      {/* A one-line contextual hint, the cheapest thing Excalidraw does that
-          this app lacked: at rest it teaches the camera, with a node selected
-          it teaches the node verbs. Quiet, static, never animated, and it
-          yields its slot to the armed-link instruction above. Separated by
-          GAP rather than a "·" glyph, which measured 2.12:1 on the canvas
-          (see .cv-ledger). aria-hidden: it repeats what titles and the
-          shortcuts dialog already expose to assistive tech, and its churn on
-          selection would be noise there. */}
-      {pendingLink === null &&
-        tool === null &&
-        topology.nodes.length > 0 &&
-        !renameNode && (
-          <div className="cv-hint-idle" aria-hidden="true">
-            {topology.nodes.some((n) => selectedIds.has(n.id)) ? (
-              <>
-                <span>Drag to move</span>
-                <span>Delete to remove</span>
-                <span>Double-click to rename</span>
-              </>
-            ) : (
-              <>
-                <span>Scroll to pan</span>
-                <span>Ctrl+scroll to zoom</span>
-                <span>Shift+drag to select</span>
-              </>
-            )}
-          </div>
-        )}
-
       {/*
         The note format bar. Chrome pinned to the bottom of the canvas, not
         drawn beside the note it edits: a toolbar anchored to a note is wider
@@ -8013,6 +7991,7 @@ export default function Canvas({
       {dotMode && topology.edges.length > 0 && <TrafficKey mode={dotMode} />}
 
       <div className="cv-zoom" data-chrome="zoom">
+        {zoomLeadingActions}
         {/* Below DETAIL_ZOOM a card keeps its name and main number (the
             glance line) and drops the rest. Said here, beside the zoom, so a
             fitted diagram with quiet cards does not read as broken. */}

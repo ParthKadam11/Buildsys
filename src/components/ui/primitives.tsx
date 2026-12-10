@@ -21,32 +21,51 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   loading?: boolean;
 }
 
-function usePointerFeedback(disabled: boolean | undefined) {
+type PointerFeedbackHandlers = Pick<
+  ButtonHTMLAttributes<HTMLButtonElement>,
+  "onPointerDown" | "onPointerUp" | "onPointerCancel" | "onBlur"
+>;
+
+function usePointerFeedback(disabled: boolean | undefined, handlers: PointerFeedbackHandlers = {}) {
   return {
     onPointerDown(event: React.PointerEvent<HTMLButtonElement>) {
+      handlers.onPointerDown?.(event);
       if (!disabled && event.button === 0) {
-        event.currentTarget.dataset.pointerPressed = "true";
-        event.currentTarget.setPointerCapture(event.pointerId);
+        const target = event.currentTarget;
+        target.dataset.pointerPressed = "true";
+        // No pointer capture: capturing the press retargets the compat
+        // mouse events and breaks Base UI's mousedown-opened menu trigger.
+        // Clear the pressed state on the next window pointerup instead.
+        window.addEventListener(
+          "pointerup",
+          () => {
+            delete target.dataset.pointerPressed;
+          },
+          { once: true },
+        );
       }
     },
     onPointerUp(event: React.PointerEvent<HTMLButtonElement>) {
+      handlers.onPointerUp?.(event);
       delete event.currentTarget.dataset.pointerPressed;
     },
     onPointerCancel(event: React.PointerEvent<HTMLButtonElement>) {
+      handlers.onPointerCancel?.(event);
       delete event.currentTarget.dataset.pointerPressed;
     },
     onLostPointerCapture(event: React.PointerEvent<HTMLButtonElement>) {
       delete event.currentTarget.dataset.pointerPressed;
     },
     onBlur(event: React.FocusEvent<HTMLButtonElement>) {
+      handlers.onBlur?.(event);
       delete event.currentTarget.dataset.pointerPressed;
     },
   };
 }
 
-export function Button({ variant = "secondary", className, disabled, loading = false, ...props }: ButtonProps) {
+export function Button({ variant = "secondary", className, disabled, loading = false, onPointerDown, onPointerUp, onPointerCancel, onBlur, ...props }: ButtonProps) {
   const unavailable = disabled || loading;
-  const feedback = usePointerFeedback(unavailable);
+  const feedback = usePointerFeedback(unavailable, { onPointerDown, onPointerUp, onPointerCancel, onBlur });
   return (
     <button
       {...props}
@@ -63,8 +82,8 @@ interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   active?: boolean;
 }
 
-export function IconButton({ className, disabled, active = false, ...props }: IconButtonProps) {
-  const feedback = usePointerFeedback(disabled);
+export function IconButton({ className, disabled, active = false, onPointerDown, onPointerUp, onPointerCancel, onBlur, ...props }: IconButtonProps) {
+  const feedback = usePointerFeedback(disabled, { onPointerDown, onPointerUp, onPointerCancel, onBlur });
   return (
     <button
       {...props}
@@ -81,9 +100,13 @@ export function ToolbarButton({
   className,
   active = false,
   disabled,
+  onPointerDown,
+  onPointerUp,
+  onPointerCancel,
+  onBlur,
   ...props
 }: IconButtonProps) {
-  const feedback = usePointerFeedback(disabled);
+  const feedback = usePointerFeedback(disabled, { onPointerDown, onPointerUp, onPointerCancel, onBlur });
   return (
     <button
       {...props}
@@ -375,7 +398,9 @@ export function AccordionSection({
 export const MenuRoot = BaseMenu.Root;
 export const MenuPortal = BaseMenu.Portal;
 export const MenuTrigger = BaseMenu.Trigger;
-export const MenuPositioner = BaseMenu.Positioner;
+export function MenuPositioner({ className, ...props }: ComponentProps<typeof BaseMenu.Positioner>) {
+  return <BaseMenu.Positioner {...props} className={clsx("ui-menu-positioner", className)} />;
+}
 export const MenuSeparator = BaseMenu.Separator;
 
 export function MenuPopup({ className, ...props }: ComponentProps<typeof BaseMenu.Popup>) {
@@ -389,7 +414,9 @@ export function MenuItem({ className, ...props }: ComponentProps<typeof BaseMenu
 export const ContextMenuRoot = BaseContextMenu.Root;
 export const ContextMenuTrigger = BaseContextMenu.Trigger;
 export const ContextMenuPortal = BaseContextMenu.Portal;
-export const ContextMenuPositioner = BaseContextMenu.Positioner;
+export function ContextMenuPositioner({ className, ...props }: ComponentProps<typeof BaseContextMenu.Positioner>) {
+  return <BaseContextMenu.Positioner {...props} className={clsx("ui-menu-positioner", className)} />;
+}
 export const ContextMenuSeparator = BaseContextMenu.Separator;
 
 export function ContextMenuPopup({ className, ...props }: ComponentProps<typeof BaseContextMenu.Popup>) {

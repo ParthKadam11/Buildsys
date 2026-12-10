@@ -638,6 +638,13 @@ export default function Workspace() {
                     onMetrics={(m) => { bsMetricsRef.current = m; setBsMetrics(m); }}
                     onFinished={handleLiveFinished}
                     visibleRef={canvasSafeRef}
+                    zoomLeadingActions={(
+                      <>
+                        <button type="button" className="btn btn-ghost cv-history-btn" aria-label="Undo" title="Undo (Ctrl+Z)" disabled={pastLen === 0} onClick={() => useWorkspaceStore.getState().undo()}><Undo2 size={14} aria-hidden="true" /></button>
+                        <button type="button" className="btn btn-ghost cv-history-btn" aria-label="Redo" title="Redo (Ctrl+Shift+Z)" disabled={futureLen === 0} onClick={() => useWorkspaceStore.getState().redo()}><Redo2 size={14} aria-hidden="true" /></button>
+                        <span className="cv-zoom-separator" aria-hidden="true" />
+                      </>
+                    )}
                   />
                   </CanvasErrorBoundary>
                   <div className="canvas-topbar">
@@ -645,15 +652,6 @@ export default function Workspace() {
                       <span className="brand-mark" aria-hidden="true"><Workflow size={16} /></span>
                       <span className="brand-name">Archflow</span>
                       <span className="header-divider" aria-hidden="true" />
-<TooltipRoot>
-              <TooltipTrigger render={<ToolbarButton aria-label="Undo" disabled={pastLen === 0} onClick={() => useWorkspaceStore.getState().undo()}><Undo2 size={16} aria-hidden="true" /></ToolbarButton>} />
-              <TooltipPortal><TooltipPositioner><TooltipPopup>Undo (Ctrl+Z)</TooltipPopup></TooltipPositioner></TooltipPortal>
-            </TooltipRoot>
-            <TooltipRoot>
-              <TooltipTrigger render={<ToolbarButton aria-label="Redo" disabled={futureLen === 0} onClick={() => useWorkspaceStore.getState().redo()}><Redo2 size={16} aria-hidden="true" /></ToolbarButton>} />
-              <TooltipPortal><TooltipPositioner><TooltipPopup>Redo (Ctrl+Shift+Z)</TooltipPopup></TooltipPositioner></TooltipPortal>
-            </TooltipRoot>
-
                                   {saveStatus === "error" ? (
                         <span className="save-error-text">
                           {saveError} <button type="button" className="save-retry" onClick={() => setSaveNonce((n) => n + 1)}>Retry</button>
@@ -712,24 +710,15 @@ export default function Workspace() {
             </TooltipRoot>
 
             <span className="header-divider" aria-hidden="true" />
-            <TooltipRoot>
-              <TooltipTrigger render={<ToolbarButton aria-label={libraryCollapsed ? "Show component library" : "Hide component library"} active={!libraryCollapsed} onClick={() => { if (libraryCollapsed) setLibraryCollapsed(false); else setLibraryCollapsed(true); }}><PanelLeft size={16} aria-hidden="true" /></ToolbarButton>} />
-              <TooltipPortal><TooltipPositioner><TooltipPopup>Component library</TooltipPopup></TooltipPositioner></TooltipPortal>
-            </TooltipRoot>
-            <TooltipRoot>
-              <TooltipTrigger render={<ToolbarButton aria-label={inspectorCollapsed ? "Show inspector" : "Hide inspector"} active={!inspectorCollapsed} onClick={() => { if (inspectorCollapsed) setInspectorCollapsed(false); else setInspectorCollapsed(true); }}><PanelRight size={16} aria-hidden="true" /></ToolbarButton>} />
-              <TooltipPortal><TooltipPositioner><TooltipPopup>Inspector</TooltipPopup></TooltipPositioner></TooltipPortal>
-            </TooltipRoot>
-            <TooltipRoot>
-              <TooltipTrigger render={<ToolbarButton aria-label={bottomCollapsed ? "Show activity panel" : "Hide activity panel"} active={!bottomCollapsed} onClick={() => { if (bottomCollapsed) setBottomCollapsed(false); else setBottomCollapsed(true); }}><PanelBottom size={16} aria-hidden="true" /></ToolbarButton>} />
-              <TooltipPortal><TooltipPositioner><TooltipPopup>Activity panel</TooltipPopup></TooltipPositioner></TooltipPortal>
-            </TooltipRoot>
-
             <MenuRoot>
               <MenuTrigger render={<ToolbarButton aria-label="More workspace actions" />}><MoreHorizontal size={16} aria-hidden="true" /></MenuTrigger>
               <MenuPortal>
                 <MenuPositioner sideOffset={6} align="end">
                   <MenuPopup>
+                    <MenuItem onClick={() => setLibraryCollapsed((v) => !v)}><PanelLeft size={16} aria-hidden="true" /> {libraryCollapsed ? "Show component library" : "Hide component library"}</MenuItem>
+                    <MenuItem onClick={() => setInspectorCollapsed((v) => !v)}><PanelRight size={16} aria-hidden="true" /> {inspectorCollapsed ? "Show inspector" : "Hide inspector"}</MenuItem>
+                    <MenuItem onClick={() => setBottomCollapsed((v) => !v)}><PanelBottom size={16} aria-hidden="true" /> {bottomCollapsed ? "Show activity panel" : "Hide activity panel"}</MenuItem>
+                    <MenuSeparator />
                     <MenuItem onClick={() => exportJson()}><Download size={16} aria-hidden="true" /> Export workspace JSON</MenuItem>
                     <MenuItem onClick={() => duplicateSelection()} disabled={selectedIds.length === 0}><Copy size={16} aria-hidden="true" /> Duplicate selected</MenuItem>
                     <MenuItem onClick={() => deleteSelected()} disabled={selectedIds.length === 0 && selectedEdgeIds.length === 0}><Trash2 size={16} aria-hidden="true" /> Delete selected</MenuItem>
@@ -782,7 +771,8 @@ export default function Workspace() {
                   {search ? <button type="button" className="search-clear" aria-label="Clear component search" onClick={() => setSearch("")}><X size={14} aria-hidden="true" /></button> : null}
                 </div>
               </div>
-              <div className="library-scroll">
+              {!libraryCollapsed ? panelHandle("library", "panel-resize-embedded-v panel-resize-at-end", "Resize component library", "vertical") : null}
+          <div className="library-scroll">
                 {componentCategories.map((category) => {
                   const items = filteredRegistry.filter((c) => c.category === category);
                   if (search && items.length === 0) return null;
@@ -839,9 +829,8 @@ export default function Workspace() {
               </div>
             </aside>
 
-        {!libraryCollapsed ? panelHandle("library", "panel-resize-v library-resize", "Resize component library", "vertical") : null}
-
         <div className={`floating-card inspector-card${inspectorCollapsed ? " is-collapsed" : ""}`} aria-hidden={inspectorCollapsed || undefined}>
+          {!inspectorCollapsed ? panelHandle("inspector", "panel-resize-embedded-v panel-resize-at-start", "Resize inspector", "vertical") : null}
           <Inspector
               node={selectedNode}
               edge={selectedEdge}
@@ -860,8 +849,6 @@ export default function Workspace() {
             />
         </div>
 
-        {!inspectorCollapsed ? panelHandle("inspector", "panel-resize-v inspector-resize", "Resize inspector", "vertical") : null}
-
         {bottomCollapsed ? (
           <div className="bottom-dock-pill">
             <span className="code-value">{documentState.nodes.length} components · {documentState.edges.length} connections{bsMetrics ? ` · p95 ${Math.round(bsMetrics.p95)}ms` : ""}</span>
@@ -869,8 +856,8 @@ export default function Workspace() {
           </div>
         ) : (
           <>
-          {panelHandle("dock", "panel-resize-h dock-resize", "Resize activity panel", "horizontal")}
           <section className="bottom-panel bottom-dock" aria-label="Workspace activity">
+                  {panelHandle("dock", "panel-resize-embedded-h", "Resize activity panel", "horizontal")}
                   <TabsRoot value={bottomTab} onValueChange={(v) => setBottomTab(String(v))}>
                     <div className="bottom-panel-head">
                       <TabsList aria-label="Workspace panels">
