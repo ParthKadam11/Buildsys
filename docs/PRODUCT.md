@@ -1,28 +1,63 @@
-# Product foundation
+# Product
 
-## Product
+**Archflow** teaches system design by letting people build systems. The main
+workspace is a visual architecture canvas, supported by a searchable component
+library and a contextual inspector with short learning notes — not a
+general-purpose dashboard and not a chatbot.
 
-**Archflow** teaches system design by letting people build systems. The main workspace is a visual architecture canvas, supported by a component library and contextual learning inspector—not a general-purpose dashboard and not a chatbot.
+## The user loop
 
-## Initial user loop
+1. Start with an empty canvas or load the example architecture.
+2. Search or browse components and add them by click, keyboard, or drag.
+3. Connect components, arrange the graph, and select a component to read what
+   it is, why it exists, how it behaves, and to tune its configuration.
+4. Press play in the top bar and watch requests flow; drag the offered-load
+   slider until queues form and the system breaks; inject a crash or slowdown
+   and watch the failure propagate (or get contained by a breaker you added).
+5. Run a batch simulation from the bottom panel for exact totals and
+   percentiles. Return later — the document and panel layout persist locally.
 
-1. Start with an empty canvas or load a real example architecture.
-2. Search or browse components and add them by click/keyboard or drag.
-3. Connect compatible components, arrange the graph, and inspect its configuration and learning notes.
-4. Return to the workspace later; local persistence restores the document and its panel layout.
+## Component families
 
-## Initial component families
+Fifteen components ship today, each with typed configuration and learning
+content in the registry (`src/lib/registry.ts`):
 
-Compute, Networking, Databases, Caching, Messaging, Storage, Reliability, Observability, and an intentionally empty AI Infrastructure category. The component registry owns defaults, typed config validation, connection rules, and learning content.
+- **Compute:** Client, Server, Worker, Serverless Function
+- **Networking:** API Gateway, Load Balancer, CDN
+- **Databases:** Database, Read Replica
+- **Caching:** Cache
+- **Messaging:** Message Queue, Stream Broker
+- **Storage:** Object Storage
+- **Reliability:** Rate Limiter, Circuit Breaker
+
+Observability and AI Infrastructure exist as honestly-empty categories
+("planned" in the library) — no component is implied there yet.
+
+## Simulation is the core promise
+
+Both the live canvas and the server batch API run one simulation engine (the
+vendored BreakScale engine, upstream behaviour preserved) through one shared
+topology builder, so live and batch numbers agree for the same document and
+seed. See `docs/SIMULATION.md` for the model and `docs/DESIGN_SYSTEM.md` for
+how numbers are displayed.
 
 ## Learning content
 
-The inspector surfaces short, registry-owned material: what a component is, why it is used, how it behaves, use cases, trade-offs, performance considerations, failure scenarios, and real examples. The first release is a foundation, not a course platform or full LMS.
+The inspector surfaces short, registry-owned material per component: what it
+is, why you would use it, how it behaves, use cases, trade-offs, performance
+notes, failure scenarios, and real examples. It is reference material attached
+to the component you selected, not a course platform.
 
-## Explicit non-goals for this build
+## Explicit non-goals (current build)
 
-No request-flow simulation, traffic/fault injection, performance engine, live metrics, auth, cloud collaboration, AI assistant, AI infrastructure entries, or guided course/challenge system. UI language must not suggest those systems are operational.
+No auth or cloud sync (documents live in browser localStorage), no AI
+components or assistant, no guided challenges/challenge checking, and no
+shareable run links. UI language must not suggest those systems are operational.
 
-## Product quality bar
+## Quality bar
 
-The canvas remains the primary surface. Neutral node chrome keeps architectures readable at scale; category is carried by icon, label, and a restrained dot. Library, inspector, and activity panes are resizable and collapsible. Every drag action has a non-drag path. Saved status reflects the active persistence adapter. Dark is the default theme; a light theme is available from the top-right workspace menu and persists across visits.
+The canvas remains the primary surface and the workspace chrome floats around
+it without competing. Components are identified by icon + label, never by
+color. Every drag action has a keyboard/button alternative. Saved status
+reflects the real persistence adapter. Dark is the default theme; light mode
+is available from the top-right workspace menu and persists across visits.

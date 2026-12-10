@@ -1,49 +1,99 @@
 # Decisions
 
+Records of what the current system chose and why. When a decision changes, the
+entry is rewritten to describe the new state (superseded reasoning lives in git
+history), so this file always describes the system as it is.
+
 ## 1. Canvas-first App Router application
 
-**Decision:** Use Next.js App Router, React, strict TypeScript, Tailwind CSS, and `@xyflow/react` for the graph surface.
-
-**Reason:** The product's defining interaction is building an architecture graph. The rest of the interface is workspace chrome around the canvas.
+Next.js App Router, React, strict TypeScript, Tailwind tokens, Zustand, Zod.
+The defining interaction is building an architecture graph; the rest of the
+interface is workspace chrome around the canvas.
 
 ## 2. Registry as the extension boundary
 
-**Decision:** Store component metadata, Zod config schemas/defaults, connection policy, and learning content in one registry. Render library cards, canvas node labels, and inspector fields from it.
-
-**Reason:** Adding a component should not require branching in canvas logic; a single source prevents those views from drifting.
+Component metadata — defaults, config fields, connection policy, learning
+content — lives in one registry (`src/lib/registry.ts`). Library, inspector,
+and canvas render from it. Adding a component is a registry entry plus (when
+its vendor kind has a different name) one line in the kind map in
+`src/lib/sim/topology.ts`; canvas rendering and simulation stay generic.
 
 ## 3. Typed document + Zustand + Zod validation
 
-**Decision:** Keep workspace editing in Zustand; validate data at the serialization and hydration boundary with a version field and migration seam.
-
-**Reason:** The graph, inspector, undo/redo, and activity panel share state, while validation prevents untrusted local storage from becoming application state.
+Editing state is a Zustand store over a versioned document, validated with Zod
+at serialization and hydration boundaries. Untrusted saved data can never
+become application state; invalid saves produce a recoverable error state.
 
 ## 4. Replaceable local persistence
 
-**Decision:** Define an async storage adapter and start with localStorage; keep save status derived from actual load/save outcomes.
-
-**Reason:** This supports a later backend without implying auth or cloud sync now.
+An async storage adapter with a localStorage implementation today
+(`archflow.workspace.v1`; panel sizes under `archflow.panel-sizes.v1`).
+A backend can replace it without touching canvas or inspector features.
 
 ## 5. Existing accessible primitives over custom overlays
 
-**Decision:** Use Base UI for menus/popovers/dialog behavior, Sonner for toasts, and `react-resizable-panels` for panel mechanics; style them with Archflow tokens. Use `@dnd-kit/core` for accessible library-to-canvas drag and provide explicit add buttons.
+Base UI for menus/popovers/dialogs/tooltips/tabs, Sonner for toasts, all
+restyled through Archflow tokens in `src/components/ui/primitives.tsx`.
+Focus management, keyboard mechanics, and dismissal semantics are hard to get
+right alone and are not reimplemented.
 
-**Reason:** Focus management, keyboard mechanics, pointer tracking, and panel constraints are substantial edge-case surfaces and should not be reimplemented casually.
+## 6. One simulation engine: the vendored BreakScale engine
 
-## 6. No simulation or AI engine in the foundation
+Live and batch simulation both run the vendored upstream engine
+(`src/vendor/breakscale/sim/`) through the single shared topology builder.
+Numbers can therefore never drift between modes: live metrics are the
+snapshot’s own windowed figures, batch totals are the engine tally’s exact
+counts and latencies. (An earlier home-grown Archflow engine was deleted for
+exactly this drift.) The seed rides on the topology, as in upstream designs.
 
-**Decision:** Keep component data and state boundaries ready for later simulation/AI, but do not add fake outputs, placeholder metrics, or a chat panel.
+## 7. Vendor seam with inventoried patches
 
-**Reason:** Honest learning experiments require a real behavior model; a mock result would mislead learners.
+`src/features/canvas/BreakscaleAdapter.tsx` is the only seam between Archflow
+and the vendored canvas/engine. Changes inside `src/vendor/` are kept small,
+commented `Archflow patch`, and inventoried in `docs/DESIGN_SYSTEM.md` so an
+upstream upgrade can re-apply them deliberately instead of discovering them
+by breakage.
 
-## 7. Geist is self-hosted
+## 8. Geist is self-hosted
 
-**Decision:** Use local Geist Sans and Geist Mono font files, restricted to real 400/500/600 faces, with a system fallback.
+Geist Sans (UI/display) and Geist Mono (numbers/code) are bundled woff2 files
+with real 400/500/600 faces and synthesis disabled — no runtime font fetch, no
+synthesized weights, system fallback stack for resilience.
 
-**Reason:** The type system is a product constraint and should not depend on a runtime Google Fonts fetch or synthesized faces.
+## 9. Theme via a `data-theme` attribute on `<html>`
 
-## 8. Light theme via a `data-theme` attribute on `<html>`
+A pre-paint script in the root layout reads `archflow.theme.v1` (falling back
+to OS preference, then dark) and sets `data-theme`. Archflow light values live
+in `:root[data-theme="light"]` in `globals.css`; the vendor dark token block
+is scoped to `:root:not([data-theme="light"])`. One attribute flips both
+token sets with no flash. Dark remains the default theme.
 
-**Decision:** A pre-paint script in the root layout reads `archflow.theme.v1` from localStorage (falling back to the OS `prefers-color-scheme`, then dark) and sets `data-theme` on `<html>`. Archflow components keep using semantic role tokens; the light values live in a `:root[data-theme="light"]` block in `globals.css`. The vendored BreakScale canvas already ships a measured light palette, so its dark token block is scoped to `:not([data-theme="light"])` and the light palette applies unchanged. The toggle sits in the top-right workspace menu.
+## 10. Neutral canvas chrome
 
-**Reason:** One switching mechanism for shell and canvas, no component changes per theme, and no dark flash before first paint.
+Canvas components carry no per-kind color anywhere (cards, minimap, legend):
+identity is icon + written kind label. Color on the canvas means state only —
+selection, health, faults, link validity, traffic outcomes. Differentiation
+by tint was tried twice (vendor pastel palette, Archflow category palette)
+and removed both times: it added noise without adding information.
+
+## 11. Numbers are displayed verbatim, in fixed-width fields
+
+UI layers never estimate, sample, or rescale engine numbers. Batch results
+report snapshot/tally values as-is; where upstream exposes no lifetime count
+(cache hits), the UI shows the vendor’s windowed rate instead of an invented
+count. User-facing numbers sit in fixed-width tabular fields so digit-count
+changes never resize layout.
+
+## 12. Simulation driving mirrors upstream
+
+Playback uses upstream’s `speed.ts` verbatim (0.5/1/2/4×, repeated
+frame-size steps, frame budget, measured-speed shortfall). Config-only edits
+patch the running engine via `updateNodeConfig`; structural edits hot-swap
+via `setTopology`. Snapshots render at 10Hz, sparklines are 1Hz×60 ring
+buffers sampled on the engine clock.
+
+## 13. Interface sound is synthesized, quiet, and optional
+
+No audio assets: short WebAudio blips from `src/lib/sound.ts`, delegated from
+a single click listener with per-action overrides, gated on user gesture,
+gain-capped, persisted on/off (`archflow.sound.v1`, default on).

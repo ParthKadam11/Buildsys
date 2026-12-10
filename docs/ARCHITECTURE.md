@@ -2,32 +2,82 @@
 
 ## Runtime boundaries
 
-- **App Router shell** (`src/app`) owns document metadata, global tokens, and the workspace route.
-- **Workspace feature** (`src/features/workspace`) composes the header, library, canvas, inspector, and activity panel. It is the only module that knows the overall panel layout.
-- **Component registry** (`src/lib/registry.ts`, schemas in `src/lib/domain.ts`) is the source of truth for component identity, category, icon, description, connection compatibility, configuration schema, defaults, and learning content. Canvas code must not branch on component kinds.
-- **Canvas feature** (`src/features/canvas`) renders the document through the vendored BreakScale canvas (`src/vendor/breakscale/`) via `BreakscaleAdapter.tsx`, which maps the document to a vendor Topology and translates gestures back into document actions. (`ArchflowCanvas.tsx` in the same folder is an earlier XYFlow prototype and is not wired into the app.)
-- **Inspector and library features** read the registry; inspector writes validated config/resource changes through workspace actions.
-- **Workspace state** (`src/store`) uses Zustand for nodes, edges, selection, activity, undo/redo, and transient UI state.
-- **Serialization and persistence** (`src/lib/domain.ts`, `src/lib/storage.ts`, `src/lib/workspace-actions.ts`) validate a versioned workspace document with Zod and use a replaceable storage adapter. The initial adapter is browser localStorage only.
-- **UI primitives** (`src/components/ui`) own shared control states and Base UI-backed overlay behavior. Token values live in global CSS, not feature components.
+- **App Router shell** (`src/app`) owns document metadata, fonts, the pre-paint
+  theme script, global tokens (`globals.css`), and the two API routes
+  (`api/health`, `api/simulate`).
+- **Workspace feature** (`src/features/workspace/Workspace.tsx`) composes the
+  whole shell — topbar, library, canvas, inspector, bottom dock, dialogs — and
+  is the only module that knows the overall panel layout.
+- **Component registry** (`src/lib/registry.ts`, schemas in `src/lib/domain.ts`)
+  is the source of truth for component identity, category, icon, defaults,
+  configuration fields, connection rules, and learning content. Canvas and
+  simulation code must not branch on registry types beyond the kind map in
+  `src/lib/sim/topology.ts`.
+- **Canvas seam** (`src/features/canvas/BreakscaleAdapter.tsx`) maps the typed
+  document to a vendor Topology, owns the engine instance and its driving loop,
+  and translates vendor gestures (selection, moves, connects, drops, renames,
+  deletes) back into document actions. Everything visual on the canvas belongs
+  to the vendored renderer (`src/vendor/breakscale/`); the adapter is the only
+  file that should need to change when that boundary moves.
+  `src/features/canvas/ArchflowCanvas.tsx` and `src/features/canvas/TrafficDots.tsx`
+  beside it are the earlier XYFlow prototype and are **not wired into the app**.
+- **Simulation** (`src/lib/sim/`) contains the shared topology builder
+  (`topology.ts`), the batch driver (`engine.ts`, vendor engine + tally), and
+  the behaviour/contract test suites. The engine itself is vendored upstream
+  code — see `docs/SIMULATION.md`.
+- **Workspace state** (`src/store/workspace.ts`) is Zustand: document, undo/
+  redo stacks, activity log, and save status. Ephemeral UI state (selection,
+  panels, theme, sound, dialogs) lives in `Workspace.tsx` or its own small
+  stores (`src/lib/theme.ts`, `src/lib/sound.ts`).
+- **Persistence** (`src/lib/storage.ts`, schemas in `src/lib/domain.ts`) is a
+  versioned Zod-validated document behind a replaceable adapter; the shipped
+  adapter is browser localStorage (`archflow.workspace.v1`). Panel sizes persist
+  separately under `archflow.panel-sizes.v1`.
+- **UI primitives** (`src/components/ui/`) wrap Base UI controls and own their
+  states; tokens live in global CSS, not feature components. Toasts are Sonner
+  with a custom unstyled card (`toasts.tsx`).
 
 ## Data flow
 
-`Registry → Library/Inspector/Canvas` is read-only definition flow. User changes go through typed workspace actions → Zustand document → Zod serialization → `WorkspaceStorage` adapter. Hydration uses the same validator and version/migration seam. Invalid saved data produces a recoverable error and a clean workspace rather than being trusted as application state.
+```text
+registry ──▶ library / inspector / canvas        (definition flow, read-only)
+user edit ─▶ workspace actions ─▶ Zustand document ─▶ Zod-validate ─▶ storage adapter
+document ──▶ buildTopology ──▶ vendor Engine ──▶ live snapshot (canvas + transport)
+                                              └─▶ batch tally (POST /api/simulate)
+```
 
-Canvas node data contains a registry type key, editable display name, typed configuration, and persisted simulation-bound resource estimates. Learning content remains registry-owned and is rendered in the inspector; no LMS state or simulation result is stored on the canvas.
+Canvas node data is a registry type key, an editable label, free-form config,
+and resource estimates (latency/replicas). Simulation results are never stored
+on the canvas; the inspector's "Last simulation" section reads the most recent
+batch result held in memory.
 
 ## Extension seams
 
-- New component types are registry entries plus config/learning definitions; canvas rendering remains generic.
-- Simulation consumes a read-only architecture snapshot through the shared topology builder (`src/lib/sim/topology.ts`) feeding the vendored engine, live in the browser and batch via `POST /api/simulate`. See `docs/SIMULATION.md`.
-- AI infrastructure may occupy its own registry category with typed schemas, including streaming/usage fields when real entries are added. No AI component or assistant is implied by an empty category.
-- Persistence can be replaced by a backend adapter without changing canvas and inspector features. No authentication or cloud sync is included.
+- **New component type:** one registry entry (identity, defaults, learning,
+  config fields) plus a kind mapping in `topology.ts` if a vendor kind differs.
+  Canvas, inspector, and simulation pick it up generically.
+- **New inspector knob:** a registry config field plus its mapping in
+  `topology.ts` onto the vendor `NodeConfig` field it names. Knobs that map to
+  nothing upstream were removed rather than kept as decoration.
+- **Persistence:** swap the storage adapter; document, canvas, and inspector
+  code do not change.
+- **Vendor upgrades:** copy upstream files over `src/vendor/breakscale/`, then
+  re-apply the inventoried Archflow patches listed in `docs/DESIGN_SYSTEM.md`
+  (“Vendor seam and Archflow patches”) and re-run the simulation suites.
 
 ## Workspace sizing
 
-Three floating panels (library, inspector, activity dock) resize from embedded edge separators with explicit minimums, collapse states, keyboard adjustment, double-click reset, and persisted sizes. The canvas retains a minimum usable viewport. Small screens default to collapsed side panels and a compact activity view. See `docs/DESIGN_SYSTEM.md`.
+Library, inspector, and bottom dock are floating panels over a full-bleed
+canvas. Each resizes from its own embedded edge (drag, keyboard arrows,
+double-click reset) within min/max limits, collapses independently, and
+persists sizes locally. The canvas safe area (used for fit/zoom-to-fit and
+palette placement) tracks panel sizes so nodes never hide under chrome.
+Narrow screens (≤900px) default the side panels to collapsed; at ≤760px the
+transport wraps to a second top line.
 
 ## State ownership
 
-Persistent document fields: workspace name, nodes, edges, node config/resource values, grid preference, and onboarding dismissal. Ephemeral fields: selection, open context menu, active dialog, save indicator, and current-session activity entries. Panel sizes persist independently under a versioned localStorage key.
+Persistent (document): name, nodes, edges, per-node config/resources, grid
+snap preference, onboarding dismissal. Persistent (browser): panel sizes,
+theme (`archflow.theme.v1`), sound (`archflow.sound.v1`).
+Ephemeral: selection, dialogs, save indicator, activity log, live-run state.

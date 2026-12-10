@@ -1,39 +1,45 @@
 # Roadmap
 
-This roadmap separates the implemented foundation from future product work. Update each phase only when its behavior is actually shipped and verified.
+Only items grounded in the current codebase. A phase moves to “shipped” when
+its behavior is implemented and verified; nothing here is implemented early
+just by being listed.
 
-## Foundation (current build)
+## Shipped foundation
 
-- Dark token system and shared controls.
-- Resizable, collapsible canvas-first workspace.
-- Registry-driven component library, typed configuration, and learning seeds.
-- Interactive architecture canvas with persistence and undoable editing.
-- Local document serialization, example architecture, and tests.
+- Canvas-first workspace (Next.js App Router) with floating resizable panels,
+  dark + light themes, and shared Base UI primitives.
+- Registry-driven library (15 components), typed inspector configuration
+  mirroring the vendor knobs, and learning-first inspector.
+- Vendored BreakScale canvas + engine: live simulation (play/pause/reset,
+  speed model, fault injection, traffic dots, sparklines), close-to-upstream
+  component behavior for every registry kind, and batch simulation via
+  `POST /api/simulate` with tally-exact results.
+- Deterministic seeded runs; seeded behaviour/contract test suites
+  (`src/lib/sim/*.test.ts`).
+- Local persistence with real save status; example architecture; interface
+  sound system.
 
-## Next: guided system design
+## Next
 
-- Step-by-step challenges with observable milestones and architecture constraints.
-- More complete per-component learning material and curated architecture examples.
-- Improved canvas navigation, grouping, and large-document performance checks.
+- **Guided learning path:** step-by-step challenges with observable milestones
+  and constraints (upstream has a learn/ tree that is not vendored today).
+- **Shareable runs:** saved-design links that replay a seeded run (upstream
+  has a share/ system that is not vendored today).
+- **Housekeeping:** delete the legacy XYFlow prototype
+  (`src/features/canvas/ArchflowCanvas.tsx`, `src/features/canvas/TrafficDots.tsx`)
+  once nothing references it, and re-verify vendor patches against newer
+  upstream releases.
 
-## Request flow and simulation (started)
+## Later
 
-- Server-side discrete-event simulation shipped behind `POST /api/simulate` (see `docs/SIMULATION.md`): every registry component has functional behavior (slots, queues, cache hits, async jobs, rate limiting, circuit breaking, faults, timeouts/retries), with measured percentiles and bottleneck explanations. Inspired by BreakScale (workersio/breakscale); original implementation.
-- Next: live animated traffic on the canvas and streaming metrics during a run (the engine already returns a per-second series).
-- Later: traffic-shape presets (ramp/spike/cycle), pinned comparison runs, and guided challenges built on the same verify-style checks.
-
-## Later: operations experiments
-
-- Traffic profiles, failure injection, retries/timeouts, and resilience experiments.
-- Live metrics derived from deterministic simulation runs.
-
-## Later: applied AI infrastructure
-
-- Add typed first-class AI registry entries for inference, routing, retrieval, vector stores, orchestration, tools, GPU capacity, usage/cost, and observability.
-- Explain latency/cost/reliability trade-offs and failure behavior.
-- Introduce AI-assisted building/explanation only after explicit user control, provenance, and safe edit previews are designed.
-
-## Platform
-
-- Replace the localStorage adapter with a backend only when account and collaboration requirements are defined.
-- Add real-time collaboration after document identity, conflict semantics, and offline behavior are decided.
+- **Backend persistence & collaboration:** replace the localStorage adapter
+  only after document identity, conflict semantics, and offline behavior are
+  decided.
+- **Applied AI infrastructure:** typed first-class AI registry entries
+  (inference, routing, retrieval, vector stores, orchestration, tools, GPU
+  capacity, usage/cost, observability) with latency/cost/reliability
+  trade-offs explained. AI-assisted building only after explicit user
+  control, provenance, and safe edit previews are designed.
+- **Larger-document performance:** profiling of canvas rendering and engine
+  stepping at preset scale (upstream ships 20+ node examples; Archflow’s
+  example has 8).
