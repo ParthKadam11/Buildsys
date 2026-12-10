@@ -721,7 +721,7 @@ export default function Workspace() {
                             }
                             const parsed = Number(loadDraft.replace(/,/g, "").trim());
                             if (Number.isFinite(parsed) && parsed > 0) {
-                              setSimRps(Math.min(3000, Math.max(10, Math.round(parsed))));
+                              setSimRps(Math.min(5000, Math.max(1, Math.round(parsed))));
                             }
                             setLoadDraft(null);
                           }}
@@ -745,16 +745,33 @@ export default function Workspace() {
                         </button>
                       )}
                     </div>
-                    <input
-                      className="transport-slider"
-                      type="range"
-                      aria-label="Offered traffic in requests per second"
-                      min={10}
-                      max={3000}
-                      step={10}
-                      value={simRps}
-                      onChange={(e) => { setSimRps(Number(e.currentTarget.value)); }}
-                    />
+                    <div className="transport-slider-wrap">
+                      <input
+                        className="transport-slider"
+                        type="range"
+                        aria-label="Offered traffic in requests per second"
+                        aria-valuetext={`${simRps.toLocaleString()} requests per second`}
+                        min={0}
+                        max={1000}
+                        step={1}
+                        value={Math.round((Math.log(Math.min(5000, Math.max(1, simRps))) / Math.log(5000)) * 1000)}
+                        onChange={(e) => {
+                          const pos = Number(e.currentTarget.value) / 1000;
+                          setSimRps(Math.max(1, Math.round(Math.exp(pos * Math.log(5000)))));
+                        }}
+                      />
+                      <div className="transport-ticks" aria-hidden="true">
+                        {([1, 10, 100, 1000, 5000] as const).map((tick) => (
+                          <span
+                            key={tick}
+                            className="transport-tick"
+                            style={{ left: `${(Math.log(tick) / Math.log(5000)) * 100}%` }}
+                          >
+                            {tick >= 1000 ? `${tick / 1000}k` : tick}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
                     <div className="transport-metrics" role="status" aria-live="off" aria-label="Live simulation metrics">
                       <span className="transport-metric" title="p95 latency: 95% of requests finish within this time">
                         <span className="transport-label">p95</span>
