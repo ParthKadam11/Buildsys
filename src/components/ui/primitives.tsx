@@ -19,6 +19,7 @@ export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: ButtonVariant;
   loading?: boolean;
+  "data-sound"?: string;
 }
 
 type PointerFeedbackHandlers = Pick<
@@ -80,6 +81,7 @@ export function Button({ variant = "secondary", className, disabled, loading = f
 interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   "aria-label": string;
   active?: boolean;
+  "data-sound"?: string;
 }
 
 export function IconButton({ className, disabled, active = false, onPointerDown, onPointerUp, onPointerCancel, onBlur, ...props }: IconButtonProps) {
@@ -407,8 +409,8 @@ export function MenuPopup({ className, ...props }: ComponentProps<typeof BaseMen
   return <BaseMenu.Popup {...props} className={clsx("ui-menu-popup", className)} />;
 }
 
-export function MenuItem({ className, ...props }: ComponentProps<typeof BaseMenu.Item>) {
-  return <BaseMenu.Item {...props} className={clsx("ui-menu-item", className)} />;
+export function MenuItem({ className, "data-sound": dataSound, ...props }: ComponentProps<typeof BaseMenu.Item> & { "data-sound"?: string }) {
+  return <BaseMenu.Item {...props} data-sound={dataSound} className={clsx("ui-menu-item", className)} />;
 }
 
 export const ContextMenuRoot = BaseContextMenu.Root;

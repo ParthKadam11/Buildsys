@@ -630,7 +630,10 @@
   color-scheme: light;
 }
 
-:root {
+/* Archflow patch: the dark theme below serves dark mode only. Scoped to
+   :not([data-theme="light"]) so the light theme above applies when the
+   shell sets data-theme="light" on <html>; absent attribute keeps dark. */
+:root:not([data-theme="light"]) {
 
   color-scheme: dark;
 

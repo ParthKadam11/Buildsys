@@ -1,7 +1,9 @@
 "use client";
 
 import { AlertCircle, Check, Info, X } from "lucide-react";
+import { useSyncExternalStore } from "react";
 import { Toaster as SonnerToaster, toast } from "sonner";
+import { getServerThemeSnapshot, getThemeSnapshot, subscribeTheme } from "../../lib/theme";
 
 export type ToastTone = "neutral" | "success" | "error";
 
@@ -55,19 +57,22 @@ function ToastCard({
 export function notify({ title, description, tone = "neutral", action }: ToastMessage) {
   return toast.custom(
     (id) => <ToastCard id={id} title={title} description={description} tone={tone} action={action} />,
-    { duration: tone === "error" || action ? Number.POSITIVE_INFINITY : 4500 },
+    { duration: tone === "error" || action ? Number.POSITIVE_INFINITY : 4000 },
   );
 }
 
 export function ArchflowToaster() {
+  const theme = useSyncExternalStore(subscribeTheme, getThemeSnapshot, getServerThemeSnapshot);
   return (
     <SonnerToaster
-      theme="dark"
+      theme={theme}
       position="bottom-right"
       expand={false}
-      visibleToasts={3}
-      offset={16}
-      mobileOffset={16}
+      visibleToasts={2}
+      gap={8}
+      swipeDirections={[]}
+      offset={12}
+      mobileOffset={12}
       closeButton={false}
       toastOptions={{ unstyled: true }}
       className="ui-toast-region"

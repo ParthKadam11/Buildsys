@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { Engine } from "../../vendor/breakscale/sim/engine";
 import { createExampleArchitecture } from "../example";
 import { createNodeFromRegistry } from "../workspace-actions";
 import { simulateArchitecture, type SimulateOptions } from "./engine";
+import { buildTopology } from "./topology";
 import type { WorkspaceDocument } from "../domain";
 
 function docWith(nodes: WorkspaceDocument["nodes"], edges: WorkspaceDocument["edges"]): WorkspaceDocument {
@@ -107,7 +109,7 @@ describe("simulation engine", () => {
       ],
     );
     const result = simulateArchitecture(doc, { trafficRps: 200, durationSec: 5, seed: 11 });
-    expect(result.summary.failureReasons["rate-limited"] ?? 0).toBeGreaterThan(100);
+    expect(result.summary.failureReasons["throttled"] ?? 0).toBeGreaterThan(100);
   });
 
   it("crash fault on the database causes failures in its window", () => {
@@ -124,7 +126,7 @@ describe("simulation engine", () => {
       faults: [{ nodeId: "db", type: "crash", fromSec: 2, toSec: 8 }],
     });
     expect(crashed.summary.successRate).toBeLessThan(healthy.summary.successRate);
-    expect(crashed.summary.failureReasons["node-down"] ?? 0).toBeGreaterThan(0);
+    expect(crashed.summary.failureReasons["crashed"] ?? 0).toBeGreaterThan(0);
   });
 
   it("runs the example architecture end to end", () => {
@@ -147,5 +149,31 @@ describe("simulation engine", () => {
     // a<->b cycle has no indegree-0 node and no client: entryNodes empty.
     // (server has no client here, so this must throw)
     expect(() => simulateArchitecture(doc, baseOpts)).toThrow(/entry component/);
+  });
+
+  it("matches a direct vendor Engine run on the same topology and seed", () => {
+    const doc = docWith(
+      [node("client", "c"), node("server", "s", 200), node("database", "db", 400)],
+      [
+        { id: "e1", source: "c", target: "s", type: "archflow" },
+        { id: "e2", source: "s", target: "db", type: "archflow" },
+      ],
+    );
+    const batch = simulateArchitecture(doc, baseOpts);
+
+    // The live adapter also enables edge outcomes; that must not change the run.
+    const engine = new Engine(buildTopology(doc, { trafficRps: baseOpts.trafficRps }), baseOpts.seed);
+    engine.setEdgeOutcomes(true);
+    engine.startTally();
+    for (let elapsed = 0; elapsed < baseOpts.durationSec * 1000; elapsed += 100) engine.advance(100);
+    engine.stopTally();
+    const tally = engine.readTally();
+    expect(tally).not.toBeNull();
+    expect(batch.summary.offered).toBe(tally!.arrived);
+    expect(batch.summary.completed).toBe(tally!.completed);
+    expect(batch.summary.failed).toBe(tally!.failed);
+    const sorted = Float64Array.from(tally!.latencies).sort();
+    const expectedP95 = sorted[Math.min(sorted.length - 1, Math.ceil(0.95 * sorted.length) - 1)];
+    expect(batch.summary.p95Ms).toBe(expectedP95);
   });
 });

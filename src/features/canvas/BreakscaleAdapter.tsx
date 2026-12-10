@@ -16,9 +16,12 @@ import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRe
 import "../../vendor/breakscale/tokens.css";
 import Canvas from "../../vendor/breakscale/components/Canvas";
 import { Engine } from "../../vendor/breakscale/sim/engine";
-import { defaultConfig } from "../../vendor/breakscale/sim/presets";
-import type { NodeKind, RouteStats, SimNode, SimSnapshot, Topology } from "../../vendor/breakscale/sim/types";
+import type { NodeKind, RouteStats, SimSnapshot } from "../../vendor/breakscale/sim/types";
 import type { WorkspaceDocument } from "../../lib/domain";
+import { buildTopology } from "../../lib/sim/topology";
+import { setPreference } from "../../vendor/breakscale/content/preferences";
+
+export { ourTypeForTheirKind, theirKindFor } from "../../lib/sim/topology";
 
 export interface BsMetrics {
   timeMs: number;
@@ -36,67 +39,6 @@ export interface BreakscaleHandle {
   viewCenter: () => { x: number; y: number } | null;
 }
 
-const OUR_TO_THEIRS: Record<string, NodeKind> = {
-  client: "client",
-  "api-gateway": "apigateway",
-  "load-balancer": "lb",
-  server: "service",
-  worker: "worker",
-  serverless: "lambda",
-  database: "db",
-  "read-replica": "replica",
-  cache: "cache",
-  "message-queue": "queue",
-  "stream-broker": "streambroker",
-  "object-storage": "objectstore",
-  cdn: "cdn",
-  "rate-limiter": "ratelimiter",
-  "circuit-breaker": "breaker",
-};
-
-const THEIRS_TO_OURS: Record<string, string> = Object.fromEntries(
-  Object.entries(OUR_TO_THEIRS).map(([ours, theirs]) => [theirs, ours]),
-);
-
-export function theirKindFor(ourType: string): NodeKind | undefined {
-  return OUR_TO_THEIRS[ourType];
-}
-export function ourTypeForTheirKind(kind: string): string | undefined {
-  return THEIRS_TO_OURS[kind];
-}
-
-const CACHE_HIT: Record<string, number> = { LRU: 0.85, LFU: 0.9, TTL: 0.75 };
-
-function buildTopology(
-  document: WorkspaceDocument,
-  trafficRps: number,
-  timeoutMs: number,
-  retries: number,
-): Topology {
-  const clients = document.nodes.filter((n) => n.data.registryType === "client");
-  const perClientRps = clients.length > 0 ? trafficRps / clients.length : 0;
-  const nodes: SimNode[] = document.nodes.map((node) => {
-    const kind = OUR_TO_THEIRS[node.data.registryType] ?? "service";
-    const config = { ...defaultConfig(kind) };
-    const cfg = node.data.config as Record<string, unknown>;
-    if (node.data.resources.latencyMs > 0) config.serviceMs = node.data.resources.latencyMs;
-    if (node.data.resources.replicas > 1) config.instances = node.data.resources.replicas;
-    if (typeof cfg.replicas === "number" && cfg.replicas > 1) config.instances = Math.round(cfg.replicas);
-    if (kind === "cache") {
-      const eviction = typeof cfg.eviction === "string" ? cfg.eviction : "LRU";
-      config.hitRate = CACHE_HIT[eviction] ?? 0.8;
-    }
-    if (kind === "client") config.rps = perClientRps;
-    if (timeoutMs > 0 && kind !== "client") config.timeoutMs = timeoutMs;
-    if (retries > 0 && kind !== "client") config.retries = retries;
-    return { id: node.id, kind, label: node.data.label, x: node.position.x, y: node.position.y, config };
-  });
-  return {
-    nodes,
-    edges: document.edges.map((e) => ({ id: e.id, from: e.source, to: e.target, weight: 1 })),
-  };
-}
-
 interface AdapterProps {
   document: WorkspaceDocument;
   selection: ReadonlySet<string>;
@@ -106,7 +48,6 @@ interface AdapterProps {
   seed: number;
   timeoutMs: number;
   retries: number;
-  durationSec: number;
   fitSignal: number;
   resetKey: number;
   onSelectionChange: (ids: ReadonlySet<string>) => void;
@@ -118,17 +59,15 @@ interface AdapterProps {
   onAddNodeByKind: (kind: NodeKind, x: number, y: number) => void;
   onRenameNode: (id: string, label: string) => void;
   onMetrics?: (m: BsMetrics) => void;
-  onFinished?: () => void;
   visibleRef?: React.RefObject<HTMLElement | null>;
   /** Workspace actions rendered at the leading edge of the canvas zoom cluster. */
   zoomLeadingActions?: ReactNode;
 }
 
 export const BreakscaleAdapter = forwardRef<BreakscaleHandle, AdapterProps>(function BreakscaleAdapter(props, ref) {
-  const { document: doc, running, speed, seed, durationSec, resetKey } = props;
+  const { document: doc, running, speed, seed, resetKey } = props;
   const engineRef = useRef<Engine | null>(null);
   const injectedRef = useRef(new Set<string>());
-  const finishedRef = useRef(false);
   const viewCenterRef = useRef<(() => { x: number; y: number }) | null>(null);
   const speedRef = useRef(speed);
   const [snap, setSnap] = useState<SimSnapshot | null>(null);
@@ -136,8 +75,14 @@ export const BreakscaleAdapter = forwardRef<BreakscaleHandle, AdapterProps>(func
 
   useEffect(() => { speedRef.current = speed; }, [speed]);
 
+  // The canvas reads snap from its own preference store; mirror the
+  // document flag so the Snap toggle in the topbar actually steers it.
+  useEffect(() => {
+    setPreference("snapToGrid", doc.snapToGrid);
+  }, [doc.snapToGrid]);
+
   const topology = useMemo(
-    () => buildTopology(doc, props.trafficRps, props.timeoutMs, props.retries),
+    () => buildTopology(doc, { trafficRps: props.trafficRps, timeoutMs: props.timeoutMs, retries: props.retries }),
     [doc, props.trafficRps, props.timeoutMs, props.retries],
   );
 
@@ -162,7 +107,6 @@ export const BreakscaleAdapter = forwardRef<BreakscaleHandle, AdapterProps>(func
     } else {
       engineRef.current.setTopology(engineTopology);
     }
-    finishedRef.current = false;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [engineSignature]);
 
@@ -172,7 +116,6 @@ export const BreakscaleAdapter = forwardRef<BreakscaleHandle, AdapterProps>(func
     engine.setEdgeOutcomes(true);
     engineRef.current = engine;
     injectedRef.current.clear();
-    finishedRef.current = false;
     setSnap(null);
     setRoutes([]);
   }, [resetKey, seed]);
@@ -189,7 +132,15 @@ export const BreakscaleAdapter = forwardRef<BreakscaleHandle, AdapterProps>(func
       const dt = Math.min(100, ts - lastTs);
       lastTs = ts;
       try {
-        engine.advance(dt * speedRef.current);
+        // Live play is continuous (upstream flow): no duration finish.
+        // Step in chunks because the engine clamps one advance() to 100ms,
+        // which would silently halve the effective speed above 6x at 60fps.
+        let remaining = dt * speedRef.current;
+        while (remaining > 0) {
+          const step = Math.min(50, remaining);
+          engine.advance(step);
+          remaining -= step;
+        }
       } catch (error) {
         console.error("[archflow] breakscale engine error contained:", error);
         return;
@@ -212,10 +163,6 @@ export const BreakscaleAdapter = forwardRef<BreakscaleHandle, AdapterProps>(func
           totalFailed: next.system.totalFailed,
           nodes: next.nodes,
         });
-        if (!finishedRef.current && next.system.timeMs >= durationSec * 1000) {
-          finishedRef.current = true;
-          props.onFinished?.();
-        }
       }
     };
     raf = requestAnimationFrame(tick);

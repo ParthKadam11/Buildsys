@@ -41,3 +41,9 @@
 **Decision:** Use local Geist Sans and Geist Mono font files, restricted to real 400/500/600 faces, with a system fallback.
 
 **Reason:** The type system is a product constraint and should not depend on a runtime Google Fonts fetch or synthesized faces.
+
+## 8. Light theme via a `data-theme` attribute on `<html>`
+
+**Decision:** A pre-paint script in the root layout reads `archflow.theme.v1` from localStorage (falling back to the OS `prefers-color-scheme`, then dark) and sets `data-theme` on `<html>`. Archflow components keep using semantic role tokens; the light values live in a `:root[data-theme="light"]` block in `globals.css`. The vendored BreakScale canvas already ships a measured light palette, so its dark token block is scoped to `:not([data-theme="light"])` and the light palette applies unchanged. The toggle sits in the top-right workspace menu.
+
+**Reason:** One switching mechanism for shell and canvas, no component changes per theme, and no dark flash before first paint.

@@ -25,4 +25,4 @@ No request-flow simulation, traffic/fault injection, performance engine, live me
 
 ## Product quality bar
 
-The canvas remains the primary surface. Neutral node chrome keeps architectures readable at scale; category is carried by icon, label, and a restrained dot. Library, inspector, and activity panes are resizable and collapsible. Every drag action has a non-drag path. Saved status reflects the active persistence adapter.
+The canvas remains the primary surface. Neutral node chrome keeps architectures readable at scale; category is carried by icon, label, and a restrained dot. Library, inspector, and activity panes are resizable and collapsible. Every drag action has a non-drag path. Saved status reflects the active persistence adapter. Dark is the default theme; a light theme is available from the top-right workspace menu and persists across visits.
