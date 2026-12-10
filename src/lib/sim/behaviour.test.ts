@@ -665,6 +665,30 @@ describe("upstream defaults and config mapping", () => {
     expect(eager.summary.failureReasons["rejected"] ?? 0).toBeGreaterThan(100);
   });
 
+  it("per-kind inspector knobs map onto vendor config fields", () => {
+    const build = () => {
+      const server = node("server", "s", 200);
+      server.data.config = { capacity: 3, queueLimit: 7, errorRatePct: 5, serviceCv: 1.5, timeoutMs: 123, retries: 2 };
+      const docOk = doc([node("client", "c"), server], [["c", "s"]]);
+      return buildTopology(docOk, { trafficRps: 100, timeoutMs: 999, retries: 9 }).nodes.find((n) => n.id === "s")?.config;
+    };
+    expect(build()).toMatchObject({ capacity: 3, queueLimit: 7, errorRate: 0.05, serviceCv: 1.5, timeoutMs: 123, retries: 2 });
+  });
+
+  it("keyed cache model: holding fewer keys sends more work downstream", () => {
+    const build = (cacheKeys: number) => {
+      const client = node("client", "c");
+      client.data.config = { traffic: "steady", trafficPeriodS: 60, burstSize: 10, keySkew: 1.5 };
+      const cache = node("cache", "cache", 400);
+      cache.data.config = { hitRatePct: 80, cacheKeys, cacheTtlSec: 0 };
+      return doc([client, node("server", "s", 200), cache, node("database", "db", 600)],
+        [["c", "s"], ["s", "cache"], ["cache", "db"]]);
+    };
+    const few = simulateArchitecture(build(4), opts({ trafficRps: 200, durationSec: 10 }));
+    const many = simulateArchitecture(build(64), opts({ trafficRps: 200, durationSec: 10 }));
+    expect(byId(few, "db")?.processed ?? 0).toBeGreaterThan((byId(many, "db")?.processed ?? 99999) * 1.5);
+  });
+
   it("client traffic pattern configured on the document shapes arrivals", () => {
     const build = (traffic: string) => {
       const client = node("client", "c");

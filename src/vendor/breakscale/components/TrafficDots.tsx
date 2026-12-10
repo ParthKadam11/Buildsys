@@ -64,8 +64,8 @@ export interface TrafficDotsProps {
 
 const MAX_DOTS = 900;
 /** Dot radius in screen px; a pending dot is smaller as well as lighter. */
-const R_PX = 2.5;
-const R_PENDING_PX = 1.7;
+const R_PX = 2.2;
+const R_PENDING_PX = 1.5;
 /** A retry wears a ring this far out around its dot. */
 const RING_PX = 4.2;
 /** A refused dot bounces this far back off the target before it goes. */

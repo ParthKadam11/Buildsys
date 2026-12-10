@@ -15,6 +15,8 @@ import { createBrowserWorkspaceStorage, type WorkspaceStorageAdapter } from "../
 import { createArchflowEdge, createNodeFromRegistry, duplicateSelectedNodes, isValidConnection } from "../../lib/workspace-actions";
 import { useWorkspaceStore } from "../../store/workspace";
 import { BreakscaleAdapter, ourTypeForTheirKind, theirKindFor, type BreakscaleHandle, type BsMetrics } from "../canvas/BreakscaleAdapter";
+import { defaultConfig } from "../../vendor/breakscale/sim/presets";
+import type { NodeKind } from "../../vendor/breakscale/sim/types";
 import {
   AccordionSection, Button, DialogBackdrop, DialogClose, DialogDescription, DialogPopup,
   DialogPortal, DialogRoot, DialogTitle, IconButton, MenuItem, MenuPopup, MenuPortal, MenuPositioner,
@@ -134,7 +136,7 @@ export default function Workspace() {
   const [bsMetrics, setBsMetrics] = useState<BsMetrics | null>(null);
   const bsMetricsRef = useRef<BsMetrics | null>(null);
   const [fitSignal, setFitSignal] = useState(0);
-  const [liveSpeed, setLiveSpeed] = useState(4);
+  const [liveSpeed, setLiveSpeed] = useState(1);
   const [canvasResetKey, setCanvasResetKey] = useState(0);
 
   /* ---------- persistence ---------- */
@@ -1037,7 +1039,7 @@ export default function Workspace() {
                             <SegmentedControl
                               label="Playback speed"
                               value={String(liveSpeed)}
-                              options={[{ label: "1×", value: "1" }, { label: "2×", value: "2" }, { label: "4×", value: "4" }, { label: "8×", value: "8" }]}
+                              options={[{ label: "0.5×", value: "0.5" }, { label: "1×", value: "1" }, { label: "2×", value: "2" }, { label: "4×", value: "4" }]}
                               onValueChange={(v) => setLiveSpeed(Number(v))}
                             />
                           </div>
@@ -1056,6 +1058,7 @@ export default function Workspace() {
                                 <div className="sim-stat"><span>Success</span><strong className="code-value">{((1 - bsMetrics.errorRate) * 100).toFixed(1)}%</strong></div>
                                 <div className="sim-stat"><span>p95</span><strong className="code-value">{Math.round(bsMetrics.p95)}ms</strong></div>
                               </div>
+                              {bsMetrics.achievedSpeed !== null ? <p className="sim-live-status">Running at {bsMetrics.achievedSpeed.toFixed(1)}× — this machine cannot sustain {liveSpeed}×</p> : null}
                               <div className="sim-live-nodes">
                                 {documentState.nodes.filter((n) => n.data.registryType !== "client").map((n) => {
                                   const st = bsMetrics.nodes[n.id];
@@ -1360,7 +1363,7 @@ function Inspector(props: {
         </AccordionSection>
 
         <AccordionSection title="Configuration" defaultOpen>
-          <ConfigFields schemaKey={definition.configSchema} config={node.data.config} onChange={setConfig} />
+          <ConfigFields schemaKey={definition.configSchema} config={node.data.config} onChange={setConfig} kind={theirKindFor(node.data.registryType)} />
         </AccordionSection>
 
         <AccordionSection title="Resources">
@@ -1392,25 +1395,69 @@ function Inspector(props: {
   );
 }
 
-function ConfigFields({ schemaKey, config, onChange }: { schemaKey: string; config: Record<string, unknown>; onChange: (key: string, value: unknown) => void }) {
+function ConfigFields({ schemaKey, config, onChange, kind }: { schemaKey: string; config: Record<string, unknown>; onChange: (key: string, value: unknown) => void; kind?: NodeKind }) {
   const num = (key: string, fallback: number) => (typeof config[key] === "number" ? (config[key] as number) : fallback);
   const str = (key: string, fallback: string) => (typeof config[key] === "string" ? (config[key] as string) : fallback);
+  const preset = kind ? defaultConfig(kind) : undefined;
+  const fb = (key: string, fallback: number) => {
+    const v = preset?.[key as keyof typeof preset];
+    return typeof v === "number" ? v : fallback;
+  };
+  const numField = (key: string, label: string, suffix: string | undefined, min: number, max: number, fallback: number, hint?: string) => (
+    <NumberField
+      key={key}
+      label={label}
+      suffix={suffix}
+      hint={hint}
+      value={num(key, fallback)}
+      min={min}
+      max={max}
+      step="any"
+      onChange={(e) => { const v = Number(e.currentTarget.value); if (Number.isFinite(v)) onChange(key, v); }}
+    />
+  );
+  // Shared performance knobs (upstream FIELDS_BY_KIND subsets).
+  const capacityFields = (withCv: boolean) => (
+    <>
+      {numField("capacity", "Slots per instance", undefined, 1, 4096, fb("capacity", 8), "Requests one instance works on at once. Total slots = replicas × this.")}
+      {withCv ? numField("serviceCv", "Work variation", undefined, 0, 5, fb("serviceCv", 0.6), "0 is perfectly steady, 1 is very uneven.") : null}
+    </>
+  );
+  const queueField = () => numField("queueLimit", "Most that can wait in line", undefined, 0, 20000, fb("queueLimit", 64));
+  const errorField = () => numField("errorRatePct", "Random errors", "%", 0, 100, Math.round(fb("errorRate", 0) * 100), "Share of requests that fail on their own (bad deploy, bug).");
+  const timeoutFields = () => (
+    <>
+      {numField("timeoutMs", "Timeout", "ms", 0, 5000, fb("timeoutMs", 0), "0 means no timeout on downstream calls.")}
+      {numField("retries", "Retries", "extra tries", 0, 10, fb("retries", 0))}
+    </>
+  );
 
   if (schemaKey === "client") {
+    const shape = str("traffic", "steady");
     return (
       <div className="inspector-fields">
-        <SelectField label="Traffic pattern" value={str("traffic", "steady")} options={["steady", "ramp", "spike", "diurnal", "bursty", "herd"].map((v) => ({ label: v[0].toUpperCase() + v.slice(1), value: v }))} onValueChange={(v) => onChange("traffic", v)} hint="Steady is flat; spike/bursty/herd concentrate the same average into bursts; diurnal follows a day cycle; ramp climbs then holds." />
-        <NumberField label="Pattern period" suffix="s" value={num("trafficPeriodS", 60)} min={1} max={86400} onChange={(e) => { const v = Number(e.currentTarget.value); if (Number.isFinite(v)) onChange("trafficPeriodS", Math.max(1, Math.round(v))); }} />
-        {str("traffic", "steady") === "bursty" ? (
-          <NumberField label="Burst size" value={num("burstSize", 10)} min={1} max={50} onChange={(e) => { const v = Number(e.currentTarget.value); if (Number.isFinite(v)) onChange("burstSize", Math.max(1, Math.round(v))); }} hint="Average clump size; the average rate stays the same." />
+        <SelectField label="Traffic pattern" value={shape} options={["steady", "ramp", "spike", "diurnal", "bursty", "herd"].map((v) => ({ label: v[0].toUpperCase() + v.slice(1), value: v }))} onValueChange={(v) => onChange("traffic", v)} hint="Steady is flat; spike/bursty/herd concentrate the same average into bursts; diurnal follows a day cycle; ramp climbs then holds." />
+        <NumberField label="Pattern period" suffix="s" value={num("trafficPeriodS", fb("trafficPeriodS", 60))} min={1} max={86400} onChange={(e) => { const v = Number(e.currentTarget.value); if (Number.isFinite(v)) onChange("trafficPeriodS", Math.max(1, Math.round(v))); }} />
+        {shape === "bursty" ? numField("burstSize", "Burst size", undefined, 1, 50, fb("burstSize", 10), "Average clump size; the average rate stays the same.") : null}
+        {shape === "herd" ? (
+          <>
+            {numField("herdSize", "Herd size", undefined, 0, 5000, fb("herdSize", 500), "Extra callers that fire together once per period, on top of the steady rate.")}
+            {numField("herdSpreadMs", "Herd spread", "ms", 0, 10000, fb("herdSpreadMs", 0), "Window the herd is spread over; 0 is all at once.")}
+          </>
         ) : null}
+        {numField("keySkew", "Key spread", undefined, 0, 2, fb("keySkew", 0), "0 is even: every key equally likely. Higher concentrates traffic on hot keys.")}
+        {timeoutFields()}
       </div>
     );
   }
   if (schemaKey === "cache") {
     return (
       <div className="inspector-fields">
-        <NumberField label="Hit rate" suffix="%" value={num("hitRatePct", 80)} min={0} max={100} onChange={(e) => { const v = Number(e.currentTarget.value); if (Number.isFinite(v)) onChange("hitRatePct", Math.min(100, Math.max(0, Math.round(v)))); }} hint="Share of reads answered here without calling downstream." />
+        <NumberField label="Hit rate" suffix="%" value={num("hitRatePct", Math.round(fb("hitRate", 0.8) * 100))} min={0} max={100} onChange={(e) => { const v = Number(e.currentTarget.value); if (Number.isFinite(v)) onChange("hitRatePct", Math.min(100, Math.max(0, Math.round(v)))); }} hint="Chance each request hits. With Keys held set, the hit rate is measured from traffic instead." />
+        {numField("cacheKeys", "Keys held", "of 64", 0, 64, config.cacheKeys === undefined ? 0 : num("cacheKeys", 0), "0 = probabilistic hit rate above. Above 0 the cache remembers keys (LRU), so hot keys hit more.")}
+        {numField("cacheTtlSec", "Forget a key after", "s", 0, 86400, fb("cacheTtlMs", 0) / 1000, "Only with Keys held above 0. Every key expiring at once is a stampede.")}
+        {capacityFields(true)}
+        {queueField()}
       </div>
     );
   }
@@ -1436,6 +1483,76 @@ function ConfigFields({ schemaKey, config, onChange }: { schemaKey: string; conf
     return (
       <div className="inspector-fields">
         <NumberField label="Replicas" value={num("replicas", 2)} min={1} max={100} onChange={(e) => { const v = Number(e.currentTarget.value); if (Number.isFinite(v)) onChange("replicas", Math.max(1, Math.round(v))); }} />
+        {kind === "lb" && (<>{capacityFields(false)}{queueField()}</>)}
+        {kind === "worker" && (<>{capacityFields(true)}{errorField()}</>)}
+        {kind === "replica" && (
+          <>
+            {numField("readFractionPct", "Reads", "% of traffic", 0, 100, Math.round(fb("readFraction", 0.9) * 100), "The rest are writes, which always go through the one primary.")}
+            {numField("replicationLagMs", "Replication lag", "ms", 0, 5000, fb("replicationLagMs", 50), "0 is synchronous replicas.")}
+            {capacityFields(true)}
+            {queueField()}
+          </>
+        )}
+      </div>
+    );
+  }
+  // Generic-schema kinds: the vendor knobs for this kind (upstream
+  // FIELDS_BY_KIND), minus instances/service-time which live in Resources.
+  if (kind === "service") {
+    return <div className="inspector-fields">{capacityFields(true)}{queueField()}{errorField()}{timeoutFields()}</div>;
+  }
+  if (kind === "db") {
+    return (
+      <div className="inspector-fields">
+        {numField("readFractionPct", "Reads", "% of traffic", 0, 100, Math.round(fb("readFraction", 0.9) * 100))}
+        {capacityFields(true)}
+        {queueField()}
+        {numField("lockMs", "Write lock wait", "ms", 0, 2000, fb("lockMs", 15), "Per concurrent writer, on top of service time. Instances do not fix lock contention.")}
+        {errorField()}
+      </div>
+    );
+  }
+  if (kind === "queue") {
+    return <div className="inspector-fields">{queueField()}{numField("serviceMs", "Ack cost", "ms", 0, 500, fb("serviceMs", 1))}</div>;
+  }
+  if (kind === "streambroker") {
+    return (
+      <div className="inspector-fields">
+        {numField("partitions", "Partitions", undefined, 1, 256, fb("partitions", 4), "Parallelism ceiling for every consumer group. Queue limit below is retention in messages.")}
+        {queueField()}
+        {numField("serviceMs", "Publish ack cost", "ms", 0, 500, fb("serviceMs", 1))}
+      </div>
+    );
+  }
+  if (kind === "objectstore") {
+    return (
+      <div className="inspector-fields">
+        {numField("prefixRps", "Per-prefix rate", "rps", 1, 100000, fb("prefixRps", 150), "Each key prefix sustains this rate; beyond it requests are refused (SlowDown).")}
+        {capacityFields(true)}
+        {queueField()}
+        {errorField()}
+      </div>
+    );
+  }
+  if (kind === "lambda") {
+    return (
+      <div className="inspector-fields">
+        {numField("coldStartMs", "Cold start", "ms", 0, 10000, fb("coldStartMs", 350), "Extra latency while a fresh instance provisions.")}
+        {numField("keepWarmMs", "Keep warm", "ms", 0, 600000, fb("keepWarmMs", 12000))}
+        {numField("maxConcurrency", "Max concurrency", undefined, 1, 10000, fb("maxConcurrency", 40), "Beyond this the platform throttles; there is no queue.")}
+        {numField("serviceCv", "Work variation", undefined, 0, 5, fb("serviceCv", 0.5))}
+        {errorField()}
+      </div>
+    );
+  }
+  if (kind === "apigateway") {
+    return (
+      <div className="inspector-fields">
+        <NumberField label="Allowed rate" suffix="rps" value={num("rateLimitRps", fb("rateLimitRps", 300))} min={1} max={1000000} onChange={(e) => { const v = Number(e.currentTarget.value); if (Number.isFinite(v)) onChange("rateLimitRps", Math.round(v)); }} hint="The gateway's own token bucket, in front of every route." />
+        <NumberField label="Burst allowance" value={num("burst", fb("burst", 300))} min={1} max={100000} onChange={(e) => { const v = Number(e.currentTarget.value); if (Number.isFinite(v)) onChange("burst", Math.round(v)); }} />
+        {numField("authFailRatePct", "Bad auth", "%", 0, 100, Math.round(fb("authFailRate", 0.01) * 100), "Share of requests rejected for failed authentication.")}
+        {capacityFields(false)}
+        {queueField()}
       </div>
     );
   }

@@ -152,8 +152,10 @@ import './Canvas.css';
  * three pairs.
  * ------------------------------------------------------------------ */
 
-export const NODE_W = 184;
-export const NODE_H = 88;
+/* Archflow patch: wider/taller card to fit the stats footer row
+   (utilisation, queue depth, p95, throughput) under the meter. */
+export const NODE_W = 216;
+export const NODE_H = 144;
 /** Radii come from the design scale (3/4/6). The node body is the 6. */
 const NODE_R = 6;
 /** The spotlight ring's gap from the node, and its tag's size. */
@@ -190,9 +192,9 @@ const RING_GAP = 3;
  * off from the numbers. That rule is gone: two type sizes and 12px of gap
  * separate them more quietly than a line does.
  */
-const HEAD_H = 30;
+const HEAD_H = 56;
 /** Horizontal inset for everything inside the body. */
-const PAD_X = 12;
+const PAD_X = 16;
 
 /**
  * Width budget for ONE side of the two-cell secondary row.
@@ -289,8 +291,8 @@ function fitGlance(
   return { textLength: budget, lengthAdjust: 'spacingAndGlyphs' };
 }
 
-const SPARK_X = 108;
-const SPARK_Y = 38;
+const SPARK_X = 136;
+const SPARK_Y = 66;
 const SPARK_W = 64;
 const SPARK_H = 18;
 /** One sample per second over the same 60s window the charts show. */
@@ -310,10 +312,10 @@ export const SPARK_LEN = 60;
  * 64 partitions legible: 64 cells in 64px is 1.00px each, which cannot carry
  * a readable fill height, while 64 cells in 160px is 2.50px each, which can.
  */
-const STRIP_Y = 56;
+const STRIP_Y = 92;
 const STRIP_H = 12;
 
-const METER_Y = 80;
+const METER_Y = 110;
 const METER_H = 3;
 const METER_W = NODE_W - PAD_X * 2;
 /**
@@ -1679,7 +1681,7 @@ const Spark = memo(function Spark({ data, unit }: SparkProps) {
  * also the header's 14px name cap-height plus its 4px breathing room, so
  * the icon and the name read as one line.
  */
-const GLYPH_PX = 18;
+const GLYPH_PX = 22;
 const GLYPH_SCALE = GLYPH_PX / ICON_BOX;
 
 /* --------------------------------------------------------------------------
@@ -1697,10 +1699,14 @@ const GLYPH_SCALE = GLYPH_PX / ICON_BOX;
    apart again.
    -------------------------------------------------------------------------- */
 
+/** Icon chip: 32px rounded square holding a 20px glyph, 8px below the
+ *  card top and 10px left of the name (Archflow revamp). */
+const CHIP_W = 36;
+const CHIP_Y = 10;
 /** The optical centre line of the header row. Every element centres on this. */
-const HEAD_CENTER_Y = 15;
+const HEAD_CENTER_Y = 28;
 /** Gap between the glyph and the name, and between the name and the badge. */
-const NAME_GAP = 8;
+const NAME_GAP = 10;
 /** Diameter of the status mark, so all three silhouettes match exactly. */
 const MARK_SIZE = 7;
 /** Horizontal room a status mark claims at the right edge, gap included. */
@@ -1753,7 +1759,7 @@ function truncateLabel(
   badgeText: string,
   hasMark: boolean,
 ): string {
-  const startX = showHeader ? PAD_X + GLYPH_PX + NAME_GAP : PAD_X;
+  const startX = showHeader ? PAD_X + CHIP_W + NAME_GAP : PAD_X;
   const reserve = showHeader
     ? (hasMark ? MARK_RESERVE : 0) +
       (badgeText ? measureText(badgeText, BADGE_STYLE) + NAME_GAP : 0)
@@ -1820,7 +1826,7 @@ const Glyph = memo(function Glyph({ kind }: { kind: NodeKind }) {
  *   0 -> 1.0   1 -> 1.26   10 -> 1.85   100 -> 2.71   1k -> 3.55   5k -> 4.16
  */
 function edgeWidth(f: number): number {
-  return f <= 0 ? 1 : clamp(1 + Math.log10(1 + f) * 0.85, 1, 4.5);
+  return f <= 0 ? 0.9 : clamp(0.9 + Math.log10(1 + f) * 0.55, 0.9, 3);
 }
 
 /** What a severed wire's hover tooltip says, by why it is severed. */
@@ -3406,6 +3412,7 @@ export const NodeView = memo(function NodeView({
         node.label,
         NODE_W -
           PAD_X * 2 -
+          (gl.showChip ? gl.chipSize + 8 * cs : 0) -
           (fault || health !== 'ok' ? (MARK_SIZE + NAME_GAP / 2) * cs : 0),
         { ...NAME_STYLE, size: gl.nameSize },
       )
@@ -3416,6 +3423,7 @@ export const NodeView = memo(function NodeView({
         Boolean(fault) || health !== 'ok',
       );
 
+  const foActive = detail >= 1 && !gl;
   const linkClass =
     linkRole === 'none'
       ? ''
@@ -3509,6 +3517,107 @@ export const NodeView = memo(function NodeView({
         ry={NODE_R}
       />
 
+      {/* Archflow patch: card text as a real HTML component (foreignObject)
+          so layout follows CSS padding/gap rules instead of hand-tuned SVG
+          baselines. Graphics (sparkline, strip, vessel, meter, ports) stay
+          SVG at fixed bands around it. Pointer-transparent: the surface
+          router hit-tests by coordinates, not by these nodes. */}
+      {foActive && (
+        <foreignObject x={0} y={0} width={NODE_W} height={NODE_H} className="cv-node-fo" aria-hidden="true">
+          <div className={`cv-card${selected ? ' is-selected' : ''}${structure === 'strip' ? ' has-strip' : ''}`}>
+            <div className="cv-card-head">
+              <span className="cv-card-chip">
+                <svg width={GLYPH_PX} height={GLYPH_PX} viewBox="0 0 24 24" aria-hidden="true">
+                  <Glyph kind={node.kind} />
+                </svg>
+              </span>
+              <span className="cv-card-titles">
+                <span className="cv-card-name" title={node.label}>{node.label}</span>
+                <span className="cv-card-kind">{KIND_NAME[node.kind]}</span>
+              </span>
+              <span className="cv-card-head-end">
+                {badgeText && (
+                  <span className={pending > 0 ? 'cv-card-badge is-warming' : 'cv-card-badge'}>{badgeText}</span>
+                )}
+                {fault ? (
+                  <span className="cv-card-mark is-fault" />
+                ) : health === 'danger' ? (
+                  <span className="cv-card-mark is-danger" />
+                ) : health === 'warn' ? (
+                  <span className="cv-card-mark is-warn" />
+                ) : null}
+              </span>
+            </div>
+            {readout && (
+              <>
+                <div className="cv-card-primary">
+                  <span
+                    className="cv-card-primary-text"
+                    title={`${readout.primary.value} ${readout.primary.label}`}
+                    style={
+                      readout.primary.value.length + readout.primary.label.length > 14
+                        ? { fontSize: 13 }
+                        : undefined
+                    }
+                  >
+                    <span className="cv-val">{readout.primary.value}</span>
+                    {readout.primary.label && <span className="cv-cap"> {readout.primary.label}</span>}
+                  </span>
+                  {structure === 'strip' ? (
+                    (readout.a.value || readout.a.label) ? (
+                      <span className="cv-card-companion">
+                        <span className="cv-val">{readout.a.value}</span>
+                        {readout.a.value && readout.a.label ? ' ' : null}
+                        <span className="cv-cap">{readout.a.label}</span>
+                      </span>
+                    ) : null
+                  ) : (
+                    <span className="cv-card-spark-slot" />
+                  )}
+                </div>
+                {full && (structure !== 'strip' ? (
+                  <div className="cv-card-secondary">
+                    <span className="cv-card-cell">
+                      <span className="cv-val">{readout.a.value}</span>
+                      {readout.a.value && readout.a.label ? ' ' : null}
+                      <span className="cv-cap">{readout.a.label}</span>
+                    </span>
+                    <span className="cv-card-cell is-right">
+                      <span className="cv-val">{readout.b.value}</span>
+                      {readout.b.value && readout.b.label ? ' ' : null}
+                      <span className="cv-cap">{readout.b.label}</span>
+                    </span>
+                  </div>
+                ) : full ? (
+                  <div className="cv-card-stripzone" />
+                ) : null)}
+                {full && <div className="cv-card-meterzone" />}
+                {full && stats && (
+                  <div className="cv-card-foot">
+                    <span className="cv-card-stat">
+                      <span className="cv-stat-val">{Math.round(stats.utilization * 100)}%</span>
+                      <span className="cv-stat-cap">util</span>
+                    </span>
+                    <span className="cv-card-stat">
+                      <span className="cv-stat-val">{stats.queued + backlog}</span>
+                      <span className="cv-stat-cap">queue</span>
+                    </span>
+                    <span className="cv-card-stat">
+                      <span className="cv-stat-val">{stats.p95 > 0 ? `${Math.round(stats.p95)}ms` : '—'}</span>
+                      <span className="cv-stat-cap">p95</span>
+                    </span>
+                    <span className="cv-card-stat">
+                      <span className="cv-stat-val">{Math.round(stats.throughput)}</span>
+                      <span className="cv-stat-cap">done/s</span>
+                    </span>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        </foreignObject>
+      )}
+
       {/*
         Selection ring.
 
@@ -3580,25 +3689,6 @@ export const NodeView = memo(function NodeView({
           as a misaligned second border. The kind colour is on the border
           itself, so the bar was saying the same thing twice anyway. */}
 
-      {showHeader && (
-        <>
-          <line
-            className="cv-node-hair"
-            x1={PAD_X}
-            y1={HEAD_H}
-            x2={NODE_W - PAD_X}
-            y2={HEAD_H}
-          />
-
-          <g
-            className="cv-node-icon"
-            transform={`translate(${PAD_X},${GLYPH_Y}) scale(${GLYPH_SCALE})`}
-          >
-            <Glyph kind={node.kind} />
-          </g>
-        </>
-      )}
-
       {/*
         The node name, truncated to the width actually available.
 
@@ -3613,15 +3703,64 @@ export const NodeView = memo(function NodeView({
         label is always available: it is in the accessible name, and <title>
         gives it a native hover tooltip.
       */}
+      {!foActive && (
+        <>
       <text
         className="cv-node-name"
-        x={showHeader ? PAD_X + GLYPH_PX + NAME_GAP : PAD_X}
+        x={gl ? PAD_X + (gl.showChip ? gl.chipSize + 8 * cs : 0) : showHeader ? PAD_X + CHIP_W + NAME_GAP : PAD_X}
         y={gl ? gl.nameY : showHeader ? HEAD_CENTER_Y : 24}
         style={gl ? { fontSize: gl.nameSize } : undefined}
       >
         {shownName}
         {shownName !== node.label && <title>{node.label}</title>}
       </text>
+
+      {showHeader && (
+        <text
+          className="cv-node-kind"
+          x={PAD_X + CHIP_W + NAME_GAP}
+          y={46}
+        >
+          {KIND_NAME[node.kind]}
+        </text>
+      )}
+        </>
+      )}
+
+      {gl && gl.showChip && (
+        <>
+          <rect
+            className="cv-node-chip"
+            x={PAD_X}
+            y={gl.chipY}
+            width={gl.chipSize}
+            height={gl.chipSize}
+            rx={6 * cs}
+          />
+          <g
+            className="cv-node-icon"
+            transform={`translate(${PAD_X + (gl.chipSize - gl.glyphSize) / 2},${gl.chipY + gl.chipSize / 2 - GLYPH_INK_CENTER * (gl.glyphSize / 24)}) scale(${gl.glyphSize / 24})`}
+          >
+            <Glyph kind={node.kind} />
+          </g>
+          {gl.kindY !== null && (
+            <text
+              className="cv-node-kind"
+              x={PAD_X + gl.chipSize + 8 * cs}
+              y={gl.kindY}
+              style={{ fontSize: gl.capSize }}
+            >
+              {truncateToWidth(KIND_NAME[node.kind], NODE_W - PAD_X * 2 - gl.chipSize - 8 * cs, {
+                size: gl.capSize,
+                weight: 550,
+                family: 'sans',
+                tracking: 0.6 * cs,
+                uppercase: true,
+              })}
+            </text>
+          )}
+        </>
+      )}
 
       {gl && readout && (
         <text
@@ -3638,20 +3777,7 @@ export const NodeView = memo(function NodeView({
         </text>
       )}
 
-      {/*
-        Status mark, top right. Redundant with colour by SHAPE, which is the
-        rule that keeps the diagram readable under deuteranopia (where warn and
-        danger converge to the same yellow-green):
-
-          ok      nothing at all — a healthy node carries no mark
-          warn    a hollow ring
-          danger  a filled disc
-          fault   a square, which no metric state ever produces
-
-        So the three states differ in fill and the fourth in silhouette,
-        before any colour is applied.
-      */}
-      {showCorner && fault && (
+      {showCorner && !foActive && fault && (
         <rect
           className="cv-node-mark is-fault"
           x={NODE_W - PAD_X - markSize}
@@ -3660,7 +3786,7 @@ export const NodeView = memo(function NodeView({
           height={markSize}
         />
       )}
-      {showCorner && !fault && health === 'danger' && (
+      {showCorner && !foActive && !fault && health === 'danger' && (
         <circle
           className="cv-node-mark is-danger"
           cx={NODE_W - PAD_X - markSize / 2}
@@ -3668,7 +3794,7 @@ export const NodeView = memo(function NodeView({
           r={markSize / 2}
         />
       )}
-      {showCorner && !fault && health === 'warn' && (
+      {showCorner && !foActive && !fault && health === 'warn' && (
         <circle
           className="cv-node-mark is-warn"
           cx={NODE_W - PAD_X - markSize / 2}
@@ -3690,7 +3816,7 @@ export const NodeView = memo(function NodeView({
         one label rather than two stops a scaling node from gaining and losing
         a whole separate element every few seconds.
       */}
-      {showHeader && badgeText && (
+      {showHeader && !foActive && badgeText && (
         <text
           className={pending > 0 ? 'cv-node-badge is-warming' : 'cv-node-badge'}
           x={NODE_W - PAD_X - (fault || health !== 'ok' ? MARK_RESERVE : 0)}
@@ -3703,27 +3829,7 @@ export const NodeView = memo(function NodeView({
 
       {full && readout && (
         <>
-          {/* The primary is width-guarded like every other cell: it shares
-              its row with the sparkline / vessel (or, on strip kinds, the
-              side cell), and an unguarded value was measured 13px inside the
-              sparkline at a six-figure queue depth. Strip kinds never take
-              the selected font bump (see has-strip above), so their fit is
-              computed at the base size. */}
-          <text
-            className="cv-node-primary"
-            x={PAD_X}
-            y={52}
-            {...fitPrimary(
-              readout.primary.value,
-              readout.primary.label,
-              selected && structure !== 'strip',
-            )}
-          >
-            <tspan className="cv-val">{readout.primary.value}</tspan>
-            <tspan className="cv-cap" dx={4}>
-              {readout.primary.label}
-            </tspan>
-          </text>
+
 
           {/* Strip kinds drop the two-cell secondary row (the strip occupies
               that band), which previously cost them EVERY number beyond the
@@ -3731,25 +3837,6 @@ export const NodeView = memo(function NodeView({
               kinds, so the single most useful companion figure rides there:
               coldest partition beside hottest, stale rate beside a replica's
               utilisation, delivery (or loss) rate beside a broker's lag. */}
-          {structure === 'strip' && (readout.a.value || readout.a.label) && (
-            <text
-              className="cv-node-sec"
-              x={NODE_W - PAD_X}
-              y={52}
-              textAnchor="end"
-              {...fitCell(readout.a.value, readout.a.label, 60)}
-            >
-              <tspan className="cv-val">{readout.a.value}</tspan>
-              {readout.a.value && readout.a.label ? (
-                <tspan className="cv-cap" dx={3}>
-                  {readout.a.label}
-                </tspan>
-              ) : (
-                <tspan className="cv-cap">{readout.a.label}</tspan>
-              )}
-            </text>
-          )}
-
           {/*
             The sparkline slot carries the STRUCTURE when the node has one,
             and the trend otherwise.
@@ -3818,48 +3905,7 @@ export const NodeView = memo(function NodeView({
               two numbers summarise, so they are dropped for those kinds
               rather than printed on top of it. The exact hottest/coldest
               figures remain one click away in the Inspector. */}
-          {structure !== 'strip' && (
-            <>
-              {/* Each half gets a hard width budget and textLength forces the
-                  glyphs to fit it. SVG text neither wraps nor ellipsises, so
-                  without this a wordy readout simply grows across the node and
-                  collides with its neighbour, which is exactly what happened
-                  when the autoscaler printed a phase word here. Condensing is
-                  ugly at extremes but it is always legible, and it can never
-                  overlap. */}
-              <text
-                className="cv-node-sec"
-                x={PAD_X}
-                y={70}
-                {...fitCell(readout.a.value, readout.a.label, SEC_HALF)}
-              >
-                <tspan className="cv-val">{readout.a.value}</tspan>
-                {readout.a.value && readout.a.label ? (
-                  <tspan className="cv-cap" dx={3}>
-                    {readout.a.label}
-                  </tspan>
-                ) : (
-                  <tspan className="cv-cap">{readout.a.label}</tspan>
-                )}
-              </text>
-              <text
-                className="cv-node-sec"
-                x={NODE_W - PAD_X}
-                y={70}
-                textAnchor="end"
-                {...fitCell(readout.b.value, readout.b.label, SEC_HALF)}
-              >
-                <tspan className="cv-val">{readout.b.value}</tspan>
-                {readout.b.value && readout.b.label ? (
-                  <tspan className="cv-cap" dx={3}>
-                    {readout.b.label}
-                  </tspan>
-                ) : (
-                  <tspan className="cv-cap">{readout.b.label}</tspan>
-                )}
-              </text>
-            </>
-          )}
+
         </>
       )}
 
@@ -3868,7 +3914,7 @@ export const NodeView = memo(function NodeView({
       <rect
         className="cv-meter-track"
         x={PAD_X}
-        y={METER_Y}
+        y={gl ? gl.meterY : METER_Y}
         width={METER_W}
         height={METER_H}
         rx={1.5}
@@ -3877,13 +3923,13 @@ export const NodeView = memo(function NodeView({
         <rect
           className="cv-meter-fill"
           x={PAD_X}
-          y={METER_Y}
+          y={gl ? gl.meterY : METER_Y}
           width={meterW}
           height={METER_H}
           rx={1.5}
         />
       )}
-      {showLine && stats && (
+      {showLine && stats && !gl && (
         <WaitingLine
           queued={stats.queued}
           limit={stats.queueLimit}
@@ -3896,7 +3942,7 @@ export const NodeView = memo(function NodeView({
       <rect
         className="cv-meter-tick"
         x={PAD_X + METER_W * WARN_AT}
-        y={METER_Y - 1}
+        y={(gl ? gl.meterY : METER_Y) - 1}
         width={1}
         height={METER_H + 2}
       />
@@ -3919,6 +3965,7 @@ export const NodeView = memo(function NodeView({
         data-id={node.id}
       />
       <circle className="cv-port cv-port-in" cx={0} cy={PORT_CY} r={PORT_R} />
+      <circle className="cv-port-dot" cx={0} cy={PORT_CY} r={1.7} />
 
       <circle
         className="cv-port-hit"
@@ -3929,6 +3976,7 @@ export const NodeView = memo(function NodeView({
         data-id={node.id}
       />
       <circle className="cv-port cv-port-out" cx={NODE_W} cy={PORT_CY} r={PORT_R} />
+      <circle className="cv-port-dot" cx={NODE_W} cy={PORT_CY} r={1.7} />
     </g>
   );
 });

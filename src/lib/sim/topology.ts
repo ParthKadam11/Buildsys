@@ -44,6 +44,8 @@ export interface TopologyOptions {
   timeoutMs?: number;
   retries?: number;
   faults?: SimFault[];
+  /** Rides on the topology like upstream saved designs (shared links replay). */
+  seed?: number;
 }
 
 /**
@@ -86,7 +88,7 @@ function faultEvents(faults: SimFault[]): FaultEvent[] {
 }
 
 export function buildTopology(document: WorkspaceDocument, options: TopologyOptions): Topology {
-  const { trafficRps, timeoutMs = 0, retries = 0, faults } = options;
+  const { trafficRps, timeoutMs = 0, retries = 0, faults, seed } = options;
   const clients = document.nodes.filter((n) => n.data.registryType === "client");
   const perClientRps = clients.length > 0 ? trafficRps / clients.length : 0;
   const nodeIds = new Set(document.nodes.map((n) => n.id));
@@ -95,6 +97,30 @@ export function buildTopology(document: WorkspaceDocument, options: TopologyOpti
     const kind = OUR_TO_THEIRS[node.data.registryType] ?? "service";
     const config = { ...defaultConfig(kind) };
     const cfg = node.data.config as Record<string, unknown>;
+
+    // Direct vendor knobs from the inspector (upstream FIELDS_BY_KIND sets).
+    // Applied before the Resources latency override below, which wins for
+    // kinds where latencyMs is a user-facing service-time knob; cfg.serviceMs
+    // is the ack-cost knob for queue/broker kinds.
+    const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
+    const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
+    if (num(cfg.capacity) !== undefined) config.capacity = Math.max(1, Math.round(num(cfg.capacity)!));
+    if (num(cfg.serviceMs) !== undefined) config.serviceMs = Math.max(0, num(cfg.serviceMs)!);
+    if (num(cfg.serviceCv) !== undefined) config.serviceCv = Math.min(5, Math.max(0, num(cfg.serviceCv)!));
+    if (num(cfg.queueLimit) !== undefined) config.queueLimit = Math.max(0, Math.round(num(cfg.queueLimit)!));
+    if (num(cfg.errorRatePct) !== undefined) config.errorRate = clamp01(num(cfg.errorRatePct)! / 100);
+    if (num(cfg.lockMs) !== undefined) config.lockMs = Math.max(0, num(cfg.lockMs)!);
+    if (num(cfg.readFractionPct) !== undefined) config.readFraction = clamp01(num(cfg.readFractionPct)! / 100);
+    if (num(cfg.replicationLagMs) !== undefined) config.replicationLagMs = Math.max(0, Math.round(num(cfg.replicationLagMs)!));
+    if (num(cfg.prefixRps) !== undefined) config.prefixRps = Math.max(1, Math.round(num(cfg.prefixRps)!));
+    if (num(cfg.coldStartMs) !== undefined) config.coldStartMs = Math.max(0, Math.round(num(cfg.coldStartMs)!));
+    if (num(cfg.keepWarmMs) !== undefined) config.keepWarmMs = Math.max(0, Math.round(num(cfg.keepWarmMs)!));
+    if (num(cfg.maxConcurrency) !== undefined) config.maxConcurrency = Math.max(1, Math.round(num(cfg.maxConcurrency)!));
+    if (num(cfg.partitions) !== undefined) config.partitions = Math.max(1, Math.round(num(cfg.partitions)!));
+    if (num(cfg.authFailRatePct) !== undefined) config.authFailRate = clamp01(num(cfg.authFailRatePct)! / 100);
+    if (num(cfg.keySkew) !== undefined) config.keySkew = Math.min(2, Math.max(0, num(cfg.keySkew)!));
+    if (num(cfg.herdSize) !== undefined) config.herdSize = Math.max(0, Math.round(num(cfg.herdSize)!));
+    if (num(cfg.herdSpreadMs) !== undefined) config.herdSpreadMs = Math.max(0, Math.round(num(cfg.herdSpreadMs)!));
 
     if (node.data.resources.latencyMs > 0 && LATENCY_KINDS.has(kind)) {
       config.serviceMs = node.data.resources.latencyMs;
@@ -128,9 +154,26 @@ export function buildTopology(document: WorkspaceDocument, options: TopologyOpti
     }
 
     // Cache/CDN: hit rate is the vendor knob (registry defaults match the
-    // vendor presets: cache 0.8, CDN 0.92).
-    if ((kind === "cache" || kind === "cdn") && typeof cfg.hitRatePct === "number" && cfg.hitRatePct >= 0 && cfg.hitRatePct <= 100) {
-      config.hitRate = cfg.hitRatePct / 100;
+    // vendor presets: cache 0.8, CDN 0.92). cacheKeys >= 1 switches to the
+    // vendor keyed model (measured hit rate from traffic + TTL expiry);
+    // 0/absent keeps the probabilistic model.
+    if (kind === "cache" || kind === "cdn") {
+      if (typeof cfg.hitRatePct === "number" && cfg.hitRatePct >= 0 && cfg.hitRatePct <= 100) {
+        config.hitRate = cfg.hitRatePct / 100;
+      }
+      if (typeof cfg.cacheKeys === "number") {
+        const keys = Math.round(cfg.cacheKeys);
+        if (keys >= 1) config.cacheKeys = Math.min(64, keys);
+      }
+      if (typeof cfg.cacheTtlSec === "number" && cfg.cacheTtlSec >= 0) {
+        config.cacheTtlMs = Math.min(60000, Math.round(cfg.cacheTtlSec * 1000));
+      }
+    }
+
+    // API gateway token bucket + auth (vendor apigateway knobs).
+    if (kind === "apigateway") {
+      if (typeof cfg.rateLimitRps === "number" && cfg.rateLimitRps >= 0) config.rateLimitRps = cfg.rateLimitRps;
+      if (typeof cfg.burst === "number" && cfg.burst >= 0) config.burst = Math.round(cfg.burst);
     }
 
     if (kind === "client") {
@@ -141,8 +184,11 @@ export function buildTopology(document: WorkspaceDocument, options: TopologyOpti
       if (typeof cfg.trafficPeriodS === "number" && cfg.trafficPeriodS > 0) config.trafficPeriodS = cfg.trafficPeriodS;
       if (typeof cfg.burstSize === "number" && cfg.burstSize >= 1) config.burstSize = Math.round(cfg.burstSize);
     }
-    if (timeoutMs > 0 && kind !== "client") config.timeoutMs = timeoutMs;
-    if (retries > 0 && kind !== "client") config.retries = retries;
+    // Per-node knobs (upstream Inspector) win over the global run options.
+    if (typeof cfg.timeoutMs === "number" && cfg.timeoutMs >= 0) config.timeoutMs = Math.round(cfg.timeoutMs);
+    else if (timeoutMs > 0 && kind !== "client") config.timeoutMs = timeoutMs;
+    if (typeof cfg.retries === "number" && cfg.retries >= 0) config.retries = Math.round(cfg.retries);
+    else if (retries > 0 && kind !== "client") config.retries = retries;
     return { id: node.id, kind, label: node.data.label, x: node.position.x, y: node.position.y, config };
   });
 
@@ -152,6 +198,7 @@ export function buildTopology(document: WorkspaceDocument, options: TopologyOpti
       .filter((e) => nodeIds.has(e.source) && nodeIds.has(e.target))
       .map((e) => ({ id: e.id, from: e.source, to: e.target, weight: 1 })),
   };
+  if (seed !== undefined) topology.seed = seed >>> 0;
   if (faults && faults.length > 0) topology.faults = faultEvents(faults);
   return topology;
 }

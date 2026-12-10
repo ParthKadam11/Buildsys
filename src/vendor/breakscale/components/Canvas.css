@@ -127,6 +127,7 @@
 .cv-edge-line {
   fill: none;
   stroke: var(--line);
+  stroke-opacity: 0.75;
   stroke-linecap: round;
   stroke-linejoin: round;
   /* The opacity eases with the colour: the danger state changes both, and
@@ -204,7 +205,7 @@
   stroke: var(--text-dim);
   stroke-opacity: 0.55;
   stroke-linecap: round;
-  stroke-dasharray: 2 10;
+  stroke-dasharray: 3 9;
   animation: cv-flow 1s linear infinite;
   pointer-events: none;
 }
@@ -356,6 +357,17 @@
    rows, which carry data-kind without this class, coloured correctly.
    The fallback now lives in each var() below, which applies only when the
    token is genuinely unset. */
+/* Archflow patch: canvas components carry NO per-kind colour. Identity is
+   icon + kind label only; every kind maps onto the same neutral chrome
+   (surface fill, hairline border, strong outline, dim ink). Health/state
+   colours (meter, marks, fault dash) remain functional, not identity. */
+[data-kind] {
+  --k-fill: var(--surface);
+  --k-line: var(--border);
+  --k-stroke: var(--border-strong);
+  --k-ink: var(--text-dim);
+}
+
 .cv-node {
   cursor: grab;
 }
@@ -471,6 +483,273 @@
   color: var(--k-ink, var(--text-dim));
 }
 
+/* Archflow revamp: the kind icon sits in a chip — surface fill so it reads
+   as a raised tile on the kind-tinted body, kind-line border, kind-ink
+   glyph. The kind label under the name carries the same ink. */
+.cv-node-chip {
+  fill: var(--surface);
+  stroke: var(--k-line, var(--border));
+  stroke-width: 1;
+}
+
+.cv-node-kind {
+  fill: var(--k-ink, var(--text-dim));
+  font-family: var(--sans);
+  font-size: var(--fs-label);
+  font-weight: var(--fw-med);
+  letter-spacing: var(--tr-label);
+  text-transform: uppercase;
+  pointer-events: none;
+}
+
+/* --------------------------------------------------------------------------
+   Archflow card component (HTML inside foreignObject): real CSS layout —
+   one padding rhythm (12 top / 16 sides / 8 bottom), fixed row heights,
+   flex column with the stats footer pinned to the bottom. The SVG meter,
+   sparkline, strip and vessel draw in the reserved bands between rows.
+   -------------------------------------------------------------------------- */
+.cv-node-fo {
+  pointer-events: none;
+}
+
+.cv-card {
+  box-sizing: border-box;
+  height: 100%;
+  padding: 12px 16px 6px;
+  display: flex;
+  flex-direction: column;
+  font-family: var(--sans);
+  color: var(--text);
+}
+
+.cv-card-head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid color-mix(in srgb, var(--k-stroke, var(--border)) 28%, transparent);
+}
+
+.cv-card-chip {
+  flex: 0 0 auto;
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  display: grid;
+  place-items: center;
+  color: var(--text);
+}
+
+.cv-card-titles {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: grid;
+  gap: 1px;
+}
+
+.cv-card-name {
+  font-size: var(--fs-base);
+  font-weight: var(--fw-med);
+  line-height: 1.25;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cv-card-kind {
+  font-size: var(--fs-label);
+  font-weight: var(--fw-med);
+  letter-spacing: var(--tr-label);
+  text-transform: uppercase;
+  line-height: 1.3;
+  color: var(--k-ink, var(--text-dim));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cv-card-head-end {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.cv-card-badge {
+  font-family: var(--mono);
+  font-size: var(--fs-label);
+  font-weight: var(--fw-med);
+  color: var(--k-ink, var(--text-dim));
+  white-space: nowrap;
+}
+
+.cv-card-badge.is-warming {
+  color: var(--warn);
+}
+
+.cv-card-mark {
+  flex: 0 0 auto;
+  width: 9px;
+  height: 9px;
+  box-sizing: border-box;
+}
+
+.cv-card-mark.is-warn {
+  border-radius: 999px;
+  border: 2px solid var(--warn-mark);
+}
+
+.cv-card-mark.is-danger {
+  border-radius: 999px;
+  background: var(--danger-mark);
+}
+
+.cv-card-mark.is-fault {
+  border-radius: 2px;
+  background: var(--danger-mark);
+}
+
+.cv-card-primary {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  height: 24px;
+  margin-top: 8px;
+}
+
+.cv-card-primary-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--fs-num);
+  font-weight: var(--fw-num);
+  line-height: 1.2;
+  color: var(--text);
+}
+
+.cv-card.is-selected .cv-card-primary-text {
+  font-size: var(--fs-lg);
+}
+
+.cv-card.is-selected.has-strip .cv-card-primary-text {
+  font-size: var(--fs-num);
+}
+
+.cv-card-companion {
+  flex: 0 0 auto;
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-body);
+  white-space: nowrap;
+}
+
+.cv-card-spark-slot {
+  flex: 0 0 64px;
+}
+
+.cv-card-secondary {
+  flex: 0 0 auto;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  height: 16px;
+  margin-top: 4px;
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-body);
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.cv-card-cell {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cv-card-cell.is-right {
+  text-align: right;
+}
+
+.cv-card-stripzone {
+  flex: 0 0 auto;
+  height: 16px;
+  margin-top: 4px;
+}
+
+.cv-card-meterzone {
+  flex: 0 0 auto;
+  height: 10px;
+}
+
+.cv-card-foot {
+  flex: 0 0 auto;
+  margin-top: auto;
+  height: 18px;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+  align-items: baseline;
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.cv-card-stat {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-num);
+  color: var(--text);
+}
+
+.cv-stat-cap {
+  margin-inline-start: 4px;
+  font-family: var(--sans);
+  font-size: var(--fs-label);
+  font-weight: var(--fw-med);
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--k-ink, var(--text-dim));
+}
+
+/* HTML spans reuse the vendor value/caption classes; in HTML the caption
+   colour comes from `color`, not `fill`. */
+.cv-card .cv-val {
+  color: var(--text-dim);
+}
+
+.cv-card-primary-text .cv-val,
+.cv-card-companion .cv-val {
+  color: var(--text);
+}
+
+.cv-card .cv-cap {
+  color: var(--k-ink, var(--text-dim));
+}
+
+.cv-node.is-warn .cv-card-primary-text .cv-val {
+  color: var(--warn);
+}
+
+.cv-node.is-danger .cv-card-primary-text .cv-val {
+  color: var(--danger);
+}
+
 /* The icon group's primitives, not the group: vector-effect is a
    presentation attribute on graphics elements and does not inherit. */
 .cv-glyph > * {
@@ -482,7 +761,7 @@
   fill: var(--text);
   font-family: var(--sans);
   font-size: var(--fs-base);
-  font-weight: var(--fw-body);
+  font-weight: var(--fw-med);
   /* `central`, not `middle`. `middle` centres on the x-height, which put the
      name's box centre at 13.63 against a header line of 15 — the name sat
      low against a glyph centred on the grid. `central` centres on the em
@@ -704,9 +983,9 @@
    this component, and stays visible against the tinted body. */
 .cv-port {
   fill: var(--surface);
-  stroke: var(--k-stroke);
+  stroke: var(--border-strong);
   stroke-width: 1.5;
-  opacity: 0;
+  opacity: 0.55;
   pointer-events: none;
   transition:
     opacity var(--dur-fast) var(--ease),
@@ -721,6 +1000,20 @@
 .cv-node:focus-visible .cv-port,
 .cv-node.is-selected .cv-port,
 .cv-node.is-linking .cv-port {
+  opacity: 1;
+}
+
+.cv-port-dot {
+  fill: var(--text-dim);
+  opacity: 0.55;
+  pointer-events: none;
+  transition: opacity var(--dur-fast) var(--ease);
+}
+
+.cv-node:hover .cv-port-dot,
+.cv-node:focus-visible .cv-port-dot,
+.cv-node.is-selected .cv-port-dot,
+.cv-node.is-linking .cv-port-dot {
   opacity: 1;
 }
 
@@ -829,10 +1122,10 @@
    requirement: "several machines", not "one machine with a drop shadow". The
    kind colour carries through, so a stack of databases is still blue. */
 .cv-unit {
-  fill: var(--k-fill);
-  stroke: var(--k-stroke);
+  fill: var(--surface-2);
+  stroke: var(--border-strong);
   stroke-width: var(--bw);
-  stroke-opacity: 0.55;
+  stroke-opacity: 0.65;
   transition:
     x var(--dur-fast) var(--ease-out),
     y var(--dur-fast) var(--ease-out),
@@ -1049,7 +1342,7 @@
    -------------------------------------------------------------------------- */
 
 .cv-edge.is-control .cv-edge-line {
-  stroke: var(--kind-autoscaler-stroke);
+  stroke: var(--text-dim);
   stroke-opacity: 0.75;
   stroke-dasharray: 6 4;
 }
@@ -1059,7 +1352,7 @@
 .cv-edge.is-control .cv-edge-arrow {
   fill: var(--bg);
   fill-opacity: 1;
-  stroke: var(--kind-autoscaler-stroke);
+  stroke: var(--text-dim);
   stroke-width: 1.25;
   stroke-linejoin: round;
 }
@@ -1069,7 +1362,7 @@
    and fails the 4.5:1 body-text bar. `ink` is the per-kind role meant for
    type and measures 7.48:1 on the same ground. */
 .cv-edge-label.is-control {
-  fill: var(--kind-autoscaler-ink);
+  fill: var(--text-dim);
   font-family: var(--sans);
   font-weight: var(--fw-med);
   letter-spacing: var(--tr-label);

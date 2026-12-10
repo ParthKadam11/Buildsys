@@ -16,6 +16,7 @@ import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRe
 import "../../vendor/breakscale/tokens.css";
 import Canvas from "../../vendor/breakscale/components/Canvas";
 import { Engine } from "../../vendor/breakscale/sim/engine";
+import { SpeedMeter, advanceAtSpeed, shortfall, type Speed } from "../../vendor/breakscale/speed";
 import type { NodeKind, RouteStats, SimSnapshot } from "../../vendor/breakscale/sim/types";
 import type { WorkspaceDocument } from "../../lib/domain";
 import { buildTopology } from "../../lib/sim/topology";
@@ -31,6 +32,8 @@ export interface BsMetrics {
   totalRequests: number;
   totalFailed: number;
   nodes: SimSnapshot["nodes"];
+  /** Measured speed when the machine cannot sustain the chosen one (upstream shortfall). */
+  achievedSpeed: number | null;
 }
 
 export interface BreakscaleHandle {
@@ -82,8 +85,8 @@ export const BreakscaleAdapter = forwardRef<BreakscaleHandle, AdapterProps>(func
   }, [doc.snapToGrid]);
 
   const topology = useMemo(
-    () => buildTopology(doc, { trafficRps: props.trafficRps, timeoutMs: props.timeoutMs, retries: props.retries }),
-    [doc, props.trafficRps, props.timeoutMs, props.retries],
+    () => buildTopology(doc, { trafficRps: props.trafficRps, timeoutMs: props.timeoutMs, retries: props.retries, seed }),
+    [doc, props.trafficRps, props.timeoutMs, props.retries, seed],
   );
 
   // Engine identity follows structure/config, not positions or labels:
@@ -97,25 +100,45 @@ export const BreakscaleAdapter = forwardRef<BreakscaleHandle, AdapterProps>(func
   );
   const topologyRef = useRef(topology);
   topologyRef.current = topology;
+  const prevStructureRef = useRef<string | null>(null);
+  const prevConfigById = useRef<Map<string, string>>(new Map());
 
   useEffect(() => {
     const engineTopology = topologyRef.current;
+    const structureKey = JSON.stringify({
+      nodes: engineTopology.nodes.map((n) => ({ id: n.id, kind: n.kind })),
+      edges: engineTopology.edges,
+    });
+    const configById = new Map(engineTopology.nodes.map((n) => [n.id, JSON.stringify(n.config)] as const));
     if (!engineRef.current) {
-      const engine = new Engine(engineTopology, seed);
+      const engine = new Engine(engineTopology);
       engine.setEdgeOutcomes(true);
       engineRef.current = engine;
+    } else if (prevStructureRef.current === structureKey) {
+      // Config-only difference (e.g. the traffic slider): patch configs in
+      // place like upstream's Inspector, preserving runtime state exactly.
+      for (const node of engineTopology.nodes) {
+        if (prevConfigById.current.get(node.id) !== configById.get(node.id)) {
+          engineRef.current.updateNodeConfig(node.id, node.config);
+        }
+      }
     } else {
       engineRef.current.setTopology(engineTopology);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    prevStructureRef.current = structureKey;
+    prevConfigById.current = configById;
   }, [engineSignature]);
 
   useEffect(() => {
     if (resetKey === 0) return;
-    const engine = new Engine(topologyRef.current, seed);
+    const engine = new Engine(topologyRef.current);
     engine.setEdgeOutcomes(true);
     engineRef.current = engine;
     injectedRef.current.clear();
+    prevStructureRef.current = null;
+    prevConfigById.current = new Map(
+      topologyRef.current.nodes.map((n) => [n.id, JSON.stringify(n.config)] as const),
+    );
     setSnap(null);
     setRoutes([]);
   }, [resetKey, seed]);
@@ -123,30 +146,37 @@ export const BreakscaleAdapter = forwardRef<BreakscaleHandle, AdapterProps>(func
   useEffect(() => {
     if (!running) return;
     let raf = 0;
-    let lastTs = performance.now();
-    let lastSnapAt = 0;
-    const tick = (ts: number) => {
-      raf = requestAnimationFrame(tick);
+    let last = performance.now();
+    let sinceSnapshot = 0;
+    let cancelled = false;
+    const meter = new SpeedMeter();
+    let achieved: number | null = null;
+    const frame = (now: number) => {
+      if (cancelled) return;
+      raf = requestAnimationFrame(frame);
+      const dt = now - last;
+      last = now;
       const engine = engineRef.current;
       if (!engine) return;
-      const dt = Math.min(100, ts - lastTs);
-      lastTs = ts;
+      // Clamp so a long tab-away does not replay minutes of simulated time.
+      const frameMs = Math.min(dt, 100);
+      const s = speedRef.current as Speed;
       try {
-        // Live play is continuous (upstream flow): no duration finish.
-        // Step in chunks because the engine clamps one advance() to 100ms,
-        // which would silently halve the effective speed above 6x at 60fps.
-        let remaining = dt * speedRef.current;
-        while (remaining > 0) {
-          const step = Math.min(50, remaining);
-          engine.advance(step);
-          remaining -= step;
+        if (s === 1) {
+          engine.advance(frameMs);
+        } else {
+          const done = advanceAtSpeed((d) => engine.advance(d), frameMs, s, () => performance.now());
+          const measured = meter.add(done, frameMs);
+          if (measured !== null) achieved = shortfall(s, measured);
         }
       } catch (error) {
         console.error("[archflow] breakscale engine error contained:", error);
         return;
       }
-      if (ts - lastSnapAt > 150) {
-        lastSnapAt = ts;
+      // React re-renders at ~10Hz (upstream SNAPSHOT_HZ), not once per frame.
+      sinceSnapshot += dt;
+      if (sinceSnapshot >= 100) {
+        sinceSnapshot = 0;
         const next = engine.snapshot();
         setSnap(next);
         try {
@@ -162,11 +192,15 @@ export const BreakscaleAdapter = forwardRef<BreakscaleHandle, AdapterProps>(func
           totalRequests: next.system.totalRequests,
           totalFailed: next.system.totalFailed,
           nodes: next.nodes,
+          achievedSpeed: achieved,
         });
       }
     };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
+    raf = requestAnimationFrame(frame);
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(raf);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [running]);
 

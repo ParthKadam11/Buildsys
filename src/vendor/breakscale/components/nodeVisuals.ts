@@ -374,7 +374,7 @@ export const KIND_TERM: Record<NodeKind, string> = {
 export const STACK_MAX_LAYERS = 5;
 
 /** Offset between successive cards in the stack, in world px, on the 4px scale. */
-export const STACK_STEP = 3;
+export const STACK_STEP = 4;
 
 /**
  * How an instance stack should be drawn for a node with `live` serving units

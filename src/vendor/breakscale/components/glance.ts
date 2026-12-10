@@ -23,7 +23,6 @@ export const GLANCE_CAP_PX = 10;
 
 /** The card's world height above its meter, which the two lines share. */
 const TOP = 8;
-const METER_Y = 80;
 
 /**
  * World px per screen px for the glance line, or 0 for no glance line.
@@ -48,24 +47,62 @@ export interface GlanceLayout {
   nameY: number;
   /** The value's alphabetic baseline. */
   valueY: number;
+  /** Where the meter sits in glance mode: near the card's bottom edge. */
+  meterY: number;
   /** The gap between value and caption, in world px. */
   capGap: number;
+  /** Tier A (moderate zoom-out): icon chip + kind label are shown. */
+  showChip: boolean;
+  /** Chip geometry in world px (only meaningful when showChip). */
+  chipSize: number;
+  chipY: number;
+  glyphSize: number;
+  /** Kind label baseline, or null when the tier drops it. */
+  kindY: number | null;
 }
 
 export function glanceLayout(s: number): GlanceLayout {
   const nameSize = GLANCE_NAME_PX * s;
   const valueSize = GLANCE_VALUE_PX * s;
+  const capSize = GLANCE_CAP_PX * s;
+  const pad = 6 * s;
+  // Tier A (s <= 1.82, k >= ~0.55): the card is tall enough on screen for a
+  // chip + name + kind header. Below that the chip alone would eat the
+  // card's screen height, so glance falls back to name + value only.
+  const showChip = s <= 1.82;
+  const chipSize = 28 * s;
+  const glyphSize = 19 * s;
+  const chipY = pad;
+  let nameY: number;
+  let kindY: number | null = null;
+  let cursor: number;
+  if (showChip) {
+    const textH = nameSize * 1.25 + 2 * s + capSize * 1.3;
+    const textTop = pad + Math.max(0, (chipSize - textH) / 2);
+    nameY = textTop + nameSize * 0.62 + nameSize * 0.35;
+    kindY = nameY + capSize * 1.15;
+    cursor = pad + chipSize;
+  } else {
+    nameY = pad + nameSize * 0.6;
+    cursor = pad + nameSize * 1.2;
+  }
+  const meterY = 132;
+  const valueNatural = cursor + 6 * s + valueSize * 0.8;
+  const valueSpread = nameY + (meterY - nameY) * 0.52;
+  const valueY = Math.min(Math.max(valueNatural, valueSpread), meterY - valueSize * 1.2);
   return {
     nameSize,
     valueSize,
-    capSize: GLANCE_CAP_PX * s,
-    nameY: TOP + nameSize * 0.6,
-    // Under the name's 1.2 line box, then one ascent of the mono figures.
-    valueY: Math.min(
-      TOP + nameSize * 1.2 + valueSize * 0.9,
-      METER_Y - valueSize * 0.25,
-    ),
+    capSize,
+    nameY,
+    valueY,
+    meterY,
     capGap: 4 * s,
+    showChip,
+    chipSize,
+    chipY,
+    glyphSize,
+    kindY,
   };
 }
 
@@ -77,7 +114,7 @@ export const MIN_TAP_PX = 44;
  * MIN_TAP_PX on screen. `s` is glanceScale's world px per screen px; zero
  * when the card is already tall enough.
  */
-export function nodeHitPad(s: number, nodeH = 88): number {
+export function nodeHitPad(s: number, nodeH = 144): number {
   if (!(s > 0)) return 0;
   return Math.max(0, (MIN_TAP_PX * s - nodeH) / 2);
 }
