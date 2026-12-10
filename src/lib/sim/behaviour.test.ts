@@ -425,7 +425,7 @@ describe("reliability behaviours", () => {
   it("circuit breaker recovers after the downstream heals", () => {
     const build = () => {
       const breaker = node("circuit-breaker", "cb", 200);
-      breaker.data.config = { failureThreshold: 3, cooldownSec: 1 };
+      breaker.data.config = { errorThresholdPct: 50, windowSec: 5, cooldownSec: 1, halfOpenProbes: 3 };
       return doc([node("client", "c"), breaker, node("server", "s", 400)], [["c", "cb"], ["cb", "s"]]);
     };
     const dead = simulateArchitecture(
@@ -609,6 +609,73 @@ describe("result invariants", () => {
     const a = simulateArchitecture(build(), opts({ seed: 1 }));
     const b = simulateArchitecture(build(), opts({ seed: 2 }));
     expect(a.summary.offered).not.toBe(b.summary.offered);
+  });
+});
+
+/* ------------------------------------------------------------------ *
+ * Upstream alignment: a freshly placed component must behave with
+ * the vendor preset defaults, and every inspector knob must map to
+ * the vendor config field it names.
+ * ------------------------------------------------------------------ */
+describe("upstream defaults and config mapping", () => {
+  const topoConfig = (type: string) => {
+    const document = doc([node("client", "c"), node(type, "x", 200)], [["c", "x"]]);
+    return buildTopology(document, { trafficRps: 100 }).nodes.find((n) => n.id === "x")?.config;
+  };
+
+  it("fresh nodes carry the vendor preset defaults", () => {
+    expect(topoConfig("rate-limiter")).toMatchObject({ rateLimitRps: 100, burst: 100 });
+    expect(topoConfig("circuit-breaker")).toMatchObject({ errorThreshold: 0.5, windowMs: 5000, openMs: 3000, halfOpenProbes: 3 });
+    expect(topoConfig("cache")?.hitRate).toBeCloseTo(0.8);
+    expect(topoConfig("cdn")?.hitRate).toBeCloseTo(0.92);
+    expect(topoConfig("read-replica")?.replicaCount).toBe(3);
+    expect(topoConfig("load-balancer")?.instances ?? 1).toBe(1);
+    expect(topoConfig("worker")?.instances ?? 1).toBe(1);
+    expect(topoConfig("server")?.instances ?? 1).toBe(1);
+  });
+
+  it("cache hit-rate % maps 1:1 onto the vendor hitRate", () => {
+    const build = (hitRatePct: number) => {
+      const cache = node("cache", "cache", 400);
+      cache.data.config = { hitRatePct };
+      return doc(
+        [node("client", "c"), node("server", "s", 200), cache, node("database", "db", 600)],
+        [["c", "s"], ["s", "cache"], ["cache", "db"]],
+      );
+    };
+    const none = simulateArchitecture(build(0), opts({ trafficRps: 100, durationSec: 8 }));
+    const all = simulateArchitecture(build(100), opts({ trafficRps: 100, durationSec: 8 }));
+    expect(byId(none, "db")?.processed ?? 0).toBeGreaterThan(400);
+    expect(byId(all, "db")?.processed ?? 99999).toBeLessThan(5);
+    expect(byId(all, "cache")?.cacheHitRate).toBeCloseTo(1);
+  });
+
+  it("breaker error-threshold % maps onto the vendor trip fraction", () => {
+    const build = (errorThresholdPct: number) => {
+      const breaker = node("circuit-breaker", "cb", 200);
+      breaker.data.config = { errorThresholdPct, windowSec: 5, cooldownSec: 3, halfOpenProbes: 3 };
+      return doc([node("client", "c"), breaker, node("server", "s", 400)], [["c", "cb"], ["cb", "s"]]);
+    };
+    const faults = [{ nodeId: "s", type: "crash" as const, fromSec: 0, toSec: 10 }];
+    const never = simulateArchitecture(build(100), opts({ durationSec: 8, faults }));
+    const eager = simulateArchitecture(build(10), opts({ durationSec: 8, faults }));
+    // 100% threshold can never trip (error fraction cannot exceed it);
+    // 10% trips quickly and most failures become fast rejections.
+    expect(never.summary.failureReasons["rejected"] ?? 0).toBe(0);
+    expect(eager.summary.failureReasons["rejected"] ?? 0).toBeGreaterThan(100);
+  });
+
+  it("client traffic pattern configured on the document shapes arrivals", () => {
+    const build = (traffic: string) => {
+      const client = node("client", "c");
+      client.data.config = { traffic, trafficPeriodS: 10, burstSize: 20 };
+      return doc([client, node("server", "s", 200)], [["c", "s"]]);
+    };
+    const steady = simulateArchitecture(build("steady"), opts({ trafficRps: 200, durationSec: 10 }));
+    const spiky = simulateArchitecture(build("spike"), opts({ trafficRps: 200, durationSec: 10 }));
+    // Spike averages ~half the baseline over a cycle.
+    expect(spiky.summary.offered).toBeLessThan(steady.summary.offered * 0.75);
+    expect(spiky.summary.offered).toBeGreaterThan(steady.summary.offered * 0.25);
   });
 });
 

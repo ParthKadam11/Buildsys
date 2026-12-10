@@ -1379,51 +1379,39 @@ function ConfigFields({ schemaKey, config, onChange }: { schemaKey: string; conf
   const num = (key: string, fallback: number) => (typeof config[key] === "number" ? (config[key] as number) : fallback);
   const str = (key: string, fallback: string) => (typeof config[key] === "string" ? (config[key] as string) : fallback);
 
-  if (schemaKey === "service") {
+  if (schemaKey === "client") {
     return (
       <div className="inspector-fields">
-        <NumberField label="Port" value={num("port", 8080)} min={1} max={65535} onChange={(e) => { const v = Number(e.currentTarget.value); if (Number.isFinite(v)) onChange("port", v); }} />
-        <TextField label="Health check path" value={str("healthCheck", "/health")} onChange={(e) => onChange("healthCheck", e.currentTarget.value)} />
-      </div>
-    );
-  }
-  if (schemaKey === "database") {
-    return (
-      <div className="inspector-fields">
-        <SelectField label="Engine" value={str("engine", "PostgreSQL")} options={["PostgreSQL", "MySQL", "Redis", "DynamoDB"].map((v) => ({ label: v, value: v }))} onValueChange={(v) => onChange("engine", v)} />
-        <NumberField label="Storage" suffix="GB" value={num("storageGb", 100)} min={1} max={100000} onChange={(e) => { const v = Number(e.currentTarget.value); if (Number.isFinite(v)) onChange("storageGb", v); }} />
+        <SelectField label="Traffic pattern" value={str("traffic", "steady")} options={["steady", "ramp", "spike", "diurnal", "bursty", "herd"].map((v) => ({ label: v[0].toUpperCase() + v.slice(1), value: v }))} onValueChange={(v) => onChange("traffic", v)} hint="Steady is flat; spike/bursty/herd concentrate the same average into bursts; diurnal follows a day cycle; ramp climbs then holds." />
+        <NumberField label="Pattern period" suffix="s" value={num("trafficPeriodS", 60)} min={1} max={86400} onChange={(e) => { const v = Number(e.currentTarget.value); if (Number.isFinite(v)) onChange("trafficPeriodS", Math.max(1, Math.round(v))); }} />
+        {str("traffic", "steady") === "bursty" ? (
+          <NumberField label="Burst size" value={num("burstSize", 10)} min={1} max={50} onChange={(e) => { const v = Number(e.currentTarget.value); if (Number.isFinite(v)) onChange("burstSize", Math.max(1, Math.round(v))); }} hint="Average clump size; the average rate stays the same." />
+        ) : null}
       </div>
     );
   }
   if (schemaKey === "cache") {
     return (
       <div className="inspector-fields">
-        <SelectField label="Eviction policy" value={str("eviction", "LRU")} options={["LRU", "LFU", "TTL"].map((v) => ({ label: v, value: v }))} onValueChange={(v) => onChange("eviction", v)} />
-        <NumberField label="TTL" suffix="s" value={num("ttlSeconds", 300)} min={1} max={604800} onChange={(e) => { const v = Number(e.currentTarget.value); if (Number.isFinite(v)) onChange("ttlSeconds", v); }} />
-      </div>
-    );
-  }
-  if (schemaKey === "queue") {
-    return (
-      <div className="inspector-fields">
-        <SelectField label="Delivery guarantee" value={str("delivery", "at-least-once")} options={["at-most-once", "at-least-once", "exactly-once"].map((v) => ({ label: v, value: v }))} onValueChange={(v) => onChange("delivery", v)} />
-        <NumberField label="Retention" suffix="h" value={num("retentionHours", 72)} min={1} max={8760} onChange={(e) => { const v = Number(e.currentTarget.value); if (Number.isFinite(v)) onChange("retentionHours", v); }} />
+        <NumberField label="Hit rate" suffix="%" value={num("hitRatePct", 80)} min={0} max={100} onChange={(e) => { const v = Number(e.currentTarget.value); if (Number.isFinite(v)) onChange("hitRatePct", Math.min(100, Math.max(0, Math.round(v)))); }} hint="Share of reads answered here without calling downstream." />
       </div>
     );
   }
   if (schemaKey === "ratelimit") {
     return (
       <div className="inspector-fields">
-        <NumberField label="Allowed rate" suffix="rps" value={num("rateLimitRps", 1000)} min={1} max={1000000} onChange={(e) => { const v = Number(e.currentTarget.value); if (Number.isFinite(v)) onChange("rateLimitRps", Math.round(v)); }} />
-        <NumberField label="Burst allowance" value={num("burst", 20)} min={1} max={100000} onChange={(e) => { const v = Number(e.currentTarget.value); if (Number.isFinite(v)) onChange("burst", Math.round(v)); }} hint="Requests above the rate are rejected during simulation." />
+        <NumberField label="Allowed rate" suffix="rps" value={num("rateLimitRps", 100)} min={1} max={1000000} onChange={(e) => { const v = Number(e.currentTarget.value); if (Number.isFinite(v)) onChange("rateLimitRps", Math.round(v)); }} />
+        <NumberField label="Burst allowance" value={num("burst", 100)} min={1} max={100000} onChange={(e) => { const v = Number(e.currentTarget.value); if (Number.isFinite(v)) onChange("burst", Math.round(v)); }} hint="Tokens in the bucket: the largest burst admitted instantly after an idle spell." />
       </div>
     );
   }
   if (schemaKey === "breaker") {
     return (
       <div className="inspector-fields">
-        <NumberField label="Failure threshold" value={num("failureThreshold", 3)} min={1} max={100} onChange={(e) => { const v = Number(e.currentTarget.value); if (Number.isFinite(v)) onChange("failureThreshold", Math.round(v)); }} />
-        <NumberField label="Cooldown" suffix="s" value={num("cooldownSec", 10)} min={1} max={3600} onChange={(e) => { const v = Number(e.currentTarget.value); if (Number.isFinite(v)) onChange("cooldownSec", Math.round(v)); }} hint="Failures through this breaker open it for the cooldown period." />
+        <NumberField label="Error threshold" suffix="%" value={num("errorThresholdPct", 50)} min={0} max={100} onChange={(e) => { const v = Number(e.currentTarget.value); if (Number.isFinite(v)) onChange("errorThresholdPct", Math.min(100, Math.max(0, Math.round(v)))); }} hint="Downstream error share over the window that trips the breaker open." />
+        <NumberField label="Window" suffix="s" value={num("windowSec", 5)} min={1} max={3600} onChange={(e) => { const v = Number(e.currentTarget.value); if (Number.isFinite(v)) onChange("windowSec", Math.max(1, Math.round(v))); }} />
+        <NumberField label="Open duration" suffix="s" value={num("cooldownSec", 3)} min={1} max={3600} onChange={(e) => { const v = Number(e.currentTarget.value); if (Number.isFinite(v)) onChange("cooldownSec", Math.max(1, Math.round(v))); }} hint="How long calls fail fast before probe requests test the downstream again." />
+        <NumberField label="Half-open probes" value={num("halfOpenProbes", 3)} min={1} max={100} onChange={(e) => { const v = Number(e.currentTarget.value); if (Number.isFinite(v)) onChange("halfOpenProbes", Math.max(1, Math.round(v))); }} />
       </div>
     );
   }

@@ -16,32 +16,26 @@ export type ComponentCategory = (typeof componentCategories)[number];
 
 export const componentConfigSchemas = {
   generic: z.object({}).passthrough(),
-  service: z.object({
-    port: z.number().int().min(1).max(65535).default(8080),
-    healthCheck: z.string().trim().max(200).default("/health"),
-  }),
-  database: z.object({
-    engine: z.enum(["PostgreSQL", "MySQL", "Redis", "DynamoDB"]),
-    storageGb: z.number().int().min(1).max(100000).default(100),
+  client: z.object({
+    traffic: z.enum(["steady", "ramp", "spike", "diurnal", "bursty", "herd"]).default("steady"),
+    trafficPeriodS: z.number().int().min(1).max(86400).default(60),
+    burstSize: z.number().int().min(1).max(50).default(10),
   }),
   cache: z.object({
-    eviction: z.enum(["LRU", "LFU", "TTL"]),
-    ttlSeconds: z.number().int().min(1).max(604800).default(300),
-  }),
-  queue: z.object({
-    delivery: z.enum(["at-most-once", "at-least-once", "exactly-once"]),
-    retentionHours: z.number().int().min(1).max(8760).default(72),
+    hitRatePct: z.number().int().min(0).max(100).default(80),
   }),
   replicas: z.object({
-    replicas: z.number().int().min(1).max(100).default(2),
+    replicas: z.number().int().min(1).max(100).default(1),
   }),
   ratelimit: z.object({
-    rateLimitRps: z.number().int().min(1).max(1000000).default(1000),
-    burst: z.number().int().min(1).max(100000).default(20),
+    rateLimitRps: z.number().int().min(1).max(1000000).default(100),
+    burst: z.number().int().min(1).max(100000).default(100),
   }),
   breaker: z.object({
-    failureThreshold: z.number().int().min(1).max(100).default(3),
-    cooldownSec: z.number().int().min(1).max(3600).default(10),
+    errorThresholdPct: z.number().int().min(0).max(100).default(50),
+    windowSec: z.number().int().min(1).max(3600).default(5),
+    cooldownSec: z.number().int().min(1).max(3600).default(3),
+    halfOpenProbes: z.number().int().min(1).max(100).default(3),
   }),
 } as const;
 

@@ -48,7 +48,9 @@ describe("workspace actions", () => {
   it("creates a typed node from the registry", () => {
     const node = createNodeFromRegistry("server", "n1", { x: 10, y: 20 });
     expect(node?.data.registryType).toBe("server");
-    expect(node?.data.config.port).toBe(8080);
+    // Server config is the generic schema: simulation knobs come from the
+    // vendor preset defaults at topology-build time, not stored config.
+    expect(node?.data.config).toEqual({});
     expect(createNodeFromRegistry("nope", "n2", { x: 0, y: 0 })).toBeNull();
   });
 

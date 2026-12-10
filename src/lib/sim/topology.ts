@@ -1,5 +1,5 @@
 import { defaultConfig } from "../../vendor/breakscale/sim/presets";
-import type { FaultEvent, NodeKind, SimNode, Topology } from "../../vendor/breakscale/sim/types";
+import type { FaultEvent, NodeConfig, NodeKind, SimNode, Topology } from "../../vendor/breakscale/sim/types";
 import type { WorkspaceDocument } from "../domain";
 import type { SimFault } from "./engine";
 
@@ -46,11 +46,18 @@ export interface TopologyOptions {
   faults?: SimFault[];
 }
 
-/** Kinds whose serviceMs is their own work time; a user latency applies there. */
+/**
+ * Kinds whose serviceMs is their own work time; a user latency applies there.
+ * Queue/broker are excluded: their serviceMs is the ~1ms enqueue/publish ack
+ * cost owned by the vendor behaviour, and queueing delay comes from backlog,
+ * not ack time — overriding it serialised the example pipeline at 40/s.
+ */
 const LATENCY_KINDS = new Set<NodeKind>([
   "apigateway", "lb", "service", "worker", "lambda", "db", "replica",
-  "cache", "queue", "streambroker", "objectstore", "cdn",
+  "cache", "objectstore", "cdn",
 ]);
+
+const TRAFFIC_PATTERNS = new Set(["steady", "ramp", "spike", "diurnal", "bursty", "herd"]);
 
 function faultEvents(faults: SimFault[]): FaultEvent[] {
   const events: FaultEvent[] = [];
@@ -109,17 +116,31 @@ export function buildTopology(document: WorkspaceDocument, options: TopologyOpti
       if (typeof cfg.burst === "number" && cfg.burst >= 0) config.burst = Math.round(cfg.burst);
     }
 
-    // Circuit breaker: vendor trips on error *fraction* over a window, so a
-    // failure *count* threshold has no honest mapping; keep vendor defaults
-    // for threshold/window/probes and map only the cooldown (open duration).
+    // Circuit breaker: Archflow fields are the vendor knobs in friendlier
+    // units (percent / seconds), mapped 1:1.
     if (kind === "breaker") {
+      if (typeof cfg.errorThresholdPct === "number" && cfg.errorThresholdPct >= 0 && cfg.errorThresholdPct <= 100) {
+        config.errorThreshold = cfg.errorThresholdPct / 100;
+      }
+      if (typeof cfg.windowSec === "number" && cfg.windowSec > 0) config.windowMs = Math.round(cfg.windowSec * 1000);
       if (typeof cfg.cooldownSec === "number" && cfg.cooldownSec > 0) config.openMs = Math.round(cfg.cooldownSec * 1000);
+      if (typeof cfg.halfOpenProbes === "number" && cfg.halfOpenProbes >= 1) config.halfOpenProbes = Math.round(cfg.halfOpenProbes);
     }
 
-    // Cache/CDN hit rate stays the vendor per-kind default (0.8 / 0.92): the
-    // probabilistic model has no eviction knob, and inventing rates per
-    // eviction policy was measurably wrong against upstream behaviour.
-    if (kind === "client") config.rps = perClientRps;
+    // Cache/CDN: hit rate is the vendor knob (registry defaults match the
+    // vendor presets: cache 0.8, CDN 0.92).
+    if ((kind === "cache" || kind === "cdn") && typeof cfg.hitRatePct === "number" && cfg.hitRatePct >= 0 && cfg.hitRatePct <= 100) {
+      config.hitRate = cfg.hitRatePct / 100;
+    }
+
+    if (kind === "client") {
+      config.rps = perClientRps;
+      if (typeof cfg.traffic === "string" && TRAFFIC_PATTERNS.has(cfg.traffic)) {
+        config.traffic = cfg.traffic as NodeConfig["traffic"];
+      }
+      if (typeof cfg.trafficPeriodS === "number" && cfg.trafficPeriodS > 0) config.trafficPeriodS = cfg.trafficPeriodS;
+      if (typeof cfg.burstSize === "number" && cfg.burstSize >= 1) config.burstSize = Math.round(cfg.burstSize);
+    }
     if (timeoutMs > 0 && kind !== "client") config.timeoutMs = timeoutMs;
     if (retries > 0 && kind !== "client") config.retries = retries;
     return { id: node.id, kind, label: node.data.label, x: node.position.x, y: node.position.y, config };
