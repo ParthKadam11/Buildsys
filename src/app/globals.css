@@ -1096,7 +1096,7 @@ kbd,
   cursor: pointer;
 }
 
-.library-scroll { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: var(--space-3); }
+.library-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: var(--space-3); }
 .library-category { margin-block-end: var(--space-4); }
 .library-category-title { margin-block-end: var(--space-2); padding-inline: var(--space-1); }
 .library-empty-category { margin: 0; padding: var(--space-2); color: var(--color-text-secondary); font-size: 0.75rem; line-height: 1.45; }
@@ -1907,6 +1907,11 @@ kbd,
 .library-card {
   inset-inline-start: 12px;
   width: min(var(--lib-w, 264px), 80vw);
+  /* The library aside is itself the floating card (inset top/bottom define
+     its height). .side-panel's height:100% would stretch it a full viewport
+     height from its top offset and clip the bottom — the inspector avoids
+     this by wrapping its panel inside the floating card. Match that. */
+  height: auto;
 }
 .library-card.is-collapsed {
   transform: translateX(-16px);
