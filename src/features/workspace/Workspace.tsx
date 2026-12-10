@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import {
   Activity, Box, Cog, Copy, Database, Download, Gauge, GaugeCircle, Globe2, Keyboard,
-  Ellipsis, ListEnd, Loader2, Magnet, Monitor, Moon, Network, PackageOpen, PanelBottom,
+  Ellipsis, GripVertical, ListEnd, Loader2, Magnet, Monitor, Moon, Network, PackageOpen, PanelBottom,
   PanelLeft, PanelRight, Pause, Play, Plus, Redo2, RotateCcw, Search, Server, ShieldAlert, Sun, Trash2, Undo2, Volume2, VolumeX, Waypoints,
   Workflow, X, Zap, type LucideIcon,
 } from "lucide-react";
@@ -29,6 +29,29 @@ import { applyTheme, getServerThemeSnapshot, getThemeSnapshot, subscribeTheme } 
 import { getServerSoundSnapshot, getSoundSnapshot, isSoundKind, playSound, setSoundEnabled, subscribeSound } from "../../lib/sound";
 import { CanvasErrorBoundary } from "../../components/ui/canvas-boundary";
 import type { NodeSimStats, SimFault, SimResult } from "../../lib/sim/engine";
+
+/** Drag image shaped like the canvas card it will become, instead of the browser's translucent tile ghost. */
+function setLibraryDragImage(e: DragEvent<HTMLElement>, name: string, kind: string) {
+  const preview = document.createElement("div");
+  preview.className = "library-drag-preview";
+  const chip = document.createElement("span");
+  chip.className = "library-drag-preview-chip";
+  const glyph = e.currentTarget.querySelector(".library-item-icon svg");
+  if (glyph) chip.append(glyph.cloneNode(true));
+  const text = document.createElement("span");
+  text.className = "library-drag-preview-text";
+  const title = document.createElement("span");
+  title.className = "library-drag-preview-name";
+  title.textContent = name;
+  const label = document.createElement("span");
+  label.className = "library-drag-preview-kind";
+  label.textContent = kind;
+  text.append(title, label);
+  preview.append(chip, text);
+  document.body.append(preview);
+  e.dataTransfer.setDragImage(preview, 22, 22);
+  requestAnimationFrame(() => preview.remove());
+}
 
 const ICONS: Record<string, LucideIcon> = {
   Monitor, Network, Waypoints, Server, Cog, Zap, Database, Copy, Gauge,
@@ -891,14 +914,18 @@ export default function Workspace() {
                             tabIndex={0}
                             aria-label={`${item.name}. ${item.description}. Activate to add to canvas, or drag onto the canvas.`}
                             title={`${item.name} - ${item.description}`}
-                            onDragStart={(e: DragEvent) => {
+                            onDragStart={(e: DragEvent<HTMLDivElement>) => {
                               e.dataTransfer.setData("application/archflow-component", item.type);
                               e.dataTransfer.setData("application/x-breakscale-node", theirKindFor(item.type) ?? item.type);
                               e.dataTransfer.setData("text/plain", item.type);
                               e.dataTransfer.effectAllowed = "copy";
+                              setLibraryDragImage(e, item.name, category);
+                              e.currentTarget.classList.add("is-dragging");
                             }}
+                            onDragEnd={(e: DragEvent<HTMLDivElement>) => e.currentTarget.classList.remove("is-dragging")}
                             onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); addNodeAtCenter(item.type); } }}
                           >
+                            <span className="library-item-grip" aria-hidden="true"><GripVertical size={14} strokeWidth={1.75} /></span>
                             <span className="library-item-icon" aria-hidden="true"><Icon size={16} strokeWidth={1.75} /></span>
                             <span className="library-item-text">
                               <span className="library-item-name">{item.name}</span>
