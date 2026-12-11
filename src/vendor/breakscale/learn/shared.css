@@ -11,17 +11,58 @@
   --lh-prose: 1.45;
 }
 
-/* Sits at the top of the inspector column; the inspector stacks below it. */
-.lesson-layer .task {
-  top: 64px;
-  right: 12px;
-  width: var(--task-w);
-  align-items: stretch;
-  max-height: calc(100% - 64px - 12px);
+/* A workspace panel at the foot of the inspector column (see .inspector-card). */
+.lesson-panel {
+  position: absolute;
+  z-index: var(--z-panels);
+  inset-inline-end: 12px;
+  inset-block-end: 12px;
+  width: min(var(--insp-w, 300px), 80vw);
+  /* Split with the inspector; it keeps at least 160px above. */
+  height: min(var(--lesson-size, 300px), calc(100% - 64px - 12px - 168px));
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: 16px;
+  background: var(--color-bg-panel);
+  box-shadow: 0 10px 28px rgb(0 0 0 / 0.22);
 }
-.lesson-layer[data-stacked] .task { max-height: 50%; }
-.lesson-layer .task-card { width: 100%; }
-.lesson-layer .num-hero { overflow-wrap: anywhere; }
+.lesson-panel[data-alone] { height: calc(100% - 64px - 12px); }
+.lesson-panel-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.lesson-panel .task {
+  position: static;
+  max-height: none;
+  align-items: stretch;
+}
+.lesson-panel .task-card,
+.lesson-panel .card-float {
+  width: 100%;
+  max-height: none;
+  overflow: visible;
+  gap: 16px;
+  padding: 0 16px 16px;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.lesson-panel .num-hero { overflow-wrap: anywhere; }
+.lesson-panel-body { overflow-x: hidden; }
+.lesson-panel .card-float-head {
+  flex-wrap: wrap;
+  row-gap: 2px;
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+}
+.lesson-panel .card-float-head > * { position: static; }
+.lesson-panel .learn-head-title { white-space: normal; }
 
 :where(.lesson-layer, .ex-root) {
 /* Opt-in halo for controls that sit on a tinted or busy surface. */

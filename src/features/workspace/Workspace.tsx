@@ -84,8 +84,8 @@ function formatTime(ts: number) {
 /* Resizable floating panels: sizes persist locally and drive the shell CSS
    variables every other floating element already reads (--lib-w/--insp-w/--dock-h). */
 const PANEL_SIZES_KEY = "archflow.panel-sizes.v1";
-const PANEL_DEFAULTS = { library: 264, inspector: 300, dock: 256 } as const;
-const PANEL_LIMITS = { library: [200, 380], inspector: [240, 440], dock: [150, 480] } as const;
+const PANEL_DEFAULTS = { library: 264, inspector: 300, dock: 256, lesson: 300 } as const;
+const PANEL_LIMITS = { library: [200, 380], inspector: [240, 440], dock: [150, 480], lesson: [180, 640] } as const;
 type PanelKind = keyof typeof PANEL_DEFAULTS;
 
 function clampPanelSize(kind: PanelKind, value: number) {
@@ -284,7 +284,7 @@ export default function Workspace() {
     const startY = event.clientY;
     const start = panelSizes[kind];
     const shell = shellRef.current;
-    const varName = kind === "library" ? "--lib-w" : kind === "inspector" ? "--insp-w" : "--dock-h";
+    const varName = kind === "library" ? "--lib-w" : kind === "inspector" ? "--insp-w" : kind === "lesson" ? "--lesson-size" : "--dock-h";
     let last = start;
     let finished = false;
     // Capture on the handle itself: without it, releasing outside the window
@@ -454,7 +454,7 @@ export default function Workspace() {
 
   const [runKey, setRunKey] = useState(0);
   const [lessonPickerSignal, setLessonPickerSignal] = useState(0);
-  const [lessonHeight, setLessonHeight] = useState(0);
+  const [lessonActive, setLessonActive] = useState(false);
   const learnHost = useMemo<LearnHost>(() => ({
     install: (t) => {
       useWorkspaceStore.getState().replaceDocument(documentFromTopology(t, "Lesson design"));
@@ -699,7 +699,7 @@ export default function Workspace() {
 
   return (
     <TooltipProvider delay={500} closeDelay={0}>
-      <div ref={shellRef} className="workspace-shell" style={{ "--lib-w": libraryCollapsed ? "0px" : `${panelSizes.library}px`, "--insp-w": inspectorHidden && !lessonHeight ? "0px" : `${panelSizes.inspector}px`, "--insp-size": `${panelSizes.inspector}px`, "--lesson-h": lessonHeight ? `${Math.ceil(lessonHeight) + 8}px` : "0px", "--dock-h": bottomCollapsed ? "52px" : `${panelSizes.dock + 12}px` } as CSSProperties}>
+      <div ref={shellRef} className="workspace-shell" style={{ "--lib-w": libraryCollapsed ? "0px" : `${panelSizes.library}px`, "--insp-w": inspectorHidden && !lessonActive ? "0px" : `${panelSizes.inspector}px`, "--insp-size": `${panelSizes.inspector}px`, "--lesson-size": `${panelSizes.lesson}px`, "--lesson-h": lessonActive ? "calc(min(var(--lesson-size), 100% - 244px) + 8px)" : "0px", "--dock-h": bottomCollapsed ? "52px" : `${panelSizes.dock + 12}px` } as CSSProperties}>
         <a className="skip-link" href="#canvas-region">Skip to canvas</a>
 
 
@@ -751,7 +751,7 @@ export default function Workspace() {
                     )}
                   />
                   </CanvasErrorBoundary>
-                  <LessonLayer host={learnHost} pickerSignal={lessonPickerSignal} stacked={!inspectorHidden} onHeight={setLessonHeight} />
+                  <LessonLayer host={learnHost} pickerSignal={lessonPickerSignal} onActiveChange={setLessonActive} alone={inspectorHidden} heightHandle={panelHandle("lesson", "panel-resize-embedded-h", "Resize split between inspector and lesson", "horizontal")} widthHandle={panelHandle("inspector", "panel-resize-embedded-v panel-resize-at-start", "Resize right panels", "vertical")} />
                   <div className="canvas-topbar">
                     <div className="canvas-topbar-group brand-group">
                       <span className="brand-mark" aria-hidden="true"><Workflow size={20} /></span>
