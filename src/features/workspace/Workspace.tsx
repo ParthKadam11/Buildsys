@@ -949,15 +949,16 @@ export default function Workspace() {
                       ) : items.map((item) => {
                         const Icon = componentIcon(item.type);
                         return (
-                          <div
+                          <button
                             key={item.type}
+                            type="button"
+                            data-sound="add"
                             className="library-item"
                             draggable
-                            role="button"
-                            tabIndex={0}
                             aria-label={`${item.name}. ${item.description}. Activate to add to canvas, or drag onto the canvas.`}
                             title={`${item.name} - ${item.description}`}
-                            onDragStart={(e: DragEvent<HTMLDivElement>) => {
+                            onClick={() => addNodeAtCenter(item.type)}
+                            onDragStart={(e: DragEvent<HTMLButtonElement>) => {
                               e.dataTransfer.setData("application/archflow-component", item.type);
                               e.dataTransfer.setData("application/x-breakscale-node", theirKindFor(item.type) ?? item.type);
                               e.dataTransfer.setData("text/plain", item.type);
@@ -965,25 +966,15 @@ export default function Workspace() {
                               setLibraryDragImage(e, item.name, category);
                               e.currentTarget.classList.add("is-dragging");
                             }}
-                            onDragEnd={(e: DragEvent<HTMLDivElement>) => e.currentTarget.classList.remove("is-dragging")}
-                            onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); addNodeAtCenter(item.type); } }}
+                            onDragEnd={(e: DragEvent<HTMLButtonElement>) => e.currentTarget.classList.remove("is-dragging")}
                           >
-                            <span className="library-item-icon" aria-hidden="true"><Icon size={16} strokeWidth={1.75} /></span>
+                            <span className="library-item-icon" aria-hidden="true"><Icon size={18} strokeWidth={1.75} /></span>
                             <span className="library-item-text">
                               <span className="library-item-name">{item.name}</span>
                               <span className="library-item-desc">{item.description}</span>
                             </span>
-                            <button
-                              type="button"
-                              data-sound="add"
-                              className="ui-icon-button library-add"
-                              aria-label={`Add ${item.name} to canvas`}
-                              title={`Add ${item.name} to canvas`}
-                              onClick={() => addNodeAtCenter(item.type)}
-                            >
-                              <Plus size={16} aria-hidden="true" />
-                            </button>
-                          </div>
+                            <span className="library-add-indicator" aria-hidden="true"><Plus size={14} strokeWidth={2} /></span>
+                          </button>
                         );
                       })}
                     </section>
