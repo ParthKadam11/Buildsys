@@ -454,6 +454,7 @@ export default function Workspace() {
 
   const [runKey, setRunKey] = useState(0);
   const [lessonPickerSignal, setLessonPickerSignal] = useState(0);
+  const [lessonHeight, setLessonHeight] = useState(0);
   const learnHost = useMemo<LearnHost>(() => ({
     install: (t) => {
       useWorkspaceStore.getState().replaceDocument(documentFromTopology(t, "Lesson design"));
@@ -698,7 +699,7 @@ export default function Workspace() {
 
   return (
     <TooltipProvider delay={500} closeDelay={0}>
-      <div ref={shellRef} className="workspace-shell" style={{ "--lib-w": libraryCollapsed ? "0px" : `${panelSizes.library}px`, "--insp-w": inspectorHidden ? "0px" : `${panelSizes.inspector}px`, "--dock-h": bottomCollapsed ? "52px" : `${panelSizes.dock + 12}px` } as CSSProperties}>
+      <div ref={shellRef} className="workspace-shell" style={{ "--lib-w": libraryCollapsed ? "0px" : `${panelSizes.library}px`, "--insp-w": inspectorHidden && !lessonHeight ? "0px" : `${panelSizes.inspector}px`, "--insp-size": `${panelSizes.inspector}px`, "--lesson-h": lessonHeight ? `${Math.ceil(lessonHeight) + 8}px` : "0px", "--dock-h": bottomCollapsed ? "52px" : `${panelSizes.dock + 12}px` } as CSSProperties}>
         <a className="skip-link" href="#canvas-region">Skip to canvas</a>
 
 
@@ -750,7 +751,7 @@ export default function Workspace() {
                     )}
                   />
                   </CanvasErrorBoundary>
-                  <LessonLayer host={learnHost} pickerSignal={lessonPickerSignal} />
+                  <LessonLayer host={learnHost} pickerSignal={lessonPickerSignal} stacked={!inspectorHidden} onHeight={setLessonHeight} />
                   <div className="canvas-topbar">
                     <div className="canvas-topbar-group brand-group">
                       <span className="brand-mark" aria-hidden="true"><Workflow size={20} /></span>
@@ -1388,7 +1389,6 @@ function Inspector(props: {
 
         <AccordionSection title="Learning" defaultOpen>
           <div className="learning-content">
-            <p className="inspector-copy">New to {definition.name}? Start here — what it is, why you would use it, and how it behaves under load.</p>
             <div className="learning-group"><SurfaceLabel>What it is</SurfaceLabel><p>{definition.learning.what}</p></div>
             <div className="learning-group"><SurfaceLabel>Why use it</SurfaceLabel><p>{definition.learning.why}</p></div>
             <div className="learning-group"><SurfaceLabel>How it behaves</SurfaceLabel><p>{definition.learning.behavior}</p></div>

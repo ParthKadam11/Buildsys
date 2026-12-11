@@ -162,11 +162,12 @@ component inside a `<foreignObject>` (`NodeView` in
 spacing comes from CSS flex/grid instead of hand-tuned SVG baselines. Card size
 is 216×104 world units at every zoom; content never resizes the card.
 
-**Compact by default, drawer on demand.** The resting card shows only the
+**Expanded by default, collapsible per card.** The compact card shows the
 header (chip, name, kind, instance badge, health mark), the primary readout
-and one 4px load meter. A chevron in the header’s top-right corner (an SVG
+and one 4px load meter. While a run has data, every card also opens its drawer
+by default. A chevron in the header’s top-right corner (an SVG
 `role="button"` with `aria-expanded`, Enter/Space, and its own pointerdown so
-it never starts a drag) opens a 120px drawer under the card holding the trend
+it never starts a drag) collapses or reopens the 120px drawer holding the trend
 (sparkline, unit strip or queue vessel at full inner width), the secondary
 figures, and the util/queue/p95/done stats. The drawer hangs below the node’s
 geometry: ports, hit-testing and layout still use the 104px card, and an

@@ -7187,9 +7187,9 @@ export default function Canvas({
 
   const detail: 0 | 1 | 2 = view.k >= DETAIL_ZOOM ? 2 : view.k >= MINIMAL_ZOOM ? 1 : 0;
   const glance = glanceScale(view.k);
-  const [expandedIds, setExpandedIds] = useState<ReadonlySet<string>>(() => new Set());
+  const [collapsedIds, setCollapsedIds] = useState<ReadonlySet<string>>(() => new Set());
   const onToggleExpand = useCallback((id: string) => {
-    setExpandedIds((prev) => {
+    setCollapsedIds((prev) => {
       const next = new Set(prev);
       if (!next.delete(id)) next.add(id);
       return next;
@@ -7625,13 +7625,13 @@ export default function Canvas({
 
             <g className="cv-nodes">
               {[
-                ...topology.nodes.filter((n) => !expandedIds.has(n.id)),
-                ...topology.nodes.filter((n) => expandedIds.has(n.id)),
+                ...topology.nodes.filter((n) => collapsedIds.has(n.id)),
+                ...topology.nodes.filter((n) => !collapsedIds.has(n.id)),
               ].map((n) => (
                 <NodeView
                   key={n.id}
                   node={n}
-                  expanded={expandedIds.has(n.id)}
+                  expanded={!collapsedIds.has(n.id)}
                   onToggleExpand={onToggleExpand}
                   stats={snapshot?.nodes[n.id] ?? null}
                   spark={spark?.get(n.id)}

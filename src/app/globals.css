@@ -1984,6 +1984,7 @@ kbd,
 
 .inspector-card {
   inset-inline-end: 12px;
+  inset-block-start: calc(64px + var(--lesson-h, 0px));
   width: min(var(--insp-w, 300px), 80vw);
   overflow: hidden;
   border: 1px solid var(--color-border);

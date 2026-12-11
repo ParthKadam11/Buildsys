@@ -2,7 +2,7 @@ import type { ArchflowEdge, ArchflowNode, WorkspaceDocument } from "./domain";
 
 /** Grid pitch for 216×104 cards: a 64px horizontal and 56px vertical gutter. */
 const COL = 280;
-const ROW = 160;
+const ROW = 260;
 const at = (col: number, row: number) => ({ x: 80 + col * COL, y: 80 + row * ROW });
 
 export function createExampleArchitecture(): WorkspaceDocument {

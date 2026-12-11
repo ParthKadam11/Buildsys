@@ -57,6 +57,10 @@ export function ourTypeForTheirKind(kind: string): string | undefined {
   return THEIRS_TO_OURS[kind];
 }
 
+/** Upstream lesson layouts use a 250×130 pitch; Archflow's expanded card is 216×224. */
+const LESSON_X_STRETCH = 1.12;
+const LESSON_Y_STRETCH = 1.9;
+
 /**
  * A Breakscale topology as an Archflow document, lossless for the engine:
  * each node keeps its exact vendor config in `config.bsConfig`, which
@@ -69,7 +73,7 @@ export function documentFromTopology(t: Topology, name: string): WorkspaceDocume
     nodes: t.nodes.map((n) => ({
       id: n.id,
       type: "archflow",
-      position: { x: n.x, y: n.y },
+      position: { x: Math.round(n.x * LESSON_X_STRETCH), y: Math.round(n.y * LESSON_Y_STRETCH) },
       data: {
         registryType: THEIRS_TO_OURS[n.kind] ?? "server",
         label: n.label,

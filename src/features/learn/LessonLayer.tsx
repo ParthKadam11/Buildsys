@@ -9,7 +9,7 @@
  * settings, inject a fault) and the live topology/snapshot it judges.
  */
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import "@/vendor/breakscale/learn/shared.css";
 import { LearnCard } from "../../vendor/breakscale/learn/interview/LearnCard";
 import { LearnPicker } from "../../vendor/breakscale/learn/interview/LearnPicker";
@@ -20,11 +20,31 @@ export interface LessonLayerProps {
   host: LearnHost;
   /** Bumped by the workspace to open the lesson picker. */
   pickerSignal: number;
+  /** The inspector is open below the card, so the card takes half the column. */
+  stacked: boolean;
+  /** Reports the card's height (0 when no lesson) so the inspector can sit below it. */
+  onHeight: (px: number) => void;
 }
 
-export function LessonLayer({ host, pickerSignal }: LessonLayerProps) {
+export function LessonLayer({ host, pickerSignal, stacked, onHeight }: LessonLayerProps) {
   const { topology, snapshot } = useLiveFeed();
   const learn = useLearn(host, topology, snapshot, false);
+  const layerRef = useRef<HTMLDivElement>(null);
+  const isActive = Boolean(learn.active);
+
+  useEffect(() => {
+    const card = layerRef.current?.querySelector(".task");
+    if (!isActive || !card) {
+      onHeight(0);
+      return;
+    }
+    const ro = new ResizeObserver(() => onHeight(card.getBoundingClientRect().height));
+    ro.observe(card);
+    return () => {
+      ro.disconnect();
+      onHeight(0);
+    };
+  }, [isActive, onHeight]);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [seenSignal, setSeenSignal] = useState(pickerSignal);
   if (pickerSignal !== seenSignal) {
@@ -35,7 +55,7 @@ export function LessonLayer({ host, pickerSignal }: LessonLayerProps) {
   return (
     <>
       {learn.active ? (
-        <div className="lesson-layer">
+        <div ref={layerRef} className="lesson-layer" data-stacked={stacked || undefined}>
           <LearnCard
             state={learn.active}
             learn={learn}

@@ -1,15 +1,27 @@
 /* Shared Breakscale primitives (card-float, btn, pill, num) from upstream src/index.css, scoped to the learning surfaces. */
 .lesson-layer {
-  --task-w: 340px;
+  --task-w: min(var(--insp-size, 300px), 80vw);
   --task-phone-h: 260px;
   --learn-phone-h: 46vh;
-  --ins-w: var(--insp-w, 0px);
+  --fs-base: 13px;
+  --fs-num: 14px;
+  --fs-lg: 15px;
+  --fs-hero: 20px;
+  --lh-base: 1.45;
+  --lh-prose: 1.45;
 }
 
+/* Sits at the top of the inspector column; the inspector stacks below it. */
 .lesson-layer .task {
-  right: calc(var(--ins-w) + var(--sp-3) * 2);
-  max-height: calc(100% - var(--bar-clear) - 32px - var(--dock-h, 52px) - var(--sp-3) * 2);
+  top: 64px;
+  right: 12px;
+  width: var(--task-w);
+  align-items: stretch;
+  max-height: calc(100% - 64px - 12px);
 }
+.lesson-layer[data-stacked] .task { max-height: 50%; }
+.lesson-layer .task-card { width: 100%; }
+.lesson-layer .num-hero { overflow-wrap: anywhere; }
 
 :where(.lesson-layer, .ex-root) {
 /* Opt-in halo for controls that sit on a tinted or busy surface. */

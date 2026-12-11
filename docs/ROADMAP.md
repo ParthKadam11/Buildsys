@@ -25,8 +25,8 @@ just by being listed.
   Breakscale's learning path, example tasks, tour, find-the-problem,
   what-happened log, challenges, and glossary are vendored under
   `src/vendor/breakscale/learn` and `content/` but not hosted yet. The lesson
-  card can cover part of the diagram, because the canvas fit does not reserve
-  room for it.
+  card sits at the top of the inspector column (half its height when the
+  inspector is open), and lesson layouts are stretched to fit expanded cards.
 - **Shareable runs:** saved-design links that replay a seeded run (upstream
   has a share/ system that is not vendored today).
 - **Housekeeping:** delete the legacy XYFlow prototype
