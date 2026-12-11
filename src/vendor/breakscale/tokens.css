@@ -281,15 +281,17 @@
   /* Requests drawn moving along the wires. One colour per way a call can
      end. Aliases, so the dark theme follows on its own; they are graphics,
      held to 3:1 on the canvas and on every section tint a wire can cross
-     (theme.contrast.test.ts). Got through stays neutral on purpose: it is
-     most of the traffic, and the colours are kept for what went wrong. */
-  --flow-ok: var(--line-5);
+     (theme.contrast.test.ts).
+     Archflow patch: traffic-light semantics instead of upstream's neutral
+     ok — green got through, yellow caution (refused at the door, retried,
+     still pending), red failed or lost. The mark tokens are the measured
+     >=3:1 graphics variants in both themes above/below. */
+  --flow-ok: var(--ok-mark);
   --flow-fail: var(--danger-mark);
   --flow-retry: var(--warn-mark);
-  --flow-refused: var(--cat-violet);
-  --flow-lost: var(--cat-blue);
-  /* Smaller as well as lighter, since it sits close to --flow-ok. */
-  --flow-pending: var(--line-4);
+  --flow-refused: var(--warn-mark);
+  --flow-lost: var(--danger-mark);
+  --flow-pending: var(--warn-mark);
 
   /* ==========================================================================
      PER-KIND COLOUR SYSTEM — the heart of the redesign.
