@@ -178,15 +178,20 @@ function spawn(L: LoopState, li: number, s: number, k: number): boolean {
   return true;
 }
 
-/** Fill a lane that just became visible or busy, so it does not start empty. */
+/** Fill a lane that just became visible or busy, so it does not start empty.
+ * Archflow patch: cap the seeded dots per lane — filling the whole wire at
+ * once reads as orbs appearing from nowhere; the emitter refills naturally
+ * within a second at any real rate. */
 function seed(L: LoopState, li: number, k: number): void {
   const lane = L.lanes[li];
   if (lane.emit <= 0) return;
   const gap = lane.speed / k / lane.emit;
   // Phase from the lane's own fractional emission, so seeding does not put
   // a dot exactly at the source every time.
+  let seeded = 0;
   for (let s = lane.acc * gap; s < lane.track.length; s += gap) {
     if (!spawn(L, li, s, k)) return;
+    if (++seeded >= 8) return;
   }
 }
 
@@ -478,7 +483,15 @@ export const TrafficDots = memo(function TrafficDots({
       last = now;
       const k = loop.view.k;
       const paused = now - loop.clockWall > PAUSE_AFTER_MS;
-      if (!paused) step(loop, dt, k);
+      if (!paused) {
+        step(loop, dt, k);
+      } else if (loop.count > 0) {
+        // Archflow patch: when the sim stalls, retire the dots instead of
+        // freezing them mid-wire forever — stale orbs with no traffic
+        // behind them read as noise. Fresh rates on resume re-seed.
+        loop.count = 0;
+        loop.dirty = true;
+      }
       if (!paused || loop.dirty || k !== loop.drawnK) draw(loop, k, paths);
     };
     raf = requestAnimationFrame(frame);
