@@ -32,19 +32,16 @@ import type {
 import {
   ICON_BOX,
   ICON_STROKE,
-  KIND_GROUPS,
   KIND_ICON,
   KIND_NAME,
   NODE_DND_MIME,
   cellStrip,
-  groupOfKind,
   stackBadge,
   stackLayers,
 } from './nodeVisuals';
 import { behaviourFor } from '../sim/behaviour';
 import {
   formatCount,
-  formatElapsed,
   formatMs,
   formatPct,
   formatRate,
@@ -129,7 +126,6 @@ import { rawLine, useLineStates, type LineState } from './lineHold';
 import { useReducedMotion } from '../useReducedMotion';
 import { useKeyboardConnect } from './useKeyboardConnect';
 import { shortcutLabel } from '../modKey';
-import { useLedgerFit } from './useLedgerFit';
 import './Canvas.css';
 
 /* ------------------------------------------------------------------ *
@@ -6946,32 +6942,6 @@ export default function Canvas({
     return m;
   }, [topology.nodes]);
 
-  /**
-   * What the design is made of, by category: "4 traffic, 7 compute, 3 data".
-   *
-   * The total says how big a diagram is; the breakdown says what kind of
-   * system it is, which is what a reader is trying to work out about a
-   * reconstruction they did not build themselves.
-   *
-   * Groups print in taxonomy order, not by size, so the line matches the
-   * order of the rail and does not reshuffle itself every time a node is
-   * dropped. Empty groups are left out: eleven of the twenty-three examples
-   * touch only three of the six, and "0 messaging" on a three-box chain is
-   * noise. The group's `id` is the name printed, because "specialised
-   * stores" is too long for a corner that also has to hold two totals and a
-   * clock.
-   */
-  const nodeGroupSummary = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const n of topology.nodes) {
-      const group = groupOfKind(n.kind);
-      if (group) counts.set(group.id, (counts.get(group.id) ?? 0) + 1);
-    }
-    return KIND_GROUPS.filter((g) => counts.has(g.id))
-      .map((g) => `${counts.get(g.id)} ${g.id}`)
-      .join(', ');
-  }, [topology.nodes]);
-
   const spotNode = spotlightId ? (nodeById.get(spotlightId) ?? null) : null;
 
   /* A correctness mark is the moment a replay is about. When one appears,
@@ -7234,8 +7204,6 @@ export default function Canvas({
       return next;
     });
   }, []);
-  const ledgerRef = useRef<HTMLDivElement | null>(null);
-  useLedgerFit(ledgerRef, topology.nodes.length > 0);
   const showEdgeLabels = view.k >= 1;
 
   /**
@@ -7500,8 +7468,6 @@ export default function Canvas({
     // thin out at the same zoom the nodes stop showing their numbers.
     opacity: view.k < MINIMAL_ZOOM ? 0 : view.k < DETAIL_ZOOM ? 0.5 : 1,
   };
-
-  const elapsed = snapshot ? snapshot.system.timeMs / 1000 : 0;
 
   /** The node being renamed in place, or null. Deleting it (or loading a
    *  preset over it) unmounts the editor without committing, by lookup. */
@@ -7914,35 +7880,10 @@ export default function Canvas({
 
       {topology.nodes.length === 0 && <EmptyCanvas actions={emptyActions} />}
 
-      {/* Status ledger. A corner carrying a true number stops reading as
-          dead space. */}
-      {topology.nodes.length > 0 && (
-        /* Zoom is deliberately NOT here: the zoom control sits a few pixels
-           away and already states it, and a fact printed twice on one
-           surface reads as an oversight. */
-        <div ref={ledgerRef} className="cv-ledger" aria-hidden="true">
-          <span>
-            {topology.nodes.length}{' '}
-            {topology.nodes.length === 1 ? 'component' : 'components'}
-          </span>
-          {/* The breakdown elaborates the total above it, so it sits next to
-              it rather than at the end. Commas inside one span, not the flex
-              gap: the gap separates FACTS, and split across spans "4 traffic
-              7 compute" would read as two more of them. A comma inherits
-              --text-faint from the text around it, so it carries none of the
-              contrast problem the old "·" separator did. */}
-          <span className="cv-ledger-groups">{nodeGroupSummary}</span>
-          <span>
-            {topology.edges.length}{' '}
-            {topology.edges.length === 1 ? 'connection' : 'connections'}
-          </span>
-          {/* Named, so a bare "3.4s" in the corner reads as the run's own
-              clock rather than as some request's latency. */}
-          <span className="cv-ledger-clock">
-            Time <span className="cv-ledger-time">{formatElapsed(elapsed)}</span>
-          </span>
-        </div>
-      )}
+      {/* Archflow patch: the upstream status ledger (component/connection
+          counts, category breakdown, run clock) is removed from the canvas.
+          Counts remain in the shell dock; the run clock now lives in the
+          topbar transport metrics. */}
 
       <p className="sr-only" role="status">
         {keyLink ? '' : keyLinkSaid}

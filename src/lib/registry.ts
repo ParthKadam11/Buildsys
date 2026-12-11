@@ -106,6 +106,10 @@ export const componentRegistry: readonly ComponentDefinition[] = [
     learning: { what: "A helper that runs next to each service.", why: "Handles retries, TLS, and metrics without app code.", behavior: "Every call in and out passes through it.", useCases: ["Service meshes", "mTLS", "Traffic shaping"], pros: ["Consistent policy", "No code changes"], cons: ["Extra hop per call", "Resource overhead"], performance: "Adds a small delay to each call.", failureScenarios: ["Misconfigured retries amplify load", "Proxy crash takes the service offline"], realExamples: ["Envoy sidecars in a service mesh"] },
   },
   {
+    type: "cron-scheduler", name: "Cron Scheduler", category: "Compute", icon: "Clock", description: "Triggers jobs on a fixed schedule.", configSchema: "generic", defaultConfig: {},
+    learning: { what: "Starts jobs on a schedule.", why: "Runs reports, cleanups, and syncs automatically.", behavior: "Fires jobs at set times.", useCases: ["Nightly reports", "Data cleanup", "Billing runs"], pros: ["Simple", "Predictable"], cons: ["Creates bursts on the hour", "Missed runs need handling"], performance: "Many jobs at the same time cause load spikes.", failureScenarios: ["Every job firing at midnight", "Overlapping runs"], realExamples: ["A nightly invoice generation job"] },
+  },
+  {
     type: "bulkhead", name: "Bulkhead", category: "Reliability", icon: "Columns3", description: "Isolates capacity so one caller cannot starve others.", configSchema: "generic", defaultConfig: {},
     learning: { what: "Gives each caller its own share of capacity.", why: "One slow caller can't starve the others.", behavior: "Splits slots into separate pools.", useCases: ["Per-tenant isolation", "Per-dependency thread pools"], pros: ["Contains failures", "Protects critical paths"], cons: ["Idle reserved capacity", "Sizing needs tuning"], performance: "Idle pools can't lend capacity to busy ones.", failureScenarios: ["Pools sized too small reject healthy traffic"], realExamples: ["Separate connection pools for payments and search"] },
   },

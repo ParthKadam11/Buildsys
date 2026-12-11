@@ -6,7 +6,7 @@ import {
   Ellipsis, GraduationCap, ListEnd, Loader2, Magnet, Monitor, Moon, Network, PackageOpen, PanelBottom,
   PanelLeft, PanelRight, Pause, Play, Plus, Redo2, RotateCcw, Search, Server, ShieldAlert, Sun, Trash2, Undo2, Volume2, VolumeX, Waypoints,
   Workflow, X, Zap, Scaling, Earth, Grid3x3, Share2, Snowflake, Sparkles, Radio, Cable, Container,
-  Columns3, RotateCw, Film, Cloud, PenLine, TrendingDown, type LucideIcon,
+  Clock, Columns3, RotateCw, Film, Cloud, PenLine, TrendingDown, type LucideIcon,
 } from "lucide-react";
 import type { ArchflowEdge, ArchflowNode, ComponentDefinition, WorkspaceDocument } from "../../lib/domain";
 import { componentCategories } from "../../lib/domain";
@@ -17,6 +17,7 @@ import { createArchflowEdge, createNodeFromRegistry, duplicateSelectedNodes, isV
 import { useWorkspaceStore } from "../../store/workspace";
 import { BreakscaleAdapter, ourTypeForTheirKind, theirKindFor, type BreakscaleHandle, type BsMetrics } from "../canvas/BreakscaleAdapter";
 import { defaultConfig } from "../../vendor/breakscale/sim/presets";
+import { formatElapsed } from "../../vendor/breakscale/components/format";
 import type { LearnHost } from "../../vendor/breakscale/learn/interview/useLearn";
 import { documentFromTopology } from "../../lib/sim/topology";
 import { LessonLayer } from "../learn/LessonLayer";
@@ -61,7 +62,7 @@ const ICONS: Record<string, LucideIcon> = {
   Monitor, Network, Waypoints, Server, Cog, Zap, Database, Copy, Gauge,
   ListEnd, Workflow, PackageOpen, Globe2, GaugeCircle, ShieldAlert, Box,
   Scaling, Earth, Grid3x3, Activity, Share2, Snowflake, Sparkles, Radio, Cable, Container,
-  Columns3, RotateCw, Film, Cloud, PenLine, TrendingDown, Search,
+  Clock, Columns3, RotateCw, Film, Cloud, PenLine, TrendingDown, Search,
 };
 
 export function componentIcon(type: string): LucideIcon {
@@ -850,6 +851,10 @@ export default function Workspace() {
                       <span className="transport-metric" title="Requests lost per second">
                         <span className="transport-label">Lost</span>
                         <strong className="code-value" data-alert={!!bsMetrics && bsMetrics.totalFailed > 0}>{bsMetrics ? <>{Math.round(bsMetrics.totalFailed / Math.max(0.1, bsMetrics.timeMs / 1000))}<span className="transport-unit">/s</span></> : "—"}</strong>
+                      </span>
+                      <span className="transport-metric" title="Simulation elapsed time">
+                        <span className="transport-label">Time</span>
+                        <strong className="code-value">{bsMetrics ? formatElapsed(bsMetrics.timeMs / 1000) : "—"}</strong>
                       </span>
                     </div>
                     <div className="transport-controls">

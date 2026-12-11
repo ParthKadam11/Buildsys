@@ -2055,16 +2055,8 @@ kbd,
 }
 
 /* Vendor canvas chrome lives inside the full-bleed canvas: without this the
-   ledger hides under the library card and the zoom cluster under the
-   inspector. Both lift above the bottom dock, inside the between-cards zone. */
-.canvas-region .cv-ledger {
-  inset-inline-start: calc(var(--lib-w, 264px) + 24px);
-  inset-block-end: calc(var(--dock-h, 252px) + 12px);
-  bottom: calc(var(--dock-h, 252px) + 12px);
-  max-width: max(180px, calc(100% - var(--lib-w, 264px) - var(--insp-w, 300px) - 215px));
-  overflow: hidden;
-}
-
+   zoom cluster hides under the inspector. It lifts above the bottom dock,
+   inside the between-cards zone. */
 .canvas-region .cv-zoom {
   inset-inline-end: calc(var(--insp-w, 300px) + 24px);
   inset-block-end: calc(var(--dock-h, 252px) + 12px);

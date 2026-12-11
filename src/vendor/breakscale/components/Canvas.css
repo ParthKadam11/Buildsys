@@ -1595,63 +1595,6 @@
   pointer-events: none;
 }
 
-/* Status ledger. Bottom-left, carrying four true numbers. */
-.cv-ledger {
-  position: absolute;
-  /* Inset past the 32px metrics toggle the shell floats in this corner
-     (.stage-toggle-metrics in App.css), plus the same gap again, so the
-     two never overlap at any strip state. */
-  left: calc(var(--sp-3) + 32px + var(--sp-3));
-  bottom: var(--sp-3);
-  /* The toggle's height, so the two read as one row: the ledger text
-     centres on the button beside it instead of hanging below its middle. */
-  min-height: 32px;
-  display: flex;
-  align-items: center;
-  /* The four facts are separated by SPACE, not by punctuation. A `·` glyph
-     between them was a real text node measuring 2.12:1 against the canvas —
-     a WCAG failure carrying no information at all. This gap separates them
-     just as clearly and leaves nothing that can fail. */
-  gap: var(--sp-3);
-  font-size: var(--fs-sm);
-  font-variant-numeric: tabular-nums;
-  font-feature-settings: 'tnum' 1;
-  white-space: nowrap;
-  color: var(--text-faint);
-  pointer-events: none;
-
-  /* A surface of its own, because this text floats OVER the canvas and a node
-     panned underneath it left both unreadable: two sets of glyphs at similar
-     weight occupying the same pixels. The other floating chrome in this corner
-     (the metrics toggle, the zoom cluster) already sits on --surface, so the
-     ledger was the one overlay asserting it could be read against anything.
-     Padding and radius match the 32px controls beside it so the row reads as
-     one strip rather than a label that happens to be nearby. */
-  padding: 0 var(--sp-3);
-  border-radius: var(--r-btn);
-  background: var(--surface);
-  border: var(--bw) solid var(--border);
-}
-
-/* The category breakdown drops out well before the phone breakpoint, because
-   it is by far the longest thing in this row and it runs INTO the zoom
-   cluster rather than off the screen.
-
-   Measured in the browser rather than estimated. The widest breakdown any
-   example produces is Discord's "6 traffic, 9 compute, 1 data, 2 stores,
-   2 messaging, 1 control", which takes the ledger to 737px, ending at x=1029.
-   The zoom cluster sits 181px in from the right edge, so the two meet at a
-   viewport of 1210px. 1240 leaves a little room rather than sitting on the
-   number. Above it the row is comfortable at every width up to 2560.
-
-   The totals stay at every size. They are what a reader glances at; the
-   breakdown is the elaboration, so it is the right thing to lose first. */
-@media (max-width: 1240px) {
-  .cv-ledger-groups {
-    display: none;
-  }
-}
-
 /* The contextual hint line: top centre, in the slot the armed-link
    instruction also uses, so the two never stack. Quiet text straight on the
    canvas, no border, no surface, no motion — guidance, not chrome.
@@ -2683,13 +2626,6 @@
     display: none;
   }
 
-  .cv-ledger {
-    gap: var(--sp-3);
-  }
-
-  .cv-ledger-clock {
-    display: none;
-  }
 }
 
 /* A coarse pointer means the mouse hints are wrong whatever the window size:
