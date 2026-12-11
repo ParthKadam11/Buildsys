@@ -36,7 +36,6 @@ export const OUR_TO_THEIRS: Record<string, NodeKind> = {
   "pub-sub": "pubsub",
   "websocket-gateway": "websocket",
   sidecar: "sidecar",
-  "cron-scheduler": "cron",
   bulkhead: "bulkhead",
   "retry-queue": "retryqueue",
   transcoder: "transcoder",

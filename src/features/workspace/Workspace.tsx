@@ -6,7 +6,7 @@ import {
   Ellipsis, GraduationCap, ListEnd, Loader2, Magnet, Monitor, Moon, Network, PackageOpen, PanelBottom,
   PanelLeft, PanelRight, Pause, Play, Plus, Redo2, RotateCcw, Search, Server, ShieldAlert, Sun, Trash2, Undo2, Volume2, VolumeX, Waypoints,
   Workflow, X, Zap, Scaling, Earth, Grid3x3, Share2, Snowflake, Sparkles, Radio, Cable, Container,
-  Clock, Columns3, RotateCw, Film, Cloud, PenLine, TrendingDown, type LucideIcon,
+  Columns3, RotateCw, Film, Cloud, PenLine, TrendingDown, type LucideIcon,
 } from "lucide-react";
 import type { ArchflowEdge, ArchflowNode, ComponentDefinition, WorkspaceDocument } from "../../lib/domain";
 import { componentCategories } from "../../lib/domain";
@@ -61,7 +61,7 @@ const ICONS: Record<string, LucideIcon> = {
   Monitor, Network, Waypoints, Server, Cog, Zap, Database, Copy, Gauge,
   ListEnd, Workflow, PackageOpen, Globe2, GaugeCircle, ShieldAlert, Box,
   Scaling, Earth, Grid3x3, Activity, Share2, Snowflake, Sparkles, Radio, Cable, Container,
-  Clock, Columns3, RotateCw, Film, Cloud, PenLine, TrendingDown, Search,
+  Columns3, RotateCw, Film, Cloud, PenLine, TrendingDown, Search,
 };
 
 export function componentIcon(type: string): LucideIcon {
