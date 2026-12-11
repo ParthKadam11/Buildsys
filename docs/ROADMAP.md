@@ -8,7 +8,7 @@ just by being listed.
 
 - Canvas-first workspace (Next.js App Router) with floating resizable panels,
   dark + light themes, and shared Base UI primitives.
-- Registry-driven library (15 components), typed inspector configuration
+- Registry-driven library (33 components, one per Breakscale simulator kind), typed inspector configuration
   mirroring the vendor knobs, and learning-first inspector.
 - Vendored BreakScale canvas + engine: live simulation (play/pause/reset,
   speed model, fault injection, traffic dots, sparklines), close-to-upstream

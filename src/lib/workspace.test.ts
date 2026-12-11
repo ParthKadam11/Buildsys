@@ -3,6 +3,7 @@ import { workspaceDocumentSchema } from "./domain";
 import { createExampleArchitecture } from "./example";
 import { componentRegistry, getComponentDefinition } from "./registry";
 import { LocalWorkspaceStorage } from "./storage";
+import { theirKindFor } from "./sim/topology";
 import { createNodeFromRegistry, duplicateSelectedNodes, isValidConnection } from "./workspace-actions";
 import { useWorkspaceStore } from "../store/workspace";
 
@@ -26,8 +27,8 @@ describe("component registry", () => {
     }
   });
 
-  it("keeps AI Infrastructure reserved with no entries yet", () => {
-    expect(componentRegistry.filter((c) => c.category === "AI Infrastructure")).toHaveLength(0);
+  it("maps every registered component to a simulator kind", () => {
+    expect(componentRegistry.filter((c) => !theirKindFor(c.type)).map((c) => c.type)).toEqual([]);
   });
 });
 

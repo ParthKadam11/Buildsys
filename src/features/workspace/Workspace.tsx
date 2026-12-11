@@ -5,7 +5,8 @@ import {
   Activity, Box, Cog, Copy, Database, Download, Gauge, GaugeCircle, Globe2, Keyboard,
   Ellipsis, GripVertical, ListEnd, Loader2, Magnet, Monitor, Moon, Network, PackageOpen, PanelBottom,
   PanelLeft, PanelRight, Pause, Play, Plus, Redo2, RotateCcw, Search, Server, ShieldAlert, Sun, Trash2, Undo2, Volume2, VolumeX, Waypoints,
-  Workflow, X, Zap, type LucideIcon,
+  Workflow, X, Zap, Scaling, Earth, Grid3x3, Share2, Snowflake, Sparkles, Radio, Cable, Container,
+  Clock, Columns3, RotateCw, Film, Cloud, PenLine, TrendingDown, type LucideIcon,
 } from "lucide-react";
 import type { ArchflowEdge, ArchflowNode, ComponentDefinition, WorkspaceDocument } from "../../lib/domain";
 import { componentCategories } from "../../lib/domain";
@@ -56,6 +57,8 @@ function setLibraryDragImage(e: DragEvent<HTMLElement>, name: string, kind: stri
 const ICONS: Record<string, LucideIcon> = {
   Monitor, Network, Waypoints, Server, Cog, Zap, Database, Copy, Gauge,
   ListEnd, Workflow, PackageOpen, Globe2, GaugeCircle, ShieldAlert, Box,
+  Scaling, Earth, Grid3x3, Activity, Share2, Snowflake, Sparkles, Radio, Cable, Container,
+  Clock, Columns3, RotateCw, Film, Cloud, PenLine, TrendingDown, Search,
 };
 
 export function componentIcon(type: string): LucideIcon {
