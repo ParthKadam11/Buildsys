@@ -3529,9 +3529,8 @@ export const NodeView = memo(function NodeView({
     >
       {/* The fleet, BEHIND the body. Painted first so the body is the front
           card of the stack rather than an object sitting on top of one. */}
-      {structure === 'stack' && showCorner && (
-        <InstanceStack live={units?.length ?? 1} pending={pending} />
-      )}
+      {/* Archflow: no ghost stack behind multi-instance cards. Every card keeps
+          one silhouette; the header's "Nx" badge carries the instance count. */}
 
       {/* A fitted card on a phone is about 34px tall, under the 44px a
           finger needs. This invisible strip grows the target, not the card. */}
