@@ -4602,27 +4602,41 @@ export default function Canvas({
   /**
    * THE zoom write. Every path that changes the scale — the wheel, the
    * two-finger pinch, the keyboard chords, the corner buttons, the 100%
-   * reset — funnels through this one function, so a single clamp and a
-   * single rounding govern all of them and no two paths can drift to
-   * different limits. The rounding (three decimals) also stops repeated
-   * in/out steps accumulating float residue that would make "100%" quietly
-   * render as 99%.
+   * reset — funnels through this one function, so a single clamp governs
+   * all of them and no two paths can drift to different limits. (No scale
+   * rounding: see the Archflow patch note below.)
    *
    * `next` maps the current scale to the wanted one; (px, py) is the point
    * in surface coords that stays pinned while the scale changes.
    *
    * Declared before the pointer handlers because the pinch path inside
    * onSurfaceMove closes over it.
+   *
+   * Archflow patch: no three-decimal rounding of k. At low zoom a fine
+   * trackpad-pinch increment rounds back to the same value (dead zone) and
+   * repeated in/out steps do not return to their start (drift); the two
+   * bugs the rounding was meant to prevent are handled by clamping here and
+   * an exact 1 on reset, with the % readout rounding for display only.
    */
+  const zoomAnimRef = useRef<{ raf: number } | null>(null);
+  const cancelZoomAnim = useCallback(() => {
+    if (zoomAnimRef.current) {
+      cancelAnimationFrame(zoomAnimRef.current.raf);
+      zoomAnimRef.current = null;
+    }
+  }, []);
+  useEffect(() => () => cancelZoomAnim(), [cancelZoomAnim]);
+
   const zoomAt = useCallback((px: number, py: number, next: (k: number) => number) => {
+    cancelZoomAnim();
     setView((v) => {
-      const k = clamp(Math.round(next(v.k) * 1000) / 1000, MIN_ZOOM, MAX_ZOOM);
+      const k = clamp(next(v.k), MIN_ZOOM, MAX_ZOOM);
       if (k === v.k) return v;
       const wx = (px - v.x) / v.k;
       const wy = (py - v.y) / v.k;
       return { k, x: px - wx * k, y: py - wy * k };
     });
-  }, []);
+  }, [cancelZoomAnim]);
 
   /* ---------------- selection helpers ---------------- */
 
@@ -5338,7 +5352,7 @@ export default function Canvas({
       // zooms to the ABSOLUTE target scale (initial scale times the finger
       // distance ratio) about the moving midpoint. The zoom goes through
       // zoomAt like every other zoom path, so the pinch obeys the same
-      // clamp and rounding as the wheel, the buttons and the keyboard.
+      // clamp as the wheel, the buttons and the keyboard.
       if (e.pointerType === 'touch' && touchesRef.current.has(e.pointerId)) {
         const rect = e.currentTarget.getBoundingClientRect();
         touchesRef.current.set(e.pointerId, {
@@ -5915,9 +5929,41 @@ export default function Canvas({
       const rects = visibleRect();
       if (!rects) return;
       const { surface: r, view: vr } = rects;
-      zoomAt(vr.left - r.left + vr.width / 2, vr.top - r.top + vr.height / 2, next);
+      const px = vr.left - r.left + vr.width / 2;
+      const py = vr.top - r.top + vr.height / 2;
+      // Archflow patch: discrete zoom commands (buttons, keyboard, reset)
+      // animate scale logarithmically from the live presentation value over
+      // 180ms instead of teleporting by a 1.25x step. Any continuous gesture
+      // (wheel/pinch via zoomAt) cancels the flight and takes over 1:1 from
+      // wherever the animation currently is — always interruptible, never
+      // a jump back to a stale start. Reduced motion settles instantly.
+      cancelZoomAnim();
+      const from = viewRef.current;
+      const toK = clamp(next(from.k), MIN_ZOOM, MAX_ZOOM);
+      if (toK === from.k) return;
+      if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+        zoomAt(px, py, () => toK);
+        return;
+      }
+      const wx = (px - from.x) / from.k;
+      const wy = (py - from.y) / from.k;
+      const logFrom = Math.log(from.k);
+      const logTo = Math.log(toK);
+      const start = performance.now();
+      const frame = (now: number) => {
+        const t = Math.min(1, (now - start) / 180);
+        const eased = 1 - (1 - t) ** 3;
+        const k = Math.exp(logFrom + (logTo - logFrom) * eased);
+        setView({ k, x: px - wx * k, y: py - wy * k });
+        if (t < 1) {
+          if (zoomAnimRef.current) zoomAnimRef.current.raf = requestAnimationFrame(frame);
+        } else {
+          zoomAnimRef.current = null;
+        }
+      };
+      zoomAnimRef.current = { raf: requestAnimationFrame(frame) };
     },
-    [zoomAt, visibleRect],
+    [cancelZoomAnim, zoomAt, visibleRect],
   );
   /** For the note editor's zoom chords, which are bound once per edit. */
   const zoomCenteredRef = useRef(zoomCentered);
@@ -5929,27 +5975,74 @@ export default function Canvas({
     const el = surfaceRef.current;
     if (!el) return;
 
+    // Archflow patch: wheel input is normalised across deltaModes (a
+    // Firefox line-mode notch used to pan 3px where a pixel-mode notch
+    // panned 100px), gentler per notch, clamped per event against delta
+    // spikes, and coalesced into one view write per animation frame
+    // instead of one React render per trackpad event. Continuous gestures
+    // stay 1:1 — the flush lands at most one frame after the last event.
+    let raf = 0;
+    let panX = 0;
+    let panY = 0;
+    let zoomFactor = 1;
+    let zoomPx = 0;
+    let zoomPy = 0;
+    let hasZoom = false;
+    const flush = () => {
+      raf = 0;
+      // Capture before resetting: functional updaters run after this frame,
+      // so reading the accumulators inside them would apply the NEXT
+      // frame's zeroes (intermittent no-op zoom/pan).
+      const f = zoomFactor;
+      const px = zoomPx;
+      const py = zoomPy;
+      const dx = panX;
+      const dy = panY;
+      const zoomed = hasZoom;
+      panX = 0;
+      panY = 0;
+      zoomFactor = 1;
+      hasZoom = false;
+      if (zoomed) zoomAt(px, py, (k) => k * f);
+      if (dx !== 0 || dy !== 0) {
+        setView((v) => ({ ...v, x: v.x - dx, y: v.y - dy }));
+      }
+    };
+    const schedule = () => {
+      if (!raf) raf = requestAnimationFrame(flush);
+    };
+
     const onWheel = (e: WheelEvent) => {
       const r = el.getBoundingClientRect();
+      const unit = e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 800 : 1;
+      const dy = e.deltaY * unit;
+      const dx = e.deltaX * unit;
       // Trackpad pinch arrives as ctrlKey wheel events on every platform.
       // Keep the world point under the CURSOR pinned to the cursor.
       if (e.ctrlKey || e.metaKey) {
         e.preventDefault();
-        zoomAt(
-          e.clientX - r.left,
-          e.clientY - r.top,
-          (k) => k * Math.exp(-e.deltaY * 0.0022),
-        );
+        cancelZoomAnim();
+        const step = Math.exp(-dy * 0.0012);
+        zoomFactor *= Math.min(1.18, Math.max(0.85, step));
+        zoomPx = e.clientX - r.left;
+        zoomPy = e.clientY - r.top;
+        hasZoom = true;
+        schedule();
         return;
       }
       // Plain wheel / two-finger scroll pans.
       e.preventDefault();
-      setView((v) => ({ ...v, x: v.x - e.deltaX, y: v.y - e.deltaY }));
+      panX += dx;
+      panY += dy;
+      schedule();
     };
 
     el.addEventListener('wheel', onWheel, { passive: false });
-    return () => el.removeEventListener('wheel', onWheel);
-  }, [zoomAt]);
+    return () => {
+      el.removeEventListener('wheel', onWheel);
+      if (raf) cancelAnimationFrame(raf);
+    };
+  }, [zoomAt, cancelZoomAnim]);
 
   /* ---------------- space-to-pan ---------------- */
 
