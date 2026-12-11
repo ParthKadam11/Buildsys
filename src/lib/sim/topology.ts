@@ -57,6 +57,40 @@ export function ourTypeForTheirKind(kind: string): string | undefined {
   return THEIRS_TO_OURS[kind];
 }
 
+/**
+ * A Breakscale topology as an Archflow document, lossless for the engine:
+ * each node keeps its exact vendor config in `config.bsConfig`, which
+ * buildTopology applies last.
+ */
+export function documentFromTopology(t: Topology, name: string): WorkspaceDocument {
+  return {
+    version: 1,
+    name,
+    nodes: t.nodes.map((n) => ({
+      id: n.id,
+      type: "archflow",
+      position: { x: n.x, y: n.y },
+      data: {
+        registryType: THEIRS_TO_OURS[n.kind] ?? "server",
+        label: n.label,
+        description: "",
+        config: { bsConfig: { ...n.config } },
+        resources: { capacity: "", latencyMs: 0, replicas: 1 },
+      },
+    })),
+    edges: t.edges.map((e) => ({
+      id: e.id,
+      source: e.from,
+      target: e.to,
+      type: "archflow",
+      data: { protocol: "HTTP", ...(e.weight !== 1 ? { weight: e.weight } : {}) },
+    })),
+    snapToGrid: true,
+    selectedNodeId: null,
+    onboardingDismissed: true,
+  };
+}
+
 export interface TopologyOptions {
   trafficRps: number;
   timeoutMs?: number;
@@ -207,6 +241,9 @@ export function buildTopology(document: WorkspaceDocument, options: TopologyOpti
     else if (timeoutMs > 0 && kind !== "client") config.timeoutMs = timeoutMs;
     if (typeof cfg.retries === "number" && cfg.retries >= 0) config.retries = Math.round(cfg.retries);
     else if (retries > 0 && kind !== "client") config.retries = retries;
+    // Exact vendor settings carried by a design that came from a Breakscale
+    // topology (a lesson, an example task). They win over every mapped field.
+    if (cfg.bsConfig && typeof cfg.bsConfig === "object") Object.assign(config, cfg.bsConfig);
     return { id: node.id, kind, label: node.data.label, x: node.position.x, y: node.position.y, config };
   });
 
@@ -214,7 +251,7 @@ export function buildTopology(document: WorkspaceDocument, options: TopologyOpti
     nodes,
     edges: document.edges
       .filter((e) => nodeIds.has(e.source) && nodeIds.has(e.target))
-      .map((e) => ({ id: e.id, from: e.source, to: e.target, weight: 1 })),
+      .map((e) => ({ id: e.id, from: e.source, to: e.target, weight: e.data?.weight ?? 1 })),
   };
   if (seed !== undefined) topology.seed = seed >>> 0;
   if (faults && faults.length > 0) topology.faults = faultEvents(faults);

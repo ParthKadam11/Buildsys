@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import {
   Activity, Box, Cog, Copy, Database, Download, Gauge, GaugeCircle, Globe2, Keyboard,
-  Ellipsis, GripVertical, ListEnd, Loader2, Magnet, Monitor, Moon, Network, PackageOpen, PanelBottom,
+  Ellipsis, GraduationCap, ListEnd, Loader2, Magnet, Monitor, Moon, Network, PackageOpen, PanelBottom,
   PanelLeft, PanelRight, Pause, Play, Plus, Redo2, RotateCcw, Search, Server, ShieldAlert, Sun, Trash2, Undo2, Volume2, VolumeX, Waypoints,
   Workflow, X, Zap, Scaling, Earth, Grid3x3, Share2, Snowflake, Sparkles, Radio, Cable, Container,
   Clock, Columns3, RotateCw, Film, Cloud, PenLine, TrendingDown, type LucideIcon,
@@ -17,6 +17,9 @@ import { createArchflowEdge, createNodeFromRegistry, duplicateSelectedNodes, isV
 import { useWorkspaceStore } from "../../store/workspace";
 import { BreakscaleAdapter, ourTypeForTheirKind, theirKindFor, type BreakscaleHandle, type BsMetrics } from "../canvas/BreakscaleAdapter";
 import { defaultConfig } from "../../vendor/breakscale/sim/presets";
+import type { LearnHost } from "../../vendor/breakscale/learn/interview/useLearn";
+import { documentFromTopology } from "../../lib/sim/topology";
+import { LessonLayer } from "../learn/LessonLayer";
 import type { NodeKind } from "../../vendor/breakscale/sim/types";
 import {
   AccordionSection, Button, DialogBackdrop, DialogClose, DialogDescription, DialogPopup,
@@ -133,11 +136,13 @@ export default function Workspace() {
 
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [selectedEdgeIds, setSelectedEdgeIds] = useState<string[]>([]);
+  const nothingSelected = selectedIds.length === 0 && selectedEdgeIds.length === 0;
   const [search, setSearch] = useState("");
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [confirm, setConfirm] = useState<null | { kind: "example" | "clear" }>(null);
   const [libraryCollapsed, setLibraryCollapsed] = useState(false);
   const [inspectorCollapsed, setInspectorCollapsed] = useState(false);
+  const inspectorHidden = inspectorCollapsed || nothingSelected;
   const [bottomCollapsed, setBottomCollapsed] = useState(false);
   const [panelSizes, setPanelSizes] = useState<Record<PanelKind, number>>({ ...PANEL_DEFAULTS });
   const theme = useSyncExternalStore(subscribeTheme, getThemeSnapshot, getServerThemeSnapshot);
@@ -447,6 +452,32 @@ export default function Workspace() {
     setFitSignal((n) => n + 1);
   }, []);
 
+  const [runKey, setRunKey] = useState(0);
+  const [lessonPickerSignal, setLessonPickerSignal] = useState(0);
+  const learnHost = useMemo<LearnHost>(() => ({
+    install: (t) => {
+      useWorkspaceStore.getState().replaceDocument(documentFromTopology(t, "Lesson design"));
+      setSelectedIds([]);
+      setSelectedEdgeIds([]);
+      setRunKey((k) => k + 1);
+      setLiveStatus("running");
+      setFitSignal((n) => n + 1);
+    },
+    config: (nodeId, patch) => {
+      useWorkspaceStore.getState().updateNode(nodeId, (n) => ({
+        ...n,
+        data: {
+          ...n.data,
+          config: {
+            ...n.data.config,
+            bsConfig: { ...((n.data.config.bsConfig as Record<string, unknown> | undefined) ?? {}), ...patch },
+          },
+        },
+      }));
+    },
+    inject: (nodeId, kind, opts) => adapterRef.current?.injectFailure(nodeId, kind, opts),
+  }), []);
+
   const clearCanvas = useCallback(() => {
     const s = useWorkspaceStore.getState();
     s.setDocument({ ...s.document, nodes: [], edges: [], selectedNodeId: null });
@@ -667,7 +698,7 @@ export default function Workspace() {
 
   return (
     <TooltipProvider delay={500} closeDelay={0}>
-      <div ref={shellRef} className="workspace-shell" style={{ "--lib-w": libraryCollapsed ? "0px" : `${panelSizes.library}px`, "--insp-w": inspectorCollapsed ? "0px" : `${panelSizes.inspector}px`, "--dock-h": bottomCollapsed ? "52px" : `${panelSizes.dock + 12}px` } as CSSProperties}>
+      <div ref={shellRef} className="workspace-shell" style={{ "--lib-w": libraryCollapsed ? "0px" : `${panelSizes.library}px`, "--insp-w": inspectorHidden ? "0px" : `${panelSizes.inspector}px`, "--dock-h": bottomCollapsed ? "52px" : `${panelSizes.dock + 12}px` } as CSSProperties}>
         <a className="skip-link" href="#canvas-region">Skip to canvas</a>
 
 
@@ -689,6 +720,7 @@ export default function Workspace() {
                     retries={simRetries}
                     fitSignal={fitSignal}
                     resetKey={canvasResetKey}
+                    runKey={runKey}
                     onSelectionChange={handleBsSelection}
                     onMoveNode={handleBsMove}
                     onMoveStart={handleBsMoveStart}
@@ -718,6 +750,7 @@ export default function Workspace() {
                     )}
                   />
                   </CanvasErrorBoundary>
+                  <LessonLayer host={learnHost} pickerSignal={lessonPickerSignal} />
                   <div className="canvas-topbar">
                     <div className="canvas-topbar-group brand-group">
                       <span className="brand-mark" aria-hidden="true"><Workflow size={20} /></span>
@@ -828,11 +861,7 @@ export default function Workspace() {
                     </div>
                   </div>
                     <div className="canvas-topbar-group">
-<TooltipRoot>
-              <TooltipTrigger render={<button type="button" className="ui-button ui-button--ghost snap-toggle" data-sound="toggle" aria-pressed={documentState.snapToGrid} aria-label="Toggle snap to grid" onClick={() => useWorkspaceStore.getState().setSnapToGrid(!documentState.snapToGrid)}><Magnet size={16} aria-hidden="true" /> Snap</button>} />
-              <TooltipPortal><TooltipPositioner><TooltipPopup>Snap dragged components to the 8px grid. Hold Ctrl while dragging to bypass.</TooltipPopup></TooltipPositioner></TooltipPortal>
-            </TooltipRoot>
-
+                      <button type="button" className="ui-button ui-button--ghost" aria-label="Open guided lessons" onClick={() => setLessonPickerSignal((n) => n + 1)}><GraduationCap size={16} aria-hidden="true" /> Lessons</button>
             <MenuRoot>
               <MenuTrigger render={<ToolbarButton aria-label="More workspace actions" />}><Ellipsis size={16} aria-hidden="true" /></MenuTrigger>
               <MenuPortal>
@@ -843,6 +872,7 @@ export default function Workspace() {
                     <MenuItem data-sound="toggle" onClick={() => setBottomCollapsed((v) => !v)}><PanelBottom size={16} aria-hidden="true" /> {bottomCollapsed ? "Show activity panel" : "Hide activity panel"}</MenuItem>
                     <MenuItem data-sound="toggle" onClick={() => toggleTheme()}>{theme === "light" ? <Moon size={16} aria-hidden="true" /> : <Sun size={16} aria-hidden="true" />} {theme === "light" ? "Switch to dark mode" : "Switch to light mode"}</MenuItem>
                     <MenuItem data-sound="toggle" onClick={() => setSoundEnabled(!soundEnabled)}>{soundEnabled ? <Volume2 size={16} aria-hidden="true" /> : <VolumeX size={16} aria-hidden="true" />} {soundEnabled ? "Turn sound off" : "Turn sound on"}</MenuItem>
+                    <MenuItem data-sound="toggle" onClick={() => useWorkspaceStore.getState().setSnapToGrid(!documentState.snapToGrid)}><Magnet size={16} aria-hidden="true" /> {documentState.snapToGrid ? "Turn off snap to grid" : "Turn on snap to grid"}</MenuItem>
                     <MenuSeparator />
                     <MenuItem onClick={() => exportJson()}><Download size={16} aria-hidden="true" /> Export workspace JSON</MenuItem>
                     <MenuItem onClick={() => duplicateSelection()} disabled={selectedIds.length === 0}><Copy size={16} aria-hidden="true" /> Duplicate selected</MenuItem>
@@ -928,7 +958,6 @@ export default function Workspace() {
                             onDragEnd={(e: DragEvent<HTMLDivElement>) => e.currentTarget.classList.remove("is-dragging")}
                             onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); addNodeAtCenter(item.type); } }}
                           >
-                            <span className="library-item-grip" aria-hidden="true"><GripVertical size={14} strokeWidth={1.75} /></span>
                             <span className="library-item-icon" aria-hidden="true"><Icon size={16} strokeWidth={1.75} /></span>
                             <span className="library-item-text">
                               <span className="library-item-name">{item.name}</span>
@@ -959,8 +988,8 @@ export default function Workspace() {
               </div>
             </aside>
 
-        <div className={`floating-card inspector-card${inspectorCollapsed ? " is-collapsed" : ""}`} aria-hidden={inspectorCollapsed || undefined}>
-          {!inspectorCollapsed ? panelHandle("inspector", "panel-resize-embedded-v panel-resize-at-start", "Resize inspector", "vertical") : null}
+        <div className={`floating-card inspector-card${inspectorHidden ? " is-collapsed" : ""}`} aria-hidden={inspectorHidden || undefined} inert={inspectorHidden || undefined}>
+          {!inspectorHidden ? panelHandle("inspector", "panel-resize-embedded-v panel-resize-at-start", "Resize inspector", "vertical") : null}
           <Inspector
               node={selectedNode}
               edge={selectedEdge}

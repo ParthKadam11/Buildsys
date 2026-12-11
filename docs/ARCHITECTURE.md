@@ -51,6 +51,18 @@ and resource estimates (latency/replicas). Simulation results are never stored
 on the canvas; the inspector's "Last simulation" section reads the most recent
 batch result held in memory.
 
+## Guided lessons
+
+`src/features/learn/LessonLayer.tsx` hosts the vendored lesson engine
+(`src/vendor/breakscale/learn/interview`). It reads the live topology and
+snapshot from `src/features/canvas/liveFeed.ts`, which the adapter publishes
+each tick without re-rendering the workspace. Lessons act through a three-call
+host: `install` converts a vendor topology with `documentFromTopology` and
+restarts the engine through the adapter's `runKey`, `config` patches a node's
+`bsConfig` (exact vendor settings, applied last in `buildTopology`), and
+`inject` forwards faults to the adapter. Shared Breakscale primitives come
+from `learn/shared.css`, scoped to the lesson surfaces.
+
 ## Extension seams
 
 - **New component type:** one registry entry (identity, defaults, learning,

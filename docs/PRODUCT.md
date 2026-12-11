@@ -43,6 +43,11 @@ how numbers are displayed.
 
 ## Learning content
 
+Guided interview lessons (top-bar "Lessons") are Breakscale's 10 questions,
+from "Scale from zero to millions of users" to payments. A lesson replaces the
+canvas design with its own, asks for a guess, then grades the guess against
+the measured run. Leaving a lesson keeps its last design on the canvas.
+
 The inspector surfaces short, registry-owned material per component: what it
 is, why you would use it, how it behaves, use cases, trade-offs, performance
 notes, failure scenarios, and real examples. It is reference material attached

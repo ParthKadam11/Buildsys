@@ -1,0 +1,733 @@
+/* Shared Breakscale primitives (card-float, btn, pill, num) from upstream src/index.css, scoped to the learning surfaces. */
+.lesson-layer {
+  --task-w: 340px;
+  --task-phone-h: 260px;
+  --learn-phone-h: 46vh;
+  --ins-w: var(--insp-w, 0px);
+}
+
+.lesson-layer .task {
+  right: calc(var(--ins-w) + var(--sp-3) * 2);
+  max-height: calc(100% - var(--bar-clear) - 32px - var(--dock-h, 52px) - var(--sp-3) * 2);
+}
+
+:where(.lesson-layer, .ex-root) {
+/* Opt-in halo for controls that sit on a tinted or busy surface. */
+.focus-halo:focus-visible {
+  box-shadow: 0 0 0 4px var(--accent-ring);
+}
+
+/* --------------------------------------------------------------------------
+   Primitives
+   -------------------------------------------------------------------------- */
+
+/* A panel is a single surface. It may contain rows. A row may not contain
+   another bordered box — one nesting level, maximum.
+
+   BOUNDARY RULE for the whole system:
+     - whitespace         is the default separator. Try it first.
+     - background shift   when two regions must be told apart while scrolling
+                          (surface vs surface-2).
+     - border             ONLY when two surfaces of the SAME colour meet, or
+                          when a control must advertise that it is editable.
+   A border that duplicates a background shift is noise and is deleted. */
+.panel {
+  background: var(--surface);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-sm);
+  min-height: 0;
+  min-width: 0;
+}
+
+/* Panel that sits directly on the canvas and needs to detach from it. */
+.panel-raised {
+  background: var(--surface);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-md);
+  min-height: 0;
+  min-width: 0;
+}
+
+/* A card floating over the canvas: the tour, "What just happened", "Find
+   the problem". The same frame as the brief's panel (Challenge.css), so
+   every card that comes and goes over the diagram reads as one family.
+   Even on all four sides: state is said in words, never with an edge. */
+.card-float {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  padding: var(--sp-4);
+  background: var(--surface);
+  border: var(--bw) solid var(--border);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-md);
+}
+
+/* A quiet line above the title: a step count or a status, and a ghost
+   button whose own padding lines its text up with the card's edge. */
+.card-float-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  min-height: 32px;
+  margin: calc(var(--sp-2) * -1) calc(var(--sp-2) * -1) calc(var(--sp-1) * -1) 0;
+}
+
+.card-float-title {
+  margin: 0;
+  font-size: var(--fs-num);
+  font-weight: var(--fw-med);
+  line-height: var(--lh-sm);
+  color: var(--text);
+  text-wrap: balance;
+}
+
+.card-float-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+
+/* T1. The sole 11px definition in the codebase. Uppercase is mandatory: it is
+   what makes 11px read as a label rather than as failed body text.
+   Never a sentence, never a number, max ~18 characters. */
+.label {
+  font-size: var(--fs-label);
+  font-weight: var(--fw-med);
+  line-height: var(--lh-label);
+  text-transform: uppercase;
+  letter-spacing: var(--tr-label);
+  color: var(--text-faint);
+}
+
+/* Explanatory prose. This app teaches, so help text is a first-class element
+   with a real measure limit and open leading — not a cramped afterthought. */
+.prose {
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-body);
+  line-height: var(--lh-prose);
+  color: var(--text-dim);
+  max-width: 58ch;
+  text-wrap: pretty;
+}
+
+/* Every number in the application carries this class. Tabular figures are
+   what stop a live readout from jittering as its digits change. */
+.num,
+.mono {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1;
+  letter-spacing: var(--tr-num);
+}
+
+/* Numeric scale steps. Each pairs its size with the tracking and line-height
+   that step requires, so a call site sets one class rather than four rules. */
+.num-sm {
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+}
+
+.num-md {
+  font-size: var(--fs-num);
+  font-weight: var(--fw-num);
+  line-height: var(--lh-num);
+}
+
+.num-lg {
+  font-size: var(--fs-lg);
+  font-weight: var(--fw-num);
+  line-height: var(--lh-num);
+  letter-spacing: var(--tr-lg);
+}
+
+/* The single largest element on screen: the system-p99 readout, and only
+   it. The hero size IS the instruction "watch this number"; a second hero
+   would repeal it. */
+.num-hero {
+  font-size: var(--fs-hero);
+  font-weight: var(--fw-num);
+  line-height: var(--lh-hero);
+  letter-spacing: var(--tr-hero);
+}
+
+/* A unit suffix rides at the dim step beside its value, never at the value's
+   size — that is what keeps "1.2 k/s" from reading as two competing numbers. */
+.unit {
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-body);
+  letter-spacing: 0;
+  color: var(--text-faint);
+}
+
+/* ==========================================================================
+   Kind identity mapping — the SOLE owner of kind -> colour.
+
+   Any element carrying [data-kind] resolves that kind's four role tokens
+   into four locals. Everything downstream — the canvas node and all its
+   states, the palette chip, the inspector header — is then written against
+   --k-fill / --k-line / --k-stroke / --k-ink and is completely kind-
+   agnostic.
+
+   That is the whole point of doing it here rather than per component.
+   There are 33 kinds and roughly a dozen states; enumerating the cross-
+   product in each file would be hundreds of rules that drift apart the
+   first time anyone edits one. This is 33 + 12, written once.
+
+   Consumers must always supply a neutral fallback -- var(--k-fill,
+   var(--surface-2)) -- so an element with no [data-kind] ancestor renders
+   as a plain grey object rather than as a transparent hole.
+   ========================================================================== */
+
+/* traffic */
+[data-kind='client'] {
+  --k-fill: var(--kind-client-fill);
+  --k-line: var(--kind-client-line);
+  --k-stroke: var(--kind-client-stroke);
+  --k-ink: var(--kind-client-ink);
+}
+
+[data-kind='lb'] {
+  --k-fill: var(--kind-lb-fill);
+  --k-line: var(--kind-lb-line);
+  --k-stroke: var(--kind-lb-stroke);
+  --k-ink: var(--kind-lb-ink);
+}
+
+[data-kind='cdn'] {
+  --k-fill: var(--kind-cdn-fill);
+  --k-line: var(--kind-cdn-line);
+  --k-stroke: var(--kind-cdn-stroke);
+  --k-ink: var(--kind-cdn-ink);
+}
+
+[data-kind='edgecompute'] {
+  --k-fill: var(--kind-edgecompute-fill);
+  --k-line: var(--kind-edgecompute-line);
+  --k-stroke: var(--kind-edgecompute-stroke);
+  --k-ink: var(--kind-edgecompute-ink);
+}
+
+/* compute */
+[data-kind='service'] {
+  --k-fill: var(--kind-service-fill);
+  --k-line: var(--kind-service-line);
+  --k-stroke: var(--kind-service-stroke);
+  --k-ink: var(--kind-service-ink);
+}
+
+[data-kind='worker'] {
+  --k-fill: var(--kind-worker-fill);
+  --k-line: var(--kind-worker-line);
+  --k-stroke: var(--kind-worker-stroke);
+  --k-ink: var(--kind-worker-ink);
+}
+
+[data-kind='transcoder'] {
+  --k-fill: var(--kind-transcoder-fill);
+  --k-line: var(--kind-transcoder-line);
+  --k-stroke: var(--kind-transcoder-stroke);
+  --k-ink: var(--kind-transcoder-ink);
+}
+
+[data-kind='queue'] {
+  --k-fill: var(--kind-queue-fill);
+  --k-line: var(--kind-queue-line);
+  --k-stroke: var(--kind-queue-stroke);
+  --k-ink: var(--kind-queue-ink);
+}
+
+[data-kind='retryqueue'] {
+  --k-fill: var(--kind-retryqueue-fill);
+  --k-line: var(--kind-retryqueue-line);
+  --k-stroke: var(--kind-retryqueue-stroke);
+  --k-ink: var(--kind-retryqueue-ink);
+}
+
+/* data */
+[data-kind='db'] {
+  --k-fill: var(--kind-db-fill);
+  --k-line: var(--kind-db-line);
+  --k-stroke: var(--kind-db-stroke);
+  --k-ink: var(--kind-db-ink);
+}
+
+[data-kind='replica'] {
+  --k-fill: var(--kind-replica-fill);
+  --k-line: var(--kind-replica-line);
+  --k-stroke: var(--kind-replica-stroke);
+  --k-ink: var(--kind-replica-ink);
+}
+
+[data-kind='shard'] {
+  --k-fill: var(--kind-shard-fill);
+  --k-line: var(--kind-shard-line);
+  --k-stroke: var(--kind-shard-stroke);
+  --k-ink: var(--kind-shard-ink);
+}
+
+[data-kind='cache'] {
+  --k-fill: var(--kind-cache-fill);
+  --k-line: var(--kind-cache-line);
+  --k-stroke: var(--kind-cache-stroke);
+  --k-ink: var(--kind-cache-ink);
+}
+
+[data-kind='writebehind'] {
+  --k-fill: var(--kind-writebehind-fill);
+  --k-line: var(--kind-writebehind-line);
+  --k-stroke: var(--kind-writebehind-stroke);
+  --k-ink: var(--kind-writebehind-ink);
+}
+
+/* specialised stores */
+[data-kind='vectordb'] {
+  --k-fill: var(--kind-vectordb-fill);
+  --k-line: var(--kind-vectordb-line);
+  --k-stroke: var(--kind-vectordb-stroke);
+  --k-ink: var(--kind-vectordb-ink);
+}
+
+[data-kind='searchindex'] {
+  --k-fill: var(--kind-searchindex-fill);
+  --k-line: var(--kind-searchindex-line);
+  --k-stroke: var(--kind-searchindex-stroke);
+  --k-ink: var(--kind-searchindex-ink);
+}
+
+[data-kind='timeseriesdb'] {
+  --k-fill: var(--kind-timeseriesdb-fill);
+  --k-line: var(--kind-timeseriesdb-line);
+  --k-stroke: var(--kind-timeseriesdb-stroke);
+  --k-ink: var(--kind-timeseriesdb-ink);
+}
+
+[data-kind='graphdb'] {
+  --k-fill: var(--kind-graphdb-fill);
+  --k-line: var(--kind-graphdb-line);
+  --k-stroke: var(--kind-graphdb-stroke);
+  --k-ink: var(--kind-graphdb-ink);
+}
+
+[data-kind='objectstore'] {
+  --k-fill: var(--kind-objectstore-fill);
+  --k-line: var(--kind-objectstore-line);
+  --k-stroke: var(--kind-objectstore-stroke);
+  --k-ink: var(--kind-objectstore-ink);
+}
+
+[data-kind='coldstorage'] {
+  --k-fill: var(--kind-coldstorage-fill);
+  --k-line: var(--kind-coldstorage-line);
+  --k-stroke: var(--kind-coldstorage-stroke);
+  --k-ink: var(--kind-coldstorage-ink);
+}
+
+/* messaging */
+[data-kind='streambroker'] {
+  --k-fill: var(--kind-streambroker-fill);
+  --k-line: var(--kind-streambroker-line);
+  --k-stroke: var(--kind-streambroker-stroke);
+  --k-ink: var(--kind-streambroker-ink);
+}
+
+[data-kind='pubsub'] {
+  --k-fill: var(--kind-pubsub-fill);
+  --k-line: var(--kind-pubsub-line);
+  --k-stroke: var(--kind-pubsub-stroke);
+  --k-ink: var(--kind-pubsub-ink);
+}
+
+[data-kind='websocket'] {
+  --k-fill: var(--kind-websocket-fill);
+  --k-line: var(--kind-websocket-line);
+  --k-stroke: var(--kind-websocket-stroke);
+  --k-ink: var(--kind-websocket-ink);
+}
+
+[data-kind='lambda'] {
+  --k-fill: var(--kind-lambda-fill);
+  --k-line: var(--kind-lambda-line);
+  --k-stroke: var(--kind-lambda-stroke);
+  --k-ink: var(--kind-lambda-ink);
+}
+
+[data-kind='cron'] {
+  --k-fill: var(--kind-cron-fill);
+  --k-line: var(--kind-cron-line);
+  --k-stroke: var(--kind-cron-stroke);
+  --k-ink: var(--kind-cron-ink);
+}
+
+/* control */
+[data-kind='autoscaler'] {
+  --k-fill: var(--kind-autoscaler-fill);
+  --k-line: var(--kind-autoscaler-line);
+  --k-stroke: var(--kind-autoscaler-stroke);
+  --k-ink: var(--kind-autoscaler-ink);
+}
+
+[data-kind='loadshedder'] {
+  --k-fill: var(--kind-loadshedder-fill);
+  --k-line: var(--kind-loadshedder-line);
+  --k-stroke: var(--kind-loadshedder-stroke);
+  --k-ink: var(--kind-loadshedder-ink);
+}
+
+[data-kind='ratelimiter'] {
+  --k-fill: var(--kind-ratelimiter-fill);
+  --k-line: var(--kind-ratelimiter-line);
+  --k-stroke: var(--kind-ratelimiter-stroke);
+  --k-ink: var(--kind-ratelimiter-ink);
+}
+
+[data-kind='breaker'] {
+  --k-fill: var(--kind-breaker-fill);
+  --k-line: var(--kind-breaker-line);
+  --k-stroke: var(--kind-breaker-stroke);
+  --k-ink: var(--kind-breaker-ink);
+}
+
+[data-kind='bulkhead'] {
+  --k-fill: var(--kind-bulkhead-fill);
+  --k-line: var(--kind-bulkhead-line);
+  --k-stroke: var(--kind-bulkhead-stroke);
+  --k-ink: var(--kind-bulkhead-ink);
+}
+
+[data-kind='region'] {
+  --k-fill: var(--kind-region-fill);
+  --k-line: var(--kind-region-line);
+  --k-stroke: var(--kind-region-stroke);
+  --k-ink: var(--kind-region-ink);
+}
+
+[data-kind='apigateway'] {
+  --k-fill: var(--kind-apigateway-fill);
+  --k-line: var(--kind-apigateway-line);
+  --k-stroke: var(--kind-apigateway-stroke);
+  --k-ink: var(--kind-apigateway-ink);
+}
+
+[data-kind='sidecar'] {
+  --k-fill: var(--kind-sidecar-fill);
+  --k-line: var(--kind-sidecar-line);
+  --k-stroke: var(--kind-sidecar-stroke);
+  --k-ink: var(--kind-sidecar-ink);
+}
+
+/* Status modifiers. Applied to the number itself, never to its container.
+   At 'ok' nothing is coloured — a healthy screen is entirely neutral, which
+   is what gives --warn and --danger their meaning when they do appear.
+
+   These set a CUSTOM PROPERTY as well as `color`, and every typographic
+   primitive that wants a status tint resolves `color: var(--status-ink,
+   <its default>)`. That indirection is the whole point: a status class and
+   a primitive like .row-v are both single class selectors, so whichever is
+   written later in the file wins the cascade. Setting `color` alone meant
+   `.row-v.is-danger` silently rendered in plain --text — the one moment the
+   UI must shout, it whispered. A custom property is not subject to that
+   race: it flows to the descendant regardless of rule order, so the fix
+   cannot rot the next time a primitive is added below this block. */
+.is-ok {
+  --status-ink: var(--ok);
+  color: var(--status-ink);
+}
+
+.is-warn {
+  --status-ink: var(--warn);
+  color: var(--status-ink);
+}
+
+.is-danger {
+  --status-ink: var(--danger);
+  color: var(--status-ink);
+}
+
+/* A readout crossing a threshold eases into its new colour instead of
+   snapping. The 10Hz refresh only changes the digits; `color` moves at the
+   moment a state class flips, which is exactly the change worth a beat of
+   motion, and the ease also absorbs the flicker of a value hovering on a
+   boundary. Colour only: a status background (the pills) still switches
+   with its class. */
+.is-ok,
+.is-warn,
+.is-danger {
+  transition: color var(--dur-slow) var(--ease);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .is-ok,
+  .is-warn,
+  .is-danger {
+    transition: none;
+  }
+}
+
+/* Status pill. Text sits on a soft tint at the AA-verified text colour. */
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  height: 22px;
+  padding: 0 var(--sp-2);
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-med);
+  white-space: nowrap;
+}
+
+.pill.is-ok {
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+
+.pill.is-warn {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+.pill.is-danger {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+/* --------------------------------------------------------------------------
+   Buttons — sole definition. Do not re-declare .btn in a component file.
+
+   SIZING. Default height 36px, comfortably above the 32px floor. Primary
+   actions use .btn-lg at 44px. Icon-only buttons are square at 36px so the
+   glyph is centred by box AND by eye.
+
+   TACTILITY. A button is legible as clickable from three cues at once: a
+   real surface, a 1px outline slightly darker than any divider, and a 1px
+   inset highlight along the top edge that reads as a subtle bevel. On press
+   the surface darkens and the bevel is removed, so the control visibly
+   depresses rather than merely changing colour.
+   -------------------------------------------------------------------------- */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-2);
+  height: 36px;
+  padding: 0 var(--sp-3);
+  border: var(--bw) solid var(--border-strong);
+  border-radius: var(--r-btn);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--fs-base);
+  font-weight: var(--fw-med);
+  line-height: 1;
+  letter-spacing: var(--tr-base);
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  box-shadow:
+    var(--shadow-sm),
+    inset 0 1px 0 var(--bevel),
+    inset 0 -1px 0 var(--bevel-under);
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    border-color var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease),
+    box-shadow var(--dur-fast) var(--ease),
+    transform var(--dur-fast) var(--ease);
+}
+
+.btn:hover:not(:disabled) {
+  background: var(--surface-2);
+  border-color: var(--line-2);
+}
+
+.btn:active:not(:disabled) {
+  background: var(--surface-3);
+  border-color: var(--line-2);
+  box-shadow: none;
+  transform: translateY(1px);
+}
+
+.btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 4px var(--accent-ring);
+}
+
+/* Primary. At most one is visible at a time. 44px tall — this is the action
+   the student is meant to take. */
+.btn-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-fg);
+  font-weight: var(--fw-num);
+  box-shadow:
+    var(--shadow-sm),
+    inset 0 1px 0 var(--bevel-on-accent);
+}
+
+.btn-primary:hover:not(:disabled) {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+
+.btn-primary:active:not(:disabled) {
+  background: var(--accent-press);
+  border-color: var(--accent-press);
+  box-shadow: none;
+  transform: translateY(1px);
+}
+
+/* Secondary is the .btn default above; this alias exists so a call site can
+   state its intent rather than relying on the bare class. */
+.btn-secondary {
+  background: var(--surface);
+}
+
+/* Ghost. No surface and no outline until hovered — for dense toolbars where
+   a row of outlined buttons would read as a fence. */
+.btn-ghost {
+  background: transparent;
+  border-color: transparent;
+  color: var(--text-dim);
+  box-shadow: none;
+}
+
+.btn-ghost:hover:not(:disabled) {
+  background: var(--surface-2);
+  border-color: transparent;
+  color: var(--text);
+  box-shadow: none;
+}
+
+.btn-ghost:active:not(:disabled) {
+  background: var(--surface-3);
+  box-shadow: none;
+  transform: translateY(1px);
+}
+
+/* Destructive. Outlined at rest so a delete never looks like the happy path;
+   fills only on hover, once the intent is deliberate. */
+.btn-danger {
+  background: var(--surface);
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.btn-danger:hover:not(:disabled) {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: var(--text-on-fill);
+}
+
+.btn-danger:active:not(:disabled) {
+  background: var(--danger-press);
+  border-color: var(--danger-press);
+  color: var(--text-on-fill);
+  box-shadow: none;
+  transform: translateY(1px);
+}
+
+.btn-danger:focus-visible {
+  outline-color: var(--danger);
+  box-shadow: 0 0 0 4px var(--danger-ring);
+}
+
+/* Size variants. */
+.btn-lg {
+  height: 44px;
+  padding: 0 var(--sp-5);
+  font-size: var(--fs-base);
+}
+
+.btn-sm {
+  height: 32px;
+  padding: 0 var(--sp-2);
+  font-size: var(--fs-sm);
+}
+
+.btn-icon {
+  width: 36px;
+  padding: 0;
+}
+
+.btn-icon.btn-sm {
+  width: 32px;
+}
+
+/* Touch-first devices: every button meets the 44px touch floor, whatever
+   size variant it declares. min-height/min-width beat the fixed height and
+   width above by CSS sizing rules (not by specificity), so this one rule
+   covers .btn, .btn-sm and .btn-icon alike without re-declaring any of
+   them. Wall displays are used at arm's length, where 44px is the floor
+   rather than the target; padding and typography are untouched, so the
+   buttons grow, they do not rescale. */
+@media (pointer: coarse) {
+  .btn {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
+/* Disabled. Opacity alone would drag the label under 4.5:1, so the disabled
+   state is expressed with real tokens and keeps its contrast. */
+.btn:disabled {
+  background: var(--surface-2);
+  border-color: var(--border);
+  color: var(--text-faint);
+  box-shadow: none;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.btn-ghost:disabled {
+  background: transparent;
+  border-color: transparent;
+}
+
+/* Pressed / selected state for toggles and segmented controls. */
+.btn[aria-pressed='true'],
+.btn[data-active='true'] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+  box-shadow: none;
+}
+
+.btn[aria-pressed='true']:hover:not(:disabled),
+.btn[data-active='true']:hover:not(:disabled) {
+  background: var(--accent-soft-hover);
+}
+
+/* --------------------------------------------------------------------------
+   Slider — the app's primary control, and the only thing on screen the
+   student directly manipulates continuously. It must feel precise and
+   pleasant to drag.
+
+   Geometry, identical across engines:
+     hit area  32px tall (pointer target, well above the 24px minimum)
+     track      6px, pill radius, --track trough
+     fill       accent, shown on BOTH engines
+     thumb     18px circle, white with a 2px accent ring and a real shadow,
+               so it reads as a physical knob resting on the track
+
+   WebKit exposes no ::-moz-range-progress equivalent, so the filled portion
+   is painted with a hard-stop background-image on the input itself, driven by
+   a --fill-pct custom property the component sets from the value. Firefox
+   uses its native progress pseudo-element. Both are specified; the selectors
+   are deliberately NOT merged, because one unrecognised pseudo-element
+   invalidates an entire selector group.
+   -------------------------------------------------------------------------- */
+/* Visible to screen readers, absent from the visual layout. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+}

@@ -105,7 +105,7 @@ export const workspaceEdgeSchema = z.object({
   type: z.literal("archflow").default("archflow"),
   label: z.string().max(100).optional(),
   animated: z.boolean().optional(),
-  data: z.object({ protocol: z.string().max(40).default("HTTP") }).optional(),
+  data: z.object({ protocol: z.string().max(40).default("HTTP"), weight: z.number().positive().optional() }).optional(),
 });
 
 export type ArchflowEdge = z.infer<typeof workspaceEdgeSchema>;

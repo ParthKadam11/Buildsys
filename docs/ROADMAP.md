@@ -21,8 +21,12 @@ just by being listed.
 
 ## Next
 
-- **Guided learning path:** step-by-step challenges with observable milestones
-  and constraints (upstream has a learn/ tree that is not vendored today).
+- **Guided learning path:** the 10 interview lessons ship (top-bar "Lessons").
+  Breakscale's learning path, example tasks, tour, find-the-problem,
+  what-happened log, challenges, and glossary are vendored under
+  `src/vendor/breakscale/learn` and `content/` but not hosted yet. The lesson
+  card can cover part of the diagram, because the canvas fit does not reserve
+  room for it.
 - **Shareable runs:** saved-design links that replay a seeded run (upstream
   has a share/ system that is not vendored today).
 - **Housekeeping:** delete the legacy XYFlow prototype

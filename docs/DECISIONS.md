@@ -97,3 +97,12 @@ buffers sampled on the engine clock.
 No audio assets: short WebAudio blips from `src/lib/sound.ts`, delegated from
 a single click listener with per-action overrides, gated on user gesture,
 gain-capped, persisted on/off (`archflow.sound.v1`, default on).
+
+## 14. Lessons drive the workspace through a host, not a second canvas
+
+The vendored lesson engine expects to own Breakscale's app state. Instead of
+forking it, Archflow gives it a three-call host (install, config, inject) and
+a live feed of topology and snapshot. Lesson designs become ordinary workspace
+documents, carrying exact vendor settings in `bsConfig`, so they stay editable
+and persist like any design. The lesson state lives above the adapter, so
+restarting the engine for a new step does not reset the lesson.

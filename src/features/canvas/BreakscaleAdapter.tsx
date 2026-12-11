@@ -17,7 +17,8 @@ import "../../vendor/breakscale/tokens.css";
 import Canvas, { readoutFor, sourceBacklogs, SPARK_LEN } from "../../vendor/breakscale/components/Canvas";
 import { Engine } from "../../vendor/breakscale/sim/engine";
 import { SpeedMeter, advanceAtSpeed, shortfall, type Speed } from "../../vendor/breakscale/speed";
-import type { NodeKind, RouteStats, SimSnapshot } from "../../vendor/breakscale/sim/types";
+import type { FailureKind, FailureOpts, NodeKind, RouteStats, SimSnapshot } from "../../vendor/breakscale/sim/types";
+import { publishLiveFeed } from "./liveFeed";
 import type { WorkspaceDocument } from "../../lib/domain";
 import { buildTopology } from "../../lib/sim/topology";
 import { setPreference } from "../../vendor/breakscale/content/preferences";
@@ -38,6 +39,8 @@ export interface BsMetrics {
 
 export interface BreakscaleHandle {
   injectFault: (nodeId: string, kind: "crash" | "slow") => void;
+  /** Any vendor fault with its options, as lessons and tasks inject them. */
+  injectFailure: (nodeId: string, kind: FailureKind, opts?: FailureOpts) => void;
   healAll: () => void;
   viewCenter: () => { x: number; y: number } | null;
 }
@@ -53,6 +56,8 @@ interface AdapterProps {
   retries: number;
   fitSignal: number;
   resetKey: number;
+  /** Bumped to restart the run on a fresh engine without remounting the canvas. */
+  runKey?: number;
   onSelectionChange: (ids: ReadonlySet<string>) => void;
   onMoveNode: (id: string, x: number, y: number) => void;
   onMoveStart?: () => void;
@@ -158,7 +163,12 @@ export const BreakscaleAdapter = forwardRef<BreakscaleHandle, AdapterProps>(func
   }, [snap, topology]);
 
   useEffect(() => {
-    if (resetKey === 0) return;
+    publishLiveFeed({ topology, snapshot: snap });
+  }, [topology, snap]);
+
+  const runKey = props.runKey ?? 0;
+  useEffect(() => {
+    if (resetKey === 0 && runKey === 0) return;
     const engine = new Engine(topologyRef.current);
     engine.setEdgeOutcomes(true);
     engineRef.current = engine;
@@ -169,7 +179,7 @@ export const BreakscaleAdapter = forwardRef<BreakscaleHandle, AdapterProps>(func
     );
     setSnap(null);
     setRoutes([]);
-  }, [resetKey, seed]);
+  }, [resetKey, seed, runKey]);
 
   useEffect(() => {
     if (!running) return;
@@ -241,6 +251,12 @@ export const BreakscaleAdapter = forwardRef<BreakscaleHandle, AdapterProps>(func
       const engine = engineRef.current;
       if (!engine) return;
       engine.injectFailure(nodeId, kind, kind === "slow" ? { factor: 5 } : {});
+      injectedRef.current.add(nodeId);
+    },
+    injectFailure(nodeId, kind, opts) {
+      const engine = engineRef.current;
+      if (!engine) return;
+      engine.injectFailure(nodeId, kind, opts ?? {});
       injectedRef.current.add(nodeId);
     },
     healAll() {
