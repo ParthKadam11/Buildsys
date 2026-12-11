@@ -90,6 +90,33 @@ export const BreakscaleAdapter = forwardRef<BreakscaleHandle, AdapterProps>(func
 
   useEffect(() => { speedRef.current = speed; }, [speed]);
 
+  // Stable metrics publisher (latest callback via ref): used by the frame
+  // loop and by the change-kick below, so both paths publish identically.
+  const onMetricsRef = useRef(props.onMetrics);
+  onMetricsRef.current = props.onMetrics;
+  const runningRef = useRef(running);
+  runningRef.current = running;
+  const lastKickRef = useRef(0);
+  const publishSnapshot = useCallback((engine: Engine, achievedSpeed?: number | null) => {
+    const next = engine.snapshot();
+    setSnap(next);
+    try {
+      setRoutes(engine.routes());
+    } catch {
+      setRoutes([]);
+    }
+    onMetricsRef.current?.({
+      timeMs: next.system.timeMs,
+      p95: next.system.p95,
+      goodputRps: next.system.goodputRps,
+      errorRate: next.system.errorRate,
+      totalRequests: next.system.totalRequests,
+      totalFailed: next.system.totalFailed,
+      nodes: next.nodes,
+      achievedSpeed: achievedSpeed ?? null,
+    });
+  }, []);
+
   // The canvas reads snap from its own preference store; mirror the
   // document flag so the Snap toggle in the topbar actually steers it.
   useEffect(() => {
@@ -122,6 +149,7 @@ export const BreakscaleAdapter = forwardRef<BreakscaleHandle, AdapterProps>(func
       edges: engineTopology.edges,
     });
     const configById = new Map(engineTopology.nodes.map((n) => [n.id, JSON.stringify(n.config)] as const));
+    const existedBefore = !!engineRef.current;
     if (!engineRef.current) {
       const engine = new Engine(engineTopology);
       engine.setEdgeOutcomes(true);
@@ -139,7 +167,27 @@ export const BreakscaleAdapter = forwardRef<BreakscaleHandle, AdapterProps>(func
     }
     prevStructureRef.current = structureKey;
     prevConfigById.current = configById;
-  }, [engineSignature]);
+    // Fast reactivity while paused/idle (upstream keeps its sim responding
+    // continuously): a config or structure change kicks the engine forward
+    // by the real elapsed time since the last kick (clamped) and publishes
+    // a snapshot immediately, so meters, health colours and dots react to
+    // slider/inspector edits within a frame instead of only after Play.
+    // While running, the frame loop already advances + publishes at 10Hz.
+    if (existedBefore && !runningRef.current) {
+      const engine = engineRef.current;
+      if (engine) {
+        const now = performance.now();
+        const dt = Math.min(250, Math.max(0, now - lastKickRef.current));
+        lastKickRef.current = now;
+        try {
+          if (dt > 0) engine.advance(dt);
+          publishSnapshot(engine);
+        } catch (error) {
+          console.error("[archflow] breakscale engine error contained:", error);
+        }
+      }
+    }
+  }, [engineSignature, publishSnapshot]);
 
   useEffect(() => {
     if (!snap) return;
@@ -215,23 +263,7 @@ export const BreakscaleAdapter = forwardRef<BreakscaleHandle, AdapterProps>(func
       sinceSnapshot += dt;
       if (sinceSnapshot >= 100) {
         sinceSnapshot = 0;
-        const next = engine.snapshot();
-        setSnap(next);
-        try {
-          setRoutes(engine.routes());
-        } catch {
-          setRoutes([]);
-        }
-        props.onMetrics?.({
-          timeMs: next.system.timeMs,
-          p95: next.system.p95,
-          goodputRps: next.system.goodputRps,
-          errorRate: next.system.errorRate,
-          totalRequests: next.system.totalRequests,
-          totalFailed: next.system.totalFailed,
-          nodes: next.nodes,
-          achievedSpeed: achieved,
-        });
+        publishSnapshot(engine, achieved);
       }
     };
     raf = requestAnimationFrame(frame);
