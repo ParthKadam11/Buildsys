@@ -1847,10 +1847,13 @@ kbd,
   background: transparent;
   cursor: pointer;
 }
+/* Neutral like the rest of the shell: filled portion in text-primary,
+   remainder in the hairline border colour (--load-pct set from the slider
+   value in Workspace.tsx). Accent stays reserved for focus/selection. */
 .transport-slider::-webkit-slider-runnable-track {
   height: 3px;
   border-radius: 999px;
-  background: var(--color-accent);
+  background: linear-gradient(to right, var(--color-text-primary) var(--load-pct, 50%), var(--color-border) var(--load-pct, 50%));
 }
 .transport-slider::-webkit-slider-thumb {
   width: 12px;
@@ -1866,7 +1869,7 @@ kbd,
 .transport-slider::-moz-range-track {
   height: 3px;
   border-radius: 999px;
-  background: var(--color-accent);
+  background: linear-gradient(to right, var(--color-text-primary) var(--load-pct, 50%), var(--color-border) var(--load-pct, 50%));
 }
 .transport-slider::-moz-range-thumb {
   width: 8px;
@@ -1919,9 +1922,9 @@ kbd,
 .transport-unit { margin-inline-start: 2px; color: var(--color-text-secondary); font-size: 0.6875rem; font-weight: 500; }
 
 .transport-controls { display: flex; flex: 0 0 auto; align-items: center; gap: 6px; }
-.transport-play { background: var(--color-accent); color: var(--color-on-primary); }
+.transport-play { background: var(--color-primary); color: var(--color-on-primary); }
 @media (hover: hover) {
-  .transport-play:hover:not(:disabled) { background: var(--color-accent-hover); color: var(--color-on-primary); }
+  .transport-play:hover:not(:disabled) { background: var(--color-primary-hover); color: var(--color-on-primary); }
 }
 
 .canvas-status-pill {

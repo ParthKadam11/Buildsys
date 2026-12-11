@@ -130,6 +130,9 @@ line, 8px from the top, 12px side insets, equal height.
   `title`), and play/pause + reset. The pill hugs its content — no dead
   space at its right edge. At ≤1100px the goodput/lost metrics drop out;
   at ≤760px failing/lost drop too, leaving p95 + time beside the slider.
+  The pill is color-free: play uses the primary fill, the slider fill is
+  text-primary over hairline, and accent stays reserved for focus and
+  selection (the failing metric's danger red is state, not decoration).
 - *Actions:* Snap toggle chip (Magnet icon + “Snap”, accent fill when pressed —
   snaps dragged components to the 8px grid, Ctrl/Cmd bypasses), the ⋯
   workspace menu (panel show/hide, theme, sound, export/duplicate/delete,

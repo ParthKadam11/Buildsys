@@ -819,6 +819,7 @@ export default function Workspace() {
                         max={1000}
                         step={1}
                         value={Math.round((Math.log(Math.min(5000, Math.max(1, simRps))) / Math.log(5000)) * 1000)}
+                        style={{ "--load-pct": `${(Math.log(Math.min(5000, Math.max(1, simRps))) / Math.log(5000)) * 100}%` } as React.CSSProperties}
                         onChange={(e) => {
                           const pos = Number(e.currentTarget.value) / 1000;
                           setSimRps(Math.max(1, Math.round(Math.exp(pos * Math.log(5000)))));
