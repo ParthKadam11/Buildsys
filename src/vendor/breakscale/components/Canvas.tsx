@@ -721,6 +721,25 @@ function frac(n: number, d: number): number {
   return clamp(n / d, 0, 1);
 }
 
+/** True once a node has enough offered or completed work to judge rates. */
+function hasTraffic(s: NodeStats): boolean {
+  return s.arrivalRate > 0.05 || s.throughput > 0.05;
+}
+
+/**
+ * How empty a token bucket is, 0..1. Unknown/idle buckets read as 0 (not full):
+ * `tokens` defaults to 0 in snapshots, which used to paint every quiet limiter
+ * and gateway as a solid red meter.
+ */
+function tokenPressure(
+  tokens: number | undefined,
+  burst: number,
+  flowing: boolean,
+): number {
+  if (!flowing || !(burst > 0)) return 0;
+  return 1 - frac(tokens ?? burst, burst);
+}
+
 /**
  * A node's p99, or "none yet" until it has finished a request. A box that has
  * served nothing has no slowest request, and "0ms" would read as instant.
@@ -892,15 +911,19 @@ export function readoutFor(
 
     case 'cache': {
       const hit = clamp(s.hitRate, 0, 1);
-      // A cache's meter shows misses: an empty bar is a cache doing its job.
-      const miss = 1 - hit;
+      const flowing = hasTraffic(s);
+      // Meter is real busy-ness. Miss rate used to drive it, so an 8% hit
+      // painted a 92% red bar — that is effectiveness, not use.
       return {
         primary: { value: formatPct(hit), label: 'hit' },
         a: p99Cell(s),
         b: { value: formatRate(s.throughput), label: 'served' },
-        load: miss,
-        health: healthOfLoad(miss),
-        spark: hit,
+        load: util,
+        health:
+          flowing && hit < 0.25
+            ? worstHealth(healthOfLoad(util), 'warn')
+            : healthOfLoad(util),
+        spark: flowing ? hit : util,
         sparkUnit: true,
         losing,
       };
@@ -1130,14 +1153,17 @@ export function readoutFor(
        origin-fetch rate is the load that actually reaches your servers. */
     case 'cdn': {
       const hit = clamp(s.hitRate, 0, 1);
-      const miss = 1 - hit;
+      const flowing = hasTraffic(s);
       return {
         primary: { value: formatPct(hit), label: 'hit' },
         a: { value: formatRate(s.originFetchRate), label: 'origin' },
         b: { value: formatRate(s.throughput), label: 'served' },
-        load: miss,
-        health: healthOfLoad(miss),
-        spark: hit,
+        load: util,
+        health:
+          flowing && hit < 0.25
+            ? worstHealth(healthOfLoad(util), 'warn')
+            : healthOfLoad(util),
+        spark: flowing ? hit : util,
         sparkUnit: true,
         losing,
       };
@@ -1150,12 +1176,13 @@ export function readoutFor(
       const throttled = s.throttledRate ?? 0;
       const admitted = s.admittedRate ?? 0;
       const burst = cfg.burst ?? cfg.rateLimitRps ?? 1;
+      const flowing = throttled + admitted > 0.05;
       return {
         primary: { value: formatRate(throttled), label: 'refused' },
         a: { value: formatRate(admitted), label: 'admitted' },
         b: { value: formatCount(s.tokens), label: 'tokens' },
-        // A drained bucket is a limiter working hard; a full one is idle.
-        load: 1 - frac(s.tokens ?? 0, burst),
+        // Drained bucket under traffic; idle/unknown tokens stay empty.
+        load: tokenPressure(s.tokens, burst, flowing),
         health: throttled <= 0 ? 'ok' : throttled < admitted ? 'warn' : 'danger',
         spark: throttled,
         sparkUnit: false,
@@ -1338,11 +1365,12 @@ export function readoutFor(
       const throttled = s.throttledRate ?? 0;
       const badAuth = s.authRejectRate ?? 0;
       const burst = cfg.burst ?? cfg.rateLimitRps ?? 1;
+      const flowing = admitted + throttled + badAuth > 0.05;
       return {
         primary: { value: formatRate(admitted), label: 'admitted' },
         a: { value: formatRate(throttled), label: 'refused' },
         b: { value: formatRate(badAuth), label: 'bad auth' },
-        load: 1 - frac(s.tokens ?? 0, burst),
+        load: tokenPressure(s.tokens, burst, flowing),
         health: throttled > admitted ? 'danger' : throttled > 0 ? 'warn' : 'ok',
         spark: admitted,
         sparkUnit: false,
@@ -1477,16 +1505,17 @@ export function readoutFor(
     case 'edgecompute': {
       const handled = s.edgeHandledRate ?? 0;
       const passed = s.passedThroughRate ?? 0;
-      const share = frac(handled, handled + passed);
+      const total = handled + passed;
+      const share = frac(handled, total);
       return {
         primary: { value: formatPct(share), label: 'at edge' },
         a: { value: formatRate(passed), label: 'origin' },
         b: p99Cell(s),
-        // The meter shows what still reaches the origin; its own small pool
-        // can also melt, which health tracks separately.
-        load: 1 - share,
+        // Busy-ness of the PoP itself. Origin share used to fill the bar even
+        // when nothing had been handled yet (0/0 → 100% red).
+        load: util,
         health: healthOfLoad(util),
-        spark: share,
+        spark: total > 0 ? share : util,
         sparkUnit: true,
         losing,
       };
@@ -1517,6 +1546,7 @@ export function readoutFor(
       const highShed = s.highSheddedRate ?? 0;
       const highIn = s.highAdmittedRate ?? 0;
       const burst = cfg.burst ?? cfg.rateLimitRps ?? 1;
+      const flowing = lowShed + highShed + highIn > 0.05;
       return {
         primary: { value: formatRate(lowShed), label: 'low cut' },
         a: { value: formatRate(highIn), label: 'high in' },
@@ -1524,7 +1554,7 @@ export function readoutFor(
           highShed > 0
             ? { value: formatRate(highShed), label: 'high cut' }
             : { value: formatCount(s.tokens), label: 'tokens' },
-        load: 1 - frac(s.tokens ?? 0, burst),
+        load: tokenPressure(s.tokens, burst, flowing),
         health: highShed > 0 ? 'danger' : lowShed > 0 ? 'warn' : 'ok',
         spark: lowShed + highShed,
         sparkUnit: false,
@@ -1847,7 +1877,7 @@ const Glyph = memo(function Glyph({ kind }: { kind: NodeKind }) {
  *   0 -> 1.0   1 -> 1.26   10 -> 1.85   100 -> 2.71   1k -> 3.55   5k -> 4.16
  */
 function edgeWidth(f: number): number {
-  return f <= 0 ? 0.9 : clamp(0.9 + Math.log10(1 + f) * 0.55, 0.9, 3);
+  return f <= 0 ? 1.15 : clamp(1.15 + Math.log10(1 + f) * 0.7, 1.15, 3.6);
 }
 
 /** What a severed wire's hover tooltip says, by why it is severed. */
@@ -2108,13 +2138,13 @@ const EdgeView = memo(function EdgeView({
     if (!active) return undefined;
     // Cycle length in USER UNITS (not px): dense at high flow, sparse at low.
     const cycle = clamp(20 - Math.log10(1 + flow) * 4, 7, 20);
-    const on = 3;
+    const on = 2.5;
     return {
       '--dash-on': on.toFixed(1),
       '--dash-off': (cycle - on).toFixed(1),
       // Travel exactly one cycle per iteration so the pattern never jumps.
       '--dash-cycle': (-cycle).toFixed(1),
-      animationDuration: `${clamp(3.2 / Math.log10(10 + flow), 0.35, 2.4).toFixed(2)}s`,
+      animationDuration: `${clamp(2.8 / Math.log10(10 + flow), 0.4, 2.2).toFixed(2)}s`,
     } as CSSProperties;
   }, [active, flow]);
 
@@ -2169,9 +2199,10 @@ const EdgeView = memo(function EdgeView({
           retrying && <title>{`+${formatRate(retryRate)} tried again`}</title>
         )}
       </path>
+      <path d={d} className="cv-edge-glow" strokeWidth={width + 5} />
       <path d={d} className="cv-edge-line" strokeWidth={width} />
       {active && (
-        <path d={d} className="cv-edge-flow" strokeWidth={width * 0.75} style={style} />
+        <path d={d} className="cv-edge-flow" strokeWidth={Math.max(1.1, width * 0.7)} style={style} />
       )}
       {/* Arrowhead: one of four fixed triangles, pointed along the path's
           actual final direction as reported by the router. */}
@@ -5249,12 +5280,18 @@ export default function Canvas({
 
         case 'port-in':
         case 'edge':
-        case 'edge-delete':
           // Dragging an edge or an input port is not a gesture this canvas
           // defines. Falling through to a pan is better than dead-ending the
           // pointer, because the user still gets motion for their effort.
           p.mode = 'pan';
           break;
+
+        case 'edge-delete':
+          // Stay a click. Promoting to pan used to swallow the delete: any
+          // 3px slip past the threshold turned the press into a camera move
+          // and pointerup never reached the click path.
+          p.active = false;
+          return;
 
         default:
           // Empty background: shift or ctrl starts a marquee, a plain drag
@@ -5367,6 +5404,8 @@ export default function Canvas({
         // Squared comparison: no sqrt on the hot path. The threshold is the
         // one latched at press time for this pointer's type.
         if (dx * dx + dy * dy < p.threshold * p.threshold) return;
+        // The delete badge is click-only; never promote it into a drag.
+        if (p.hit.kind === 'edge-delete') return;
         promote(p);
       }
 

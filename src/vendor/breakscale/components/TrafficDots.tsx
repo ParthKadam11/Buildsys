@@ -98,6 +98,8 @@ interface Lane {
   cutS: number;
   /** Dots per second to emit, and the fraction of one already due. */
   emit: number;
+  /** On-screen travel speed (px/s), derived from the measured send rate. */
+  speed: number;
   acc: number;
   retryShare: number;
   retryAcc: number;
@@ -180,7 +182,7 @@ function spawn(L: LoopState, li: number, s: number, k: number): boolean {
 function seed(L: LoopState, li: number, k: number): void {
   const lane = L.lanes[li];
   if (lane.emit <= 0) return;
-  const gap = DOT_SPEED_PX / k / lane.emit;
+  const gap = lane.speed / k / lane.emit;
   // Phase from the lane's own fractional emission, so seeding does not put
   // a dot exactly at the source every time.
   for (let s = lane.acc * gap; s < lane.track.length; s += gap) {
@@ -201,13 +203,13 @@ function inView(L: LoopState, t: Track): boolean {
 
 /** Advance every dot by `dt` seconds and retire the ones that are done. */
 function step(L: LoopState, dt: number, k: number): void {
-  const v = DOT_SPEED_PX / k;
   for (let li = 0; li < L.lanes.length; li++) {
     const lane = L.lanes[li];
     const visible = inView(L, lane.track);
     if (visible && !lane.visible) seed(L, li, k);
     lane.visible = visible;
     if (!visible || lane.emit <= 0) continue;
+    const v = lane.speed / k;
     lane.acc += lane.emit * dt;
     while (lane.acc >= 1) {
       lane.acc -= 1;
@@ -219,8 +221,10 @@ function step(L: LoopState, dt: number, k: number): void {
 
   let i = 0;
   while (i < L.count) {
-    const len = L.lanes[L.lane[i]].track.length;
+    const lane = L.lanes[L.lane[i]];
+    const len = lane.track.length;
     const kind = L.kind[i];
+    const v = lane.speed / k;
     let s = L.s[i] + v * dt;
     let dead = false;
     if (kind === DOT_FAILED || kind === DOT_CUT) {
@@ -397,6 +401,7 @@ export const TrafficDots = memo(function TrafficDots({
         label: w.label,
         cutS: distanceAlong(track, w.label),
         emit: prev?.emit ?? 0,
+        speed: prev?.speed ?? DOT_SPEED_PX,
         acc: prev?.acc ?? 0.5,
         retryShare: prev?.retryShare ?? 0,
         retryAcc: prev?.retryAcc ?? 0.5,
@@ -451,6 +456,9 @@ export const TrafficDots = memo(function TrafficDots({
       const emit = dotRate(m.sent);
       const wasIdle = lane.emit <= 0;
       lane.emit = emit;
+      // Busier wires run a little faster on screen so rate is readable as both
+      // density and pace. Cap so the busiest path never strobes.
+      lane.speed = m.sent > 0 ? Math.min(200, 72 + Math.log2(1 + m.sent) * 20) : DOT_SPEED_PX;
       if (mode === 'moving' && wasIdle && emit > 0 && lane.visible) seed(loop, li, k);
     });
     if (mode === 'still') drawBars(loop, pathsRef.current);

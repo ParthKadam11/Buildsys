@@ -241,8 +241,15 @@ and traffic-dot outcomes.
 - **Wires:** neutral grey, width log-scaled by flow (0.9–3.0), 75% opacity,
   round joins/caps, small solid arrowheads. Flow pulses (dash pattern) ride
   over a continuous base line. The midpoint rate label sits in a halo of
-  background color so it stays readable over grid/wires. Hover lightens,
-  selection takes accent, wires feeding a losing node carry danger upstream.
+  background color so it stays readable over grid/wires. Each wire has a soft
+  glow underlayer, a continuous base stroke, and (when traffic is flowing)
+  short packet dashes whose density and speed come from CSS custom properties
+  set once per render — `stroke-dashoffset` animates on the compositor. Hover
+  lightens (hover-capable pointers only), selection takes accent, wires
+  feeding a losing node carry danger upstream. Link previews animate their
+  dash while aiming and go solid when snapped. Traffic dots (when on) spawn
+  from the engine's per-edge outcome tally: density and pace follow measured
+  throughput, colour follows how each call ended — not a random draw.
   Control edges (supervisory, e.g. autoscaler→target) are dashed with hollow
   heads and a “scales” label, and never carry flow pulses.
 - **Traffic dots** (vendor `TrafficDots`): 2.2px packets colored by their
@@ -298,7 +305,7 @@ peer, not an inversion afterthought (status colors darken to keep ≥4.5:1).
 A recurring theme (pun intended): changing digits must never change layout.
 The mechanisms, in order of preference:
 
-1. Fixed-size containers (cards are 216×144 at every zoom; grid cells, table
+1. Fixed-size containers (cards are 216×104 at every zoom, drawer excluded; grid cells, table
    columns with `table-layout: fixed`, head rows with fixed fields).
 2. Tabular numerals (`font-variant-numeric: tabular-nums` via `.code-value`
    and mono faces) so digits keep one width.

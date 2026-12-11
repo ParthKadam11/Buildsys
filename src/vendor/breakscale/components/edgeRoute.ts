@@ -67,8 +67,8 @@ export const EDGE_RADIUS = 12;
 
 /** How far the wire stops short of the tip so the stroke hides under the head. */
 export const ARROW_INSET = 8;
-export const ARROW_LEN = 8;
-export const ARROW_HALF = 3.6;
+export const ARROW_LEN = 9;
+export const ARROW_HALF = 4;
 
 /** Gap between the arrow tip and the target's entry edge. */
 const TIP_BACKOFF = 2;

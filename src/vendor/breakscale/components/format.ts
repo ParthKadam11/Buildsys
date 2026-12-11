@@ -69,10 +69,10 @@ export const healthOfLoad = (u: number | null | undefined): Health => {
   return v === null ? 'ok' : v >= 0.9 ? 'danger' : v >= 0.7 ? 'warn' : 'ok';
 };
 
-/** Error fraction in 0..1. Half a percent is already worth noticing. */
+/** Error fraction in 0..1. A single fail in a quiet window is not danger. */
 export const healthOfErr = (e: number | null | undefined): Health => {
   const v = finite(e);
-  return v === null ? 'ok' : v >= 0.05 ? 'danger' : v >= 0.005 ? 'warn' : 'ok';
+  return v === null ? 'ok' : v >= 0.1 ? 'danger' : v >= 0.02 ? 'warn' : 'ok';
 };
 
 /** End-to-end latency in ms. */

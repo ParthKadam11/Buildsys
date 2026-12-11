@@ -117,6 +117,7 @@
    the fat invisible one, and `closest('[data-hit]')` from the pointer's
    target would walk up past the whole edge group and find nothing. That is
    exactly how clicking an edge silently did nothing. */
+.cv-edge-glow,
 .cv-edge-line,
 .cv-edge-arrow,
 .cv-edge-flow,
@@ -124,57 +125,96 @@
   pointer-events: none;
 }
 
-.cv-edge-line {
+/* Soft halo under the wire so it stays readable on the dotted grid without
+   thickening the real stroke. Composite-only: opacity/stroke colour. */
+.cv-edge-glow {
   fill: none;
   stroke: var(--line);
-  stroke-opacity: 0.75;
+  stroke-opacity: 0.18;
   stroke-linecap: round;
   stroke-linejoin: round;
-  /* The opacity eases with the colour: the danger state changes both, and
-     easing one while the other snapped still read as a jump. */
   transition:
     stroke var(--dur-fast) var(--ease),
     stroke-opacity var(--dur-fast) var(--ease);
 }
 
+.cv-edge-line {
+  fill: none;
+  stroke: var(--line);
+  stroke-opacity: 0.88;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition:
+    stroke var(--dur-fast) var(--ease),
+    stroke-opacity var(--dur-fast) var(--ease),
+    stroke-width var(--dur-fast) var(--ease);
+}
+
 .cv-edge-arrow {
   fill: var(--line);
+  fill-opacity: 0.92;
   transition:
     fill var(--dur-fast) var(--ease),
     fill-opacity var(--dur-fast) var(--ease);
 }
 
+.cv-edge.is-active .cv-edge-glow {
+  stroke: var(--line-2);
+  stroke-opacity: 0.28;
+}
+
 .cv-edge.is-active .cv-edge-line {
   stroke: var(--line-2);
+  stroke-opacity: 0.95;
 }
 
 .cv-edge.is-active .cv-edge-arrow {
   fill: var(--line-2);
+  fill-opacity: 1;
 }
 
-.cv-edge:hover .cv-edge-line {
-  stroke: var(--line-3);
-}
+@media (hover: hover) {
+  .cv-edge:hover .cv-edge-glow {
+    stroke: var(--line-3);
+    stroke-opacity: 0.32;
+  }
 
-.cv-edge:hover .cv-edge-arrow {
-  fill: var(--line-3);
+  .cv-edge:hover .cv-edge-line {
+    stroke: var(--line-3);
+    stroke-opacity: 1;
+  }
+
+  .cv-edge:hover .cv-edge-arrow {
+    fill: var(--line-3);
+    fill-opacity: 1;
+  }
 }
 
 /* A wire feeding a node that is losing traffic carries that state upstream to
    its cause. This is metric state, not decoration. */
+.cv-edge.is-danger .cv-edge-glow {
+  stroke: var(--danger);
+  stroke-opacity: 0.22;
+}
+
 .cv-edge.is-danger .cv-edge-line {
   stroke: var(--danger);
-  stroke-opacity: 0.55;
+  stroke-opacity: 0.7;
 }
 
 .cv-edge.is-danger .cv-edge-arrow {
   fill: var(--danger);
-  fill-opacity: 0.75;
+  fill-opacity: 0.85;
 }
 
 .cv-edge.is-danger .cv-edge-flow {
   stroke: var(--danger);
-  stroke-opacity: 0.5;
+  stroke-opacity: 0.65;
+}
+
+.cv-edge.is-selected .cv-edge-glow {
+  stroke: var(--accent);
+  stroke-opacity: 0.35;
 }
 
 .cv-edge.is-selected .cv-edge-line {
@@ -189,30 +229,28 @@
 
 .cv-edge.is-selected .cv-edge-flow {
   stroke: var(--text);
-  stroke-opacity: 0.8;
+  stroke-opacity: 0.85;
 }
 
-/* The moving pulses. One cycle is 12 user units, so the animation-duration set
-   inline directly encodes the flow rate — no per-frame React work, and the
-   whole thing runs off the main thread.
+/* The moving pulses. Cycle length and on/off come from inline CSS vars so the
+   rate is encoded as dash density; animation-duration encodes speed. Both stay
+   off the main thread (stroke-dashoffset is compositor-friendly).
 
-   Sparse dashes (2 on, 10 off) read as discrete packets moving down a wire.
-   The old 8/4 read as marching ants, i.e. as a selection marquee. The flow
-   layer rides OVER the solid base at 75% width, so the base line is always
-   continuous and the pulse is a highlight, never a hole punched in the wire. */
+   Short round dashes read as discrete packets on a continuous base wire. */
 .cv-edge-flow {
   fill: none;
-  stroke: var(--text-dim);
-  stroke-opacity: 0.55;
+  stroke: var(--text);
+  stroke-opacity: 0.42;
   stroke-linecap: round;
-  stroke-dasharray: 3 9;
+  stroke-dasharray: var(--dash-on, 2.5) var(--dash-off, 9.5);
+  stroke-dashoffset: 0;
   animation: cv-flow 1s linear infinite;
   pointer-events: none;
 }
 
 @keyframes cv-flow {
   to {
-    stroke-dashoffset: -12;
+    stroke-dashoffset: var(--dash-cycle, -12);
   }
 }
 
@@ -220,7 +258,7 @@
    balancer — previously invisible. The halo is paint-order stroke, so the
    label stays readable where it crosses the grid or another wire. */
 .cv-edge-label {
-  fill: var(--text-faint);
+  fill: var(--text-dim);
   font-family: var(--mono);
   font-variant-numeric: tabular-nums;
   font-feature-settings: 'tnum' 1;
@@ -230,13 +268,19 @@
   text-anchor: middle;
   paint-order: stroke;
   stroke: var(--bg);
-  stroke-width: 3;
+  stroke-width: 4;
   stroke-linejoin: round;
   pointer-events: none;
 }
 
-.cv-edge.is-active:hover .cv-edge-label {
-  fill: var(--text-dim);
+@media (hover: hover) {
+  .cv-edge.is-active:hover .cv-edge-label {
+    fill: var(--text);
+  }
+}
+
+.cv-edge.is-selected .cv-edge-label {
+  fill: var(--accent);
 }
 
 /* Delete affordance on a selected edge. Explicitly re-enabled: it carries its
@@ -247,9 +291,12 @@
 }
 
 .cv-edge-del rect {
-  fill: var(--surface-2);
-  stroke: var(--border);
-  stroke-width: 1;
+  fill: var(--surface);
+  stroke: var(--border-strong);
+  stroke-width: 1.25;
+  transition:
+    stroke var(--dur-fast) var(--ease),
+    fill var(--dur-fast) var(--ease);
 }
 
 /* The invisible hit pad under the visible 18x18 button, same pattern as the
@@ -269,27 +316,46 @@
   transition: stroke var(--dur-fast) var(--ease);
 }
 
-.cv-edge-del:hover rect {
-  stroke: var(--danger);
+@media (hover: hover) {
+  .cv-edge-del:hover rect {
+    fill: color-mix(in srgb, var(--danger) 12%, var(--surface-2));
+    stroke: var(--danger);
+  }
+
+  .cv-edge-del:hover path {
+    stroke: var(--danger);
+  }
 }
 
-.cv-edge-del:hover path {
-  stroke: var(--danger);
+.cv-edge-del:focus-visible rect {
+  stroke: var(--accent);
 }
 
 .cv-link-preview {
   fill: none;
   stroke: var(--accent);
-  stroke-width: 1.5;
-  stroke-dasharray: 4 4;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 5 6;
+  stroke-opacity: 0.85;
+  animation: cv-link-draw 0.7s linear infinite;
   pointer-events: none;
+}
+
+@keyframes cv-link-draw {
+  to {
+    stroke-dashoffset: -11;
+  }
 }
 
 /* The preview has locked onto a legal target: solid, because the dashes mean
    "not yet attached" and it now is, pending only the release. */
 .cv-link-preview.is-snapped {
+  animation: none;
   stroke-dasharray: none;
-  stroke-width: 2;
+  stroke-width: 2.25;
+  stroke-opacity: 1;
 }
 
 /* Marquee box-select. A hairline rect with a faint wash, drawn in world
@@ -1072,12 +1138,13 @@
   fill: var(--surface);
   stroke: var(--border-strong);
   stroke-width: 1.5;
-  opacity: 0.55;
+  opacity: 0.45;
   pointer-events: none;
   transition:
     opacity var(--dur-fast) var(--ease),
+    fill var(--dur-fast) var(--ease),
     stroke var(--dur-fast) var(--ease),
-    fill var(--dur-fast) var(--ease);
+    stroke-width var(--dur-fast) var(--ease);
 }
 
 /* Ports are an editing affordance, so they appear on approach rather than
@@ -1110,9 +1177,23 @@
 
 /* Aiming at a port is a "you are about to act" moment, so it takes accent —
    one of the four permitted accent uses. */
-.cv-port-hit:hover + .cv-port {
+@media (hover: hover) {
+  .cv-port-hit:hover + .cv-port {
+    fill: var(--accent);
+    stroke: var(--accent);
+    stroke-width: 2;
+  }
+
+  .cv-port-hit:hover + .cv-port + .cv-port-dot {
+    fill: var(--bg);
+    opacity: 1;
+  }
+}
+
+.cv-port-hit:focus-visible + .cv-port {
   fill: var(--accent);
   stroke: var(--accent);
+  stroke-width: 2;
 }
 
 /* --------------------------------------------------------------------------
@@ -1853,12 +1934,17 @@
   .cv-edge-flow {
     animation: none;
     stroke-dasharray: none;
-    stroke-opacity: 0.4;
+    stroke-opacity: 0.45;
+  }
+
+  .cv-link-preview {
+    animation: none;
   }
 
   .cv-meter-fill,
   .cv-node-body,
   .cv-node-icon,
+  .cv-edge-glow,
   .cv-edge-line,
   .cv-edge-arrow,
   .cv-spark,

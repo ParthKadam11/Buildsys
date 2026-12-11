@@ -650,11 +650,12 @@
   --grid-major: #26252c; /* 1.19:1 on bg */
   --grid-dot: var(--grid-line);
 
-  --line: #4a4855;
-  --line-2: #615f6e;
-  --line-3: #807d8c;
-  --line-4: #a29fae;
-  --line-5: #c4c1cf;
+  /* Neutral wires: clear of the grid (#1e1d23) and below secondary text. */
+  --line: #5c5a68;
+  --line-2: #736f7e;
+  --line-3: #918d9c;
+  --line-4: #aeaab8;
+  --line-5: #c9c5d2;
   --track: #2b2a32;
 
   /* Text ramp. Ratios on --bg / --surface / --surface-3:

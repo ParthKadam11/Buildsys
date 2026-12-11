@@ -2,11 +2,12 @@
  * Traffic dots: the pure half. Geometry, the dot rate, and the mix of
  * outcomes, with no React and no DOM so node tests can load it.
  *
- * WHAT A DOT MEANS. A busier wire carries more dots (see dotRate), so wires
- * can be ranked by eye; the exact rate is the wire's label. Dots move at one fixed on-screen speed; speed says
- * nothing about latency, because drawing latency as speed would invent a
- * picture the engine never measured. Colour and the way a dot ends its trip
- * are the measured part: they come from the engine's per-edge outcome tally.
+ * WHAT A DOT MEANS. A busier wire carries more dots (see dotRate) and they
+ * travel a little faster on screen, so wires can be ranked by eye; the exact
+ * rate is the wire's label. Speed tracks throughput only, never latency —
+ * drawing latency as speed would invent a picture the engine never measured.
+ * Colour and the way a dot ends its trip are the measured part: they come
+ * from the engine's per-edge outcome tally.
  */
 
 import {
@@ -101,11 +102,14 @@ export function pickOutcome(acc: Float64Array, at: number, mix: Float64Array): n
  * wire's label.
  */
 export function dotRate(sent: number): number {
-  return sent > 0 ? DOTS_PER_DOUBLING * Math.log2(1 + sent) : 0;
+  if (!(sent > 0)) return 0;
+  // Log keeps a 50× busy wire readable; the linear term separates nearby rates
+  // so 100/s and 600/s do not look the same on screen.
+  return DOTS_PER_DOUBLING * Math.log2(1 + sent) + sent / 90;
 }
 
-/** At 5,000 a second this is 15.4 dots a second, about 7px apart. */
-export const DOTS_PER_DOUBLING = 1.25;
+/** At 5,000 a second this is about 71 dots a second before the pool cap. */
+export const DOTS_PER_DOUBLING = 1.35;
 
 /** A wire flattened for travel: points, and the distance to each. */
 export interface Track {
