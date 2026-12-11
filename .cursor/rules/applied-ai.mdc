@@ -1,0 +1,44 @@
+---
+description: Applied-AI component build rules — spec location, task order, vendor seams, number discipline
+globs: src/vendor/breakscale/sim/behaviour-ai.ts,src/vendor/breakscale/sim/presets.ts,src/vendor/breakscale/sim/types.ts,src/lib/sim/topology.ts,src/lib/registry.ts,src/features/workspace/Workspace.tsx
+alwaysApply: true
+---
+
+# Applied-AI build rules
+
+- **Spec:** `docs/COMPONENTS.md` §16 is the implementation spec. **Order:**
+  `docs/APPLIED_AI_EXECUTION_PLAN.md` tasks T0–T33, one task per commit, in
+  sequence. Never start a later task early; never parallelise tasks.
+- Read the task's cited §16.x subsection before writing code. If spec and
+  code disagree, stop and report file:line evidence — code wins, spec
+  changes only with human confirmation.
+- **Numbers discipline:** every displayed number comes from the engine
+  snapshot/tally (`decorateStats`, counters). No post-hoc adjustments in
+  Archflow code. No invented constants: defaults are measured (cite
+  source+date in preset/inspector hint), derived (formula in comment),
+  assumption (labelled), or unmeasured (slider at 0 / labelled placeholder).
+- **Determinism:** unconditional RNG rolls at admission; config read live
+  on every use; same topology + seed ⇒ identical numbers.
+- **Vendor seam:** new behaviour only in
+  `src/vendor/breakscale/sim/behaviour-ai.ts`, registered in `behaviour.ts`.
+  Do not edit `engine.ts` except the flagged patch tasks. Comment every
+  vendor change `Archflow patch` and inventory it in `docs/SIMULATION.md`
+  in the same commit. `behaviour-ai.ts` itself is an Archflow-added vendor
+  file — keep it upstream-style (pure, config-driven).
+- **New-kind touchpoints** (all required): `types.ts` (NodeKind, NodeConfig,
+  NodeStats), `presets.ts` (defaultConfig + DEFAULT_LABEL), behaviour object,
+  `Canvas.tsx` readoutFor case, `nodeVisuals.ts` (icon/name/label),
+  `registry.ts` entry, `topology.ts` kind map + unit mapping, `Workspace.tsx`
+  ConfigFields branch (+ lucide icon import/ICONS entry), tests in
+  `src/lib/sim/behaviour.test.ts`.
+- **UI:** neutral canvas cards (glyph + kind label, never per-kind color).
+  216×104 card + drawer; primary readout must survive glance tiers and stay
+  short ("23ms" scale). Inspector: existing primitives only; provenance and
+  unmeasured labels go in field hints. No new tokens, fonts, or categories
+  without amending `docs/DESIGN_SYSTEM.md` / `src/lib/domain.ts` first.
+- **Commits:** lowercase conventional subject, no trailing period
+  (`feat:`/`fix:`/`docs:`/`test:`/`refactor:`/`style:`/`chore:`).
+  One task per commit with the plan's exact subject.
+- **Verify:** task's vitest filter, then `pnpm typecheck && pnpm test`;
+  `pnpm lint && pnpm build` at ◆ tasks. State any browser/device check
+  that could not be run. Never claim an unimplemented feature works.
