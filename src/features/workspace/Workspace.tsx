@@ -764,6 +764,7 @@ export default function Workspace() {
                       ) : null}
                     </div>
                   <div className="live-transport" aria-label="Live simulation transport">
+                    <div className="transport-load-cluster">
                     <div className="transport-load">
                       <span className="transport-label">Load</span>
                       {loadDraft !== null ? (
@@ -835,6 +836,8 @@ export default function Workspace() {
                         ))}
                       </div>
                     </div>
+                    </div>
+                    <span className="transport-divider" aria-hidden="true" />
                     <div className="transport-metrics" role="status" aria-live="off" aria-label="Live simulation metrics">
                       <span className="transport-metric" title="p95 latency: 95% of requests finish within this time">
                         <span className="transport-label">p95</span>
@@ -857,6 +860,7 @@ export default function Workspace() {
                         <strong className="code-value">{bsMetrics ? formatElapsed(bsMetrics.timeMs / 1000) : "—"}</strong>
                       </span>
                     </div>
+                    <span className="transport-divider" aria-hidden="true" />
                     <div className="transport-controls">
                       {liveStatus === "running" ? (
                         <IconButton data-sound="pause" aria-label="Pause live simulation" onClick={() => setLiveStatus("paused")} className="transport-play"><Pause size={16} aria-hidden="true" /></IconButton>

@@ -1732,11 +1732,11 @@ kbd,
   pointer-events: auto;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   flex-wrap: nowrap;
   border: 1px solid var(--color-border);
   border-radius: 12px;
-  padding: 4px 10px;
+  padding: 5px 12px;
   background: color-mix(in srgb, var(--color-bg-panel) 90%, transparent);
   backdrop-filter: blur(18px) saturate(160%);
   box-shadow: var(--shadow-floating);
@@ -1750,13 +1750,19 @@ kbd,
   text-transform: uppercase;
 }
 
+/* Three clusters — load control, live metrics, transport controls — read as
+   groups by space first (12px between, 6px within a cluster) and one hairline
+   each, never a box inside the pill. */
+.transport-load-cluster { display: flex; flex: 0 1 auto; min-width: 0; align-items: center; gap: 12px; }
+.transport-divider { flex: 0 0 auto; width: 1px; height: 28px; background: var(--color-border); }
+
 .transport-load { display: flex; flex: 0 0 auto; align-items: baseline; gap: 6px; white-space: nowrap; }
 .transport-load-value { display: flex; align-items: baseline; gap: 4px; white-space: nowrap; }
 .transport-load-value strong { display: inline-block; min-width: 5ch; font-size: 1rem; font-weight: 600; line-height: 1.2; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
 .transport-load-value span { color: var(--color-text-secondary); font-size: 0.75rem; white-space: nowrap; }
 
 .transport-slider-wrap {
-  flex: 0 1 200px;
+  flex: 0 1 224px;
   min-width: 130px;
   display: grid;
   gap: 1px;
@@ -1820,11 +1826,10 @@ kbd,
 .transport-load-button {
   display: inline-flex;
   align-items: baseline;
-  border: 0;
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-control);
-  padding: 1px 4px;
-  margin-inline-start: -4px;
-  background: transparent;
+  padding: 3px 8px;
+  background: var(--color-bg-surface);
   color: inherit;
   font: inherit;
   cursor: text;
@@ -1846,18 +1851,16 @@ kbd,
   outline-offset: 1px;
 }
 
+/* Metrics read as five stacked label-over-value stats (the canvas drawer
+   footer pattern), separated by space alone — no inset box inside the pill. */
 .transport-metrics {
   display: flex;
   flex: 0 0 auto;
   align-items: center;
-  border: 1px solid var(--color-border);
-  border-radius: 10px;
-  padding: 4px 4px;
-  background: var(--color-bg-surface);
+  gap: 16px;
 }
-.transport-metric { display: flex; align-items: baseline; gap: 6px; padding-inline: 8px; white-space: nowrap; }
-.transport-metric + .transport-metric { border-inline-start: 1px solid var(--color-border); }
-.transport-metric strong { display: inline-block; min-width: 6ch; font-size: 0.875rem; font-weight: 600; line-height: 1.3; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.transport-metric { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; white-space: nowrap; }
+.transport-metric strong { display: inline-block; min-width: 6ch; font-size: 0.9375rem; font-weight: 600; line-height: 1.25; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .transport-metric strong[data-alert="true"] { color: var(--color-danger); }
 .transport-unit { margin-inline-start: 2px; color: var(--color-text-secondary); font-size: 0.6875rem; font-weight: 500; }
 

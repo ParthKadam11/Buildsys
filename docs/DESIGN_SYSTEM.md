@@ -120,12 +120,16 @@ line, 8px from the top, 12px side insets, equal height.
 
 - *Brand:* bare mark + wordmark, no pill/border/shadow. Save errors surface
   here with Retry when persistence fails.
-- *Live transport:* shrink-to-fit pill containing the offered-load readout
-  (clickable to type a value, clamped 1–5000), a short 200px **logarithmic**
-  slider (1 → 5k req/s, ticks at 1/10/100/1k/5k positioned by log so the low
-  end keeps usable precision), an inset metrics strip (p95 latency · goodput ·
-  failing % · lost/s, each with a plain-language `title`), and play/pause +
-  reset. The pill hugs its content — no dead space at its right edge.
+- *Live transport:* shrink-to-fit pill in three hairline-separated clusters
+  (space groups first, one divider between clusters, never a box inside the
+  pill): the offered-load control (LOAD label + bordered value button,
+  clickable to type a value clamped 1–5000, beside a 224px **logarithmic**
+  slider with ticks at 1/10/100/1k/5k positioned by log so the low end keeps
+  usable precision), five stacked label-over-value metrics (p95 latency ·
+  goodput · failing % · lost/s · elapsed time, each with a plain-language
+  `title`), and play/pause + reset. The pill hugs its content — no dead
+  space at its right edge. At ≤1100px the goodput/lost metrics drop out;
+  at ≤760px failing/lost drop too, leaving p95 + time beside the slider.
 - *Actions:* Snap toggle chip (Magnet icon + “Snap”, accent fill when pressed —
   snaps dragged components to the 8px grid, Ctrl/Cmd bypasses), the ⋯
   workspace menu (panel show/hide, theme, sound, export/duplicate/delete,
