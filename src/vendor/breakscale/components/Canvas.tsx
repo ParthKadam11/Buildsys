@@ -152,6 +152,39 @@ import './Canvas.css';
    (utilisation, queue depth, p95, throughput) under the meter. */
 export const NODE_W = 216;
 export const NODE_H = 104;
+
+/**
+ * Archflow patch: card width by component nature. One fixed size for every
+ * kind forced information-heavy components (inference with token rates,
+ * cost and KV) into the same cramped box as a plain cache. Widths vary;
+ * height stays NODE_H for every kind so ports, meter and drawer bands do
+ * not move. The layout pitch in learn/interview/layout.ts clears the widest.
+ */
+export function cardWidthFor(kind: NodeKind): number {
+  switch (kind) {
+    case 'inference':
+      return 272;
+    case 'reviewqueue':
+    case 'finetune':
+      return 248;
+    case 'apigateway':
+    case 'guardrail':
+    case 'redactor':
+    case 'embedding':
+    case 'vectordb':
+    case 'retriever':
+    case 'reranker':
+    case 'evals':
+    case 'observability':
+      return 240;
+    default:
+      return NODE_W;
+  }
+}
+
+export function nodeWOf(n: SimNode): number {
+  return cardWidthFor(n.kind);
+}
 /** Radii come from the design scale (3/4/6). The node body is the 6. */
 const NODE_R = 10;
 /** The spotlight ring's gap from the node, and its tag's size. */
@@ -273,8 +306,9 @@ function fitGlance(
   value: string,
   label: string,
   gl: GlanceLayout,
+  nodeW: number = NODE_W,
 ): { textLength?: number; lengthAdjust?: 'spacingAndGlyphs' } {
-  const budget = NODE_W - PAD_X * 2;
+  const budget = nodeW - PAD_X * 2;
   const w =
     measureText(value, { ...VAL_PRIMARY_STYLE, size: gl.valueSize }) +
     measureText(label, {
@@ -653,10 +687,10 @@ export interface CanvasProps {
 const snap = (v: number) => Math.round(v / GRID) * GRID;
 const clamp = (v: number, lo: number, hi: number) => (v < lo ? lo : v > hi ? hi : v);
 
-const outPort = (n: SimNode) => ({ x: n.x + NODE_W, y: n.y + PORT_CY });
+const outPort = (n: SimNode) => ({ x: n.x + cardWidthFor(n.kind), y: n.y + PORT_CY });
 
 /** A node's box in the router's terms. */
-const nodeRect = (n: SimNode) => ({ x: n.x, y: n.y, w: NODE_W, h: NODE_H });
+const nodeRect = (n: SimNode) => ({ x: n.x, y: n.y, w: cardWidthFor(n.kind), h: NODE_H });
 
 const EMPTY_SELECTION: ReadonlySet<string> = new Set<string>();
 
@@ -1656,18 +1690,23 @@ export function readoutFor(
       const kv = s.kvOccupancy ?? util;
       const stream = cfg.streamOutput === true;
       const cost = s.costRateUsd ?? 0;
+      const hostedMode = cfg.inferenceMode === 'hosted';
       return {
-        primary: stream
+        // Hosted has no decode steps to meter: TPOT would read a meaningless
+        // 0ms. Its honest headline is first-token latency, total beside it.
+        primary: hostedMode || stream
           ? { value: formatMs(ttft), label: 'first token' }
           : { value: formatMs(tpot), label: 'TPOT' },
-        a: stream
-          ? { value: formatMs(tpot), label: 'TPOT' }
-          : { value: formatMs(ttft), label: 'TTFT' },
+        a: hostedMode
+          ? { value: formatMs(s.totalMeanMs ?? 0), label: 'total' }
+          : stream
+            ? { value: formatMs(tpot), label: 'TPOT' }
+            : { value: formatMs(ttft), label: 'TTFT' },
         b: { value: formatRate(s.outTokRate ?? 0), label: 'out tok/s' },
         chips: [
           { label: 'in tok/s', value: formatRate(s.inTokRate ?? 0) },
           { label: '$/s', value: cost > 0 ? cost.toFixed(3) : '$0' },
-          { label: 'total', value: formatMs(s.totalMeanMs ?? 0) },
+          ...(hostedMode ? [] : [{ label: 'total', value: formatMs(s.totalMeanMs ?? 0) }]),
         ],
         load: kv,
         health: s.fitsOnGpus === false ? 'danger' : healthOfLoad(kv),
@@ -1856,9 +1895,12 @@ interface SparkProps {
   data: ArrayLike<number> | undefined;
   /** Fractions (utilization, hit rate) prefer a fixed 0..1 domain. */
   unit: boolean;
+  /** Archflow patch: inner width for per-kind card widths. */
+  width?: number;
 }
 
-const Spark = memo(function Spark({ data, unit }: SparkProps) {
+const Spark = memo(function Spark({ data, unit, width }: SparkProps) {
+  const sparkW = width ?? SPARK_W;
   const { line, area, lastX, lastY } = useMemo(() => {
     const empty = { line: '', area: '', lastX: 0, lastY: 0 };
     if (!data || data.length < 2) return empty;
@@ -1892,7 +1934,7 @@ const Spark = memo(function Spark({ data, unit }: SparkProps) {
     for (let i = n - filled; i < n; i++) {
       const v = data[i];
       if (!Number.isFinite(v)) continue;
-      const x = filled > 1 ? ((i - (n - filled)) / (filled - 1)) * SPARK_W : SPARK_W;
+      const x = filled > 1 ? ((i - (n - filled)) / (filled - 1)) * sparkW : sparkW;
       const y = SPARK_H - clamp(v / top, 0, 1) * SPARK_H;
       out.push(`${x.toFixed(1)},${y.toFixed(1)}`);
     }
@@ -1906,7 +1948,7 @@ const Spark = memo(function Spark({ data, unit }: SparkProps) {
       lastX: lx,
       lastY: ly,
     };
-  }, [data, unit]);
+  }, [data, unit, sparkW]);
 
   return (
     <g transform={`translate(${SPARK_X},${SPARK_Y})`}>
@@ -1914,7 +1956,7 @@ const Spark = memo(function Spark({ data, unit }: SparkProps) {
         className="cv-spark-base"
         x1={0}
         y1={SPARK_H + 0.5}
-        x2={SPARK_W}
+        x2={sparkW}
         y2={SPARK_H + 0.5}
       />
       {area && <polygon className="cv-spark-area" points={area} />}
@@ -2015,13 +2057,14 @@ function truncateLabel(
   showHeader: boolean,
   badgeText: string,
   hasMark: boolean,
+  w: number = NODE_W,
 ): string {
   const startX = showHeader ? PAD_X + CHIP_W + NAME_GAP : PAD_X;
   const reserve = showHeader
     ? (hasMark ? MARK_RESERVE : 0) +
       (badgeText ? measureText(badgeText, BADGE_STYLE) + NAME_GAP : 0)
     : 0;
-  const avail = NODE_W - PAD_X - startX - reserve;
+  const avail = w - PAD_X - startX - reserve;
   return truncateToWidth(label, avail, NAME_STYLE);
 }
 
@@ -2228,6 +2271,9 @@ interface EdgeViewProps {
   /** Top-left of the TARGET node's box. */
   bx: number;
   by: number;
+  /** Box widths per endpoint kind (Archflow patch: per-kind card widths). */
+  aw: number;
+  bw: number;
   /**
    * -1 | 0 | +1. Non-zero when the reverse edge also exists: the pair is
    * shifted LANE_OFFSET to either side of the shared corridor so the two
@@ -2285,6 +2331,8 @@ const EdgeView = memo(function EdgeView({
   ay,
   bx,
   by,
+  aw,
+  bw,
   lane,
   flow,
   state,
@@ -2304,8 +2352,8 @@ const EdgeView = memo(function EdgeView({
   const route: EdgeRoute = useMemo(
     () =>
       routeEdge(
-        { x: ax, y: ay, w: NODE_W, h: NODE_H },
-        { x: bx, y: by, w: NODE_W, h: NODE_H },
+        { x: ax, y: ay, w: aw, h: NODE_H },
+        { x: bx, y: by, w: bw, h: NODE_H },
         lane,
       ),
     [ax, ay, bx, by, lane],
@@ -2868,7 +2916,7 @@ function contentPan(
   for (const n of nodes) {
     minX = Math.min(minX, n.x);
     minY = Math.min(minY, n.y);
-    maxX = Math.max(maxX, n.x + NODE_W);
+    maxX = Math.max(maxX, n.x + cardWidthFor(n.kind));
     maxY = Math.max(maxY, n.y + NODE_H);
   }
   const nodeBox = toBox(minX, minY, maxX, maxY);
@@ -2899,7 +2947,7 @@ function nodeBounds(nodes: readonly SimNode[]) {
   for (const n of nodes) {
     minX = Math.min(minX, n.x);
     minY = Math.min(minY, n.y);
-    maxX = Math.max(maxX, n.x + NODE_W);
+    maxX = Math.max(maxX, n.x + cardWidthFor(n.kind));
     maxY = Math.max(maxY, n.y + NODE_H);
   }
   return { minX, minY, maxX, maxY };
@@ -3204,9 +3252,11 @@ function NoteTextBox({ note, draft }: { note: Note; draft: string }) {
 const InstanceStack = memo(function InstanceStack({
   live,
   pending,
+  w = NODE_W,
 }: {
   live: number;
   pending: number;
+  w?: number;
 }) {
   const layers = stackLayers(live, pending);
   if (layers.length === 0) return null;
@@ -3218,7 +3268,7 @@ const InstanceStack = memo(function InstanceStack({
           className={l.pending ? 'cv-unit is-pending' : 'cv-unit'}
           x={l.offset}
           y={-l.offset}
-          width={NODE_W}
+          width={w}
           height={NODE_H}
           rx={NODE_R}
           ry={NODE_R}
@@ -3412,25 +3462,28 @@ const WaitingLine = memo(function WaitingLine({
   queued,
   limit,
   refusing,
+  w,
 }: {
   queued: number;
   limit: number;
   refusing: boolean;
+  w?: number;
 }) {
+  const meterW = w ?? METER_W;
   const fill = clamp(queued / limit, 0, 1);
-  const fw = fill > 0 ? Math.max(2, fill * METER_W) : 0;
+  const fw = fill > 0 ? Math.max(2, fill * meterW) : 0;
   return (
     <g
       className={`cv-line${refusing ? ' is-refusing' : ''}`}
       transform={`translate(${PAD_X},${LINE_Y})`}
     >
-      <rect className="cv-line-track" width={METER_W} height={LINE_H} rx={1.5}>
+      <rect className="cv-line-track" width={meterW} height={LINE_H} rx={1.5}>
         <title>{`${queued} of ${limit} waiting in line`}</title>
       </rect>
       {fw > 0 && <rect className="cv-line-fill" width={fw} height={LINE_H} rx={1.5} />}
       <rect
         className="cv-line-brim"
-        x={METER_W - 1.5}
+        x={meterW - 1.5}
         y={-1.5}
         width={1.5}
         height={LINE_H + 3}
@@ -3644,7 +3697,8 @@ export const NodeView = memo(function NodeView({
   // A working node must never render an empty meter: 2px minimum whenever
   // load is non-zero. This is the geometric twin of the never-print-zero rule.
   const load = readout ? clamp(readout.load, 0, 1) : 0;
-  const meterW = load > 0 ? Math.max(2, load * METER_W) : 0;
+  const W = cardWidthFor(node.kind);
+  const meterW = load > 0 ? Math.max(2, load * (W - PAD_X * 2)) : 0;
 
   // Fractional metrics pin the sparkline domain to 0..1 so a utilization
   // trace does not rescale itself into looking permanently full. The flag
@@ -3684,7 +3738,7 @@ export const NodeView = memo(function NodeView({
   const shownName = gl
     ? truncateToWidth(
         node.label,
-        NODE_W -
+        W -
           PAD_X * 2 -
           (gl.showChip ? gl.chipSize + 8 * cs : 0) -
           (fault || health !== 'ok' ? (MARK_SIZE + NAME_GAP / 2) * cs : 0),
@@ -3695,6 +3749,7 @@ export const NodeView = memo(function NodeView({
         showHeader,
         badgeText,
         Boolean(fault) || health !== 'ok',
+        W,
       );
 
   const foActive = detail >= 1 && !gl;
@@ -3776,7 +3831,7 @@ export const NodeView = memo(function NodeView({
         <rect
           className="cv-node-hitpad"
           y={-hitPad}
-          width={NODE_W}
+          width={W}
           height={NODE_H + hitPad * 2}
         />
       )}
@@ -3784,7 +3839,7 @@ export const NodeView = memo(function NodeView({
       {/* Body. One surface. No header band fill, no card-in-card. */}
       <rect
         className="cv-node-body"
-        width={NODE_W}
+        width={W}
         height={bodyH}
         rx={NODE_R}
         ry={NODE_R}
@@ -3796,7 +3851,7 @@ export const NodeView = memo(function NodeView({
           SVG at fixed bands around it. Pointer-transparent: the surface
           router hit-tests by coordinates, not by these nodes. */}
       {foActive && (
-        <foreignObject x={0} y={0} width={NODE_W} height={NODE_H} className="cv-node-fo" aria-hidden="true">
+        <foreignObject x={0} y={0} width={W} height={NODE_H} className="cv-node-fo" aria-hidden="true">
           <div className={`cv-card${selected ? ' is-selected' : ''}${structure === 'strip' ? ' has-strip' : ''}`}>
             <div className="cv-card-head">
               <span className="cv-card-chip">
@@ -3833,7 +3888,7 @@ export const NodeView = memo(function NodeView({
         </foreignObject>
       )}
       {foActive && open && readout && (
-        <foreignObject x={0} y={NODE_H} width={NODE_W} height={drawerH} className="cv-node-fo" aria-hidden="true">
+        <foreignObject x={0} y={NODE_H} width={W} height={drawerH} className="cv-node-fo" aria-hidden="true">
           <div className="cv-drawer">
             <div className="cv-drawer-trend" />
             <div className="cv-card-secondary">
@@ -3886,7 +3941,7 @@ export const NodeView = memo(function NodeView({
         <g
           ref={toggleRef}
           className={`cv-expand${open ? ' is-open' : ''}`}
-          transform={`translate(${NODE_W - PAD_X - EXPAND_HIT},${CARD_HEAD_CY - EXPAND_HIT / 2})`}
+          transform={`translate(${W - PAD_X - EXPAND_HIT},${CARD_HEAD_CY - EXPAND_HIT / 2})`}
           role="button"
           tabIndex={0}
           aria-label={open ? `Hide metrics for ${node.label}` : `Show more metrics for ${node.label}`}
@@ -3935,7 +3990,7 @@ export const NodeView = memo(function NodeView({
           className="cv-node-ring"
           x={-RING_GAP}
           y={-RING_GAP}
-          width={NODE_W + RING_GAP * 2}
+          width={W + RING_GAP * 2}
           height={bodyH + RING_GAP * 2}
           rx={NODE_R + RING_GAP}
           ry={NODE_R + RING_GAP}
@@ -3947,7 +4002,7 @@ export const NodeView = memo(function NodeView({
           className="cv-break-ring"
           x={-RING_GAP * 2}
           y={-RING_GAP * 2}
-          width={NODE_W + RING_GAP * 4}
+          width={W + RING_GAP * 4}
           height={bodyH + RING_GAP * 4}
           rx={NODE_R + RING_GAP * 2}
           ry={NODE_R + RING_GAP * 2}
@@ -3962,7 +4017,7 @@ export const NodeView = memo(function NodeView({
             className="cv-violation-ring"
             x={-RING_GAP * 3}
             y={-RING_GAP * 3}
-            width={NODE_W + RING_GAP * 6}
+            width={W + RING_GAP * 6}
             height={bodyH + RING_GAP * 6}
             rx={NODE_R + RING_GAP * 3}
             ry={NODE_R + RING_GAP * 3}
@@ -4041,7 +4096,7 @@ export const NodeView = memo(function NodeView({
               y={gl.kindY}
               style={{ fontSize: gl.capSize }}
             >
-              {truncateToWidth(KIND_NAME[node.kind], NODE_W - PAD_X * 2 - gl.chipSize - 8 * cs, {
+              {truncateToWidth(KIND_NAME[node.kind], W - PAD_X * 2 - gl.chipSize - 8 * cs, {
                 size: gl.capSize,
                 weight: 550,
                 family: 'sans',
@@ -4059,7 +4114,7 @@ export const NodeView = memo(function NodeView({
           x={PAD_X}
           y={gl.valueY}
           style={{ fontSize: gl.valueSize }}
-          {...fitGlance(readout.primary.value, readout.primary.label, gl)}
+          {...fitGlance(readout.primary.value, readout.primary.label, gl, W)}
         >
           <tspan className="cv-val">{readout.primary.value}</tspan>
           <tspan className="cv-cap" dx={gl.capGap} style={{ fontSize: gl.capSize }}>
@@ -4071,7 +4126,7 @@ export const NodeView = memo(function NodeView({
       {showCorner && !foActive && fault && (
         <rect
           className="cv-node-mark is-fault"
-          x={NODE_W - PAD_X - markSize}
+          x={W - PAD_X - markSize}
           y={cornerY - markSize / 2}
           width={markSize}
           height={markSize}
@@ -4080,7 +4135,7 @@ export const NodeView = memo(function NodeView({
       {showCorner && !foActive && !fault && health === 'danger' && (
         <circle
           className="cv-node-mark is-danger"
-          cx={NODE_W - PAD_X - markSize / 2}
+          cx={W - PAD_X - markSize / 2}
           cy={cornerY}
           r={markSize / 2}
         />
@@ -4088,7 +4143,7 @@ export const NodeView = memo(function NodeView({
       {showCorner && !foActive && !fault && health === 'warn' && (
         <circle
           className="cv-node-mark is-warn"
-          cx={NODE_W - PAD_X - markSize / 2}
+          cx={W - PAD_X - markSize / 2}
           cy={cornerY}
           r={(MARK_SIZE / 2 - 1) * cs}
           style={gl ? { strokeWidth: 2 * cs } : undefined}
@@ -4110,7 +4165,7 @@ export const NodeView = memo(function NodeView({
       {showHeader && !foActive && badgeText && (
         <text
           className={pending > 0 ? 'cv-node-badge is-warming' : 'cv-node-badge'}
-          x={NODE_W - PAD_X - (fault || health !== 'ok' ? MARK_RESERVE : 0)}
+          x={W - PAD_X - (fault || health !== 'ok' ? MARK_RESERVE : 0)}
           y={HEAD_CENTER_Y}
           textAnchor="end"
         >
@@ -4157,7 +4212,7 @@ export const NodeView = memo(function NodeView({
                  and the meter (80): a 10px strip at y=58 clears the primary
                  text above it and the meter below without either moving. */
               y={STRIP_Y}
-              width={METER_W}
+              width={W - PAD_X * 2}
               height={STRIP_H}
               // A replica set is [primary, ...replicas]: index 0 is a
               // different KIND of thing from the rest, not just another
@@ -4172,11 +4227,11 @@ export const NodeView = memo(function NodeView({
               shedding={stats.shedRate > 0}
               x={SPARK_X}
               y={SPARK_Y + SPARK_H - 10}
-              width={SPARK_W}
+              width={W - PAD_X * 2}
               height={10}
             />
           ) : (
-            <Spark data={spark} unit={sparkUnit} />
+            <Spark data={spark} unit={sparkUnit} width={W - PAD_X * 2} />
           )}
 
           {/*
@@ -4206,7 +4261,7 @@ export const NodeView = memo(function NodeView({
         className="cv-meter-track"
         x={PAD_X}
         y={gl ? gl.meterY : METER_Y}
-        width={METER_W}
+        width={W - PAD_X * 2}
         height={gl ? gl.meterH : METER_H}
         rx={gl ? gl.meterH / 2 : METER_H / 2}
       />
@@ -4225,7 +4280,7 @@ export const NodeView = memo(function NodeView({
           read against WHERE trouble starts, not just against its own length. */}
       <rect
         className="cv-meter-tick"
-        x={PAD_X + METER_W * WARN_AT}
+        x={PAD_X + (W - PAD_X * 2) * WARN_AT}
         y={gl ? gl.meterY - cs : METER_Y - 1}
         width={cs}
         height={gl ? gl.meterH + 2 * cs : METER_H + 2}
@@ -4253,14 +4308,14 @@ export const NodeView = memo(function NodeView({
 
       <circle
         className="cv-port-hit"
-        cx={NODE_W}
+        cx={W}
         cy={PORT_CY}
         r={PORT_HIT_R}
         data-hit="port-out"
         data-id={node.id}
       />
-      <circle className="cv-port cv-port-out" cx={NODE_W} cy={PORT_CY} r={PORT_R} />
-      <circle className="cv-port-dot" cx={NODE_W} cy={PORT_CY} r={1.7} />
+      <circle className="cv-port cv-port-out" cx={W} cy={PORT_CY} r={PORT_R} />
+      <circle className="cv-port-dot" cx={W} cy={PORT_CY} r={1.7} />
     </g>
   );
 });
@@ -4758,7 +4813,7 @@ export default function Canvas({
       for (const n of nodes) {
         if (n.x < minX) minX = n.x;
         if (n.y < minY) minY = n.y;
-        if (n.x + NODE_W > maxX) maxX = n.x + NODE_W;
+        if (n.x + cardWidthFor(n.kind) > maxX) maxX = n.x + cardWidthFor(n.kind);
         if (n.y + NODE_H > maxY) maxY = n.y + NODE_H;
       }
       // Annotations sit outside the node bounds by design, so a frame drawn
@@ -4999,7 +5054,7 @@ export default function Canvas({
     const nodes = topoRef.current.nodes;
     for (let i = nodes.length - 1; i >= 0; i--) {
       const n = nodes[i]!;
-      if (wx >= n.x && wx <= n.x + NODE_W && wy >= n.y && wy <= n.y + NODE_H) {
+      if (wx >= n.x && wx <= n.x + cardWidthFor(n.kind) && wy >= n.y && wy <= n.y + NODE_H) {
         return n.id;
       }
     }
@@ -5442,7 +5497,7 @@ export default function Canvas({
                 const inside =
                   n.x >= ann.x &&
                   n.y >= ann.y &&
-                  n.x + NODE_W <= ann.x + ann.width &&
+                  n.x + cardWidthFor(n.kind) <= ann.x + ann.width &&
                   n.y + NODE_H <= ann.y + ann.height;
                 if (inside) {
                   p.groupIds.push(n.id);
@@ -5666,8 +5721,10 @@ export default function Canvas({
         onMoveNode(id, nx, ny);
         // Highlight whichever section this node is about to land in, so the
         // grouping is visible before the drop rather than discovered after.
+        const dragNode = topoRef.current.nodes.find((n) => n.id === id);
+        const dragW = dragNode ? cardWidthFor(dragNode.kind) : NODE_W;
         setDropSection(
-          sectionAtPoint(topoRef.current.annotations, nx + NODE_W / 2, ny + NODE_H / 2),
+          sectionAtPoint(topoRef.current.annotations, nx + dragW / 2, ny + NODE_H / 2),
         );
         // Grouped members translate by the same snapped delta, so the shape
         // of a multi-selection is preserved exactly rather than each member
@@ -6013,7 +6070,7 @@ export default function Canvas({
         // Containment forces a user to lasso generously around big nodes.
         const next = new Set<string>(p.shift || p.ctrl ? selRef.current : []);
         for (const n of topoRef.current.nodes) {
-          if (n.x <= x1 && n.x + NODE_W >= x0 && n.y <= y1 && n.y + NODE_H >= y0) {
+          if (n.x <= x1 && n.x + cardWidthFor(n.kind) >= x0 && n.y <= y1 && n.y + NODE_H >= y0) {
             next.add(n.id);
           }
         }
@@ -6787,7 +6844,7 @@ export default function Canvas({
       // other, so it honours the same preference a move does. Without this,
       // turning the snap off and dropping still landed on the grid.
       const place = snapsToGrid(snapOn, e.ctrlKey || e.metaKey) ? snap : Math.round;
-      onDropNode(kind, place(w.x - NODE_W / 2), place(w.y - NODE_H / 2));
+      onDropNode(kind, place(w.x - cardWidthFor(kind) / 2), place(w.y - NODE_H / 2));
     },
     [toWorld, onDropNode, onCreateNote, onCreateSection, snapOn],
   );
@@ -6822,7 +6879,7 @@ export default function Canvas({
       for (const n of nodes) {
         if (n.x < minX) minX = n.x;
         if (n.y < minY) minY = n.y;
-        if (n.x + NODE_W > maxX) maxX = n.x + NODE_W;
+        if (n.x + cardWidthFor(n.kind) > maxX) maxX = n.x + cardWidthFor(n.kind);
         if (n.y + NODE_H > maxY) maxY = n.y + NODE_H;
       }
       /* The whole diagram takes its sections, label tab included, and its
@@ -7273,7 +7330,7 @@ export default function Canvas({
     // The ring and the label above it, in screen px.
     const pad = RING_GAP * 3;
     const left = surface.left + (n.x - pad) * v.k + v.x;
-    const right = surface.left + (n.x + NODE_W + pad) * v.k + v.x;
+    const right = surface.left + (n.x + cardWidthFor(n.kind) + pad) * v.k + v.x;
     const top = surface.top + (n.y - pad - VIOLATION_LABEL_H) * v.k + v.y;
     const bottom = surface.top + (n.y + NODE_H + pad) * v.k + v.y;
     if (
@@ -7310,7 +7367,7 @@ export default function Canvas({
         ? {
             left: surface.left + (n.x - SPOT_PAD) * at.k + at.x,
             top: surface.top + (n.y - SPOT_PAD - SPOT_TAG_H - 4) * at.k + at.y,
-            right: surface.left + (n.x + NODE_W + SPOT_PAD) * at.k + at.x,
+            right: surface.left + (n.x + cardWidthFor(n.kind) + SPOT_PAD) * at.k + at.x,
             bottom: surface.top + (n.y + NODE_H + SPOT_PAD) * at.k + at.y,
           }
         : null;
@@ -7363,7 +7420,7 @@ export default function Canvas({
         for (const m of nodes) {
           minX = Math.min(minX, m.x);
           minY = Math.min(minY, m.y);
-          maxX = Math.max(maxX, m.x + NODE_W);
+          maxX = Math.max(maxX, m.x + cardWidthFor(m.kind));
           maxY = Math.max(maxY, m.y + NODE_H);
         }
         const below = card.bottom + TITLE_GAP;
@@ -7473,7 +7530,7 @@ export default function Canvas({
         boxes.push({
           left: surface.left + n.x * v.k + v.x,
           top: surface.top + n.y * v.k + v.y,
-          right: surface.left + (n.x + NODE_W) * v.k + v.x,
+          right: surface.left + (n.x + cardWidthFor(n.kind)) * v.k + v.x,
           bottom: surface.top + (n.y + NODE_H) * v.k + v.y,
         });
       }
@@ -7909,6 +7966,8 @@ export default function Canvas({
                     ay={a.y}
                     bx={b.x}
                     by={b.y}
+                    aw={cardWidthFor(a.kind)}
+                    bw={cardWidthFor(b.kind)}
                     lane={laneById.get(ed.id) ?? 0}
                     flow={snapshot?.edgeFlow[ed.id] ?? 0}
                     state={snapshot?.edgeState[ed.id] ?? 'idle'}
@@ -7980,7 +8039,7 @@ export default function Canvas({
                   className="cv-spotlight-ring"
                   x={spotNode.x - SPOT_PAD}
                   y={spotNode.y - SPOT_PAD}
-                  width={NODE_W + SPOT_PAD * 2}
+                  width={cardWidthFor(spotNode.kind) + SPOT_PAD * 2}
                   height={NODE_H + SPOT_PAD * 2}
                   rx={NODE_R + SPOT_PAD}
                 />
@@ -8107,7 +8166,7 @@ export default function Canvas({
           style={{
             left: renameNode.x * view.k + view.x,
             top: renameNode.y * view.k + view.y,
-            width: NODE_W * view.k,
+            width: cardWidthFor(renameNode.kind) * view.k,
             height: HEAD_H * view.k,
             fontSize: Math.max(11, 14 * view.k),
           }}

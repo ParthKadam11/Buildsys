@@ -30,10 +30,15 @@ export interface FitView {
   k: number;
 }
 
+/**
+ * Archflow patch: thresholds lowered from 0.7/0.5 so full cards (with their
+ * per-component numbers) stay visible at ordinary fit zooms instead of
+ * collapsing to name+primary. Glance tiers now start below 0.45.
+ */
 /** Below this the body numbers and sparkline drop. */
-export const DETAIL_ZOOM = 0.7;
+export const DETAIL_ZOOM = 0.45;
 /** Below this only the name, health rule and meter survive. */
-export const MINIMAL_ZOOM = 0.5;
+export const MINIMAL_ZOOM = 0.3;
 
 /* The auto-fit margin, in CSS px of the visible rect.
  *

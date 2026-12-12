@@ -10,9 +10,10 @@ import type { SimNode, Topology } from '../../sim/types';
  * ------------------------------------------------------------------ */
 
 const COL0 = 40;
-const COL_PITCH = 250;
+/* Archflow patch: pitch clears the widest per-kind card (272px + gap). */
+const COL_PITCH = 292;
 const ROW0 = 60;
-const ROW_PITCH = 130;
+const ROW_PITCH = 140;
 
 /** The design with every part given a position. Pure; the input is not changed. */
 export function layoutTopology(t: Topology): Topology {

@@ -464,6 +464,13 @@ export default function Workspace() {
       const store = useWorkspaceStore.getState();
       if (!lessonDocStash.current) lessonDocStash.current = store.document;
       store.replaceDocument(documentFromTopology(t, "Lesson design"));
+      // Keep the transport slider honest with the lesson's own offered load
+      // (bsConfig still wins per-node in buildTopology; this only makes the
+      // displayed LOAD value match what the lesson is actually running).
+      const lessonRps = t.nodes
+        .filter((n) => n.kind === "client")
+        .reduce((sum, n) => sum + (typeof n.config.rps === "number" ? n.config.rps : 0), 0);
+      if (lessonRps > 0) setSimRps(Math.min(5000, Math.max(1, Math.round(lessonRps))));
       setSelectedIds([]);
       setSelectedEdgeIds([]);
       setRunKey((k) => k + 1);

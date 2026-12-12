@@ -637,8 +637,10 @@ const inference: ComponentBehaviour = {
     stats.kvOccupancy = hosted(state) ? 0 : ext.activeKv / Math.max(1, kvCap(ctx, state));
     // Archflow patch: the generic footer "util" reads engine slot occupancy,
     // which is structurally 0 for this self-managed pool. Report KV
-    // occupancy instead so the footer's busy number means something.
+    // occupancy (self-hosted) or concurrent share of nominal capacity
+    // (hosted) instead so the footer's busy number means something.
     if (!hosted(state)) stats.utilization = stats.kvOccupancy;
+    else stats.utilization = Math.min(1, ext.busy / Math.max(1, ctx.effectiveCapacity(state)));
     const gpus = Math.max(1, Math.floor(num(state.config.gpusPerReplica, 1)));
     const mem = tierOf(state).gpuMemGiB * (1024 ** 3) * gpus;
     stats.fitsOnGpus = weightBytes(cardOf(state), precOf(state)) <= mem;
