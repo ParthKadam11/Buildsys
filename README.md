@@ -47,11 +47,11 @@ pnpm build
   traffic dots flowing along connections (green got through, yellow
   refused/retried, red failed), one-click crash/slow/stall fault
   injection, and live transport metrics (p95, goodput, failing %,
-  lost/s, elapsed time). **Find the problem** reads the live snapshot
-  and names the part holding the system back (ringing it on the canvas);
-  **What happened** narrates the run as dated lines - faults, queues
-  filling, failures starting - and opens by itself when something loud
-  happens.
+  lost/s, elapsed time). **Find the problem** (topbar) reads the live
+  snapshot and names the part holding the system back (ringing it on
+  the canvas); the bottom dock's **What happened** tab narrates the run
+  as dated lines - faults, queues filling, failures starting - and
+  surfaces itself when something loud happens.
 - **Run it exactly.** The Simulation tab runs the same engine headlessly
   through `POST /api/simulate` with tally-exact totals and a named
   bottleneck - the numbers the live view approximates, measured.

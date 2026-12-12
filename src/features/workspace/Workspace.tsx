@@ -22,7 +22,8 @@ import type { LearnHost } from "../../vendor/sim/learn/interview/useLearn";
 import { LATENCY_KINDS, documentFromTopology } from "../../lib/sim/topology";
 import { LessonLayer } from "../learn/LessonLayer";
 import { FindProblem } from "../learn/FindProblem";
-import { WhatHappened } from "../learn/WhatHappened";
+import { WhatHappenedPanel, WhatHappenedStatus } from "../learn/WhatHappened";
+import { useWhatHappened } from "../learn/useWhatHappened";
 import type { Finding } from "../../vendor/sim/learn/finding";
 import type { NodeKind } from "../../vendor/sim/sim/types";
 import {
@@ -469,6 +470,23 @@ export default function Workspace() {
   const [lessonActive, setLessonActive] = useState(false);
   /** "Find the problem" answer, read once per press from the live snapshot. */
   const [finding, setFinding] = useState<Finding | null>(null);
+  // "What happened" dock tab: loud lines surface the tab by themselves
+  // (the dock equivalent of the panel opening), unless a lesson is running.
+  const handleWhatHappenedAttention = useCallback(() => {
+    setBottomTab("what-happened");
+    setBottomCollapsed(false);
+  }, []);
+  const whatHappened = useWhatHappened({
+    active: bottomTab === "what-happened" && !bottomCollapsed,
+    suppressed: lessonActive,
+    onAttention: handleWhatHappenedAttention,
+  });
+  // The dock tab bar scrolls horizontally; bring the active tab into view
+  // (attention switches land here by themselves).
+  useEffect(() => {
+    if (bottomCollapsed) return;
+    document.querySelector(`.bottom-panel-head .ui-tabs-tab[data-value="${bottomTab}"]`)?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [bottomTab, bottomCollapsed]);
   // The learner's own canvas, stashed on first lesson install and restored
   // when the lesson closes — lessons borrow the canvas, they do not keep it.
   const lessonDocStash = useRef<WorkspaceDocument | null>(null);
@@ -800,13 +818,7 @@ export default function Workspace() {
                   />
                   </CanvasErrorBoundary>
                   <LessonLayer host={learnHost} pickerSignal={lessonPickerSignal} onActiveChange={setLessonActive} alone={inspectorHidden} heightHandle={panelHandle("lesson", "panel-resize-embedded-h", "Resize split between inspector and lesson", "horizontal")} widthHandle={panelHandle("inspector", "panel-resize-embedded-v panel-resize-at-start", "Resize right panels", "vertical")} />
-                  <FindProblem
-                    finding={finding}
-                    onFindingChange={setFinding}
-                    onSelect={(id) => handleSimSelection(new Set([id]))}
-                    suppressed={lessonActive}
-                  />
-                  <WhatHappened suppressed={lessonActive} />
+                  <WhatHappenedStatus announcement={whatHappened.announcement} />
                   <div className="canvas-topbar">
                     <div className="canvas-topbar-group brand-group">
                       <span className="brand-mark" aria-hidden="true"><Workflow size={20} /></span>
@@ -926,6 +938,12 @@ export default function Workspace() {
                     </div>
                   </div>
                     <div className="canvas-topbar-group">
+                      <FindProblem
+                        finding={finding}
+                        onFindingChange={setFinding}
+                        onSelect={(id) => handleSimSelection(new Set([id]))}
+                        suppressed={lessonActive}
+                      />
                       <button type="button" className="ui-button ui-button--ghost" aria-label="Open guided lessons" onClick={() => setLessonPickerSignal((n) => n + 1)}><GraduationCap size={16} aria-hidden="true" /> Lessons</button>
             <MenuRoot>
               <MenuTrigger render={<ToolbarButton aria-label="More workspace actions" />}><Ellipsis size={16} aria-hidden="true" /></MenuTrigger>
@@ -1085,6 +1103,11 @@ export default function Workspace() {
                         <TabsTab value="components">Components ({documentState.nodes.length})</TabsTab>
                         <TabsTab value="connections">Connections ({documentState.edges.length})</TabsTab>
                         <TabsTab value="simulation">Simulation</TabsTab>
+                        <TabsTab value="what-happened">
+                          What happened
+                          {whatHappened.unseen ? <span className="wh2-badge" aria-hidden="true" /> : null}
+                          {whatHappened.unseen ? <span className="sr-only">, new lines</span> : null}
+                        </TabsTab>
                         <TabsIndicator />
                       </TabsList>
                       <span className="bottom-dock-info code-value" title={`${documentState.nodes.length} components · ${documentState.edges.length} connections${simMetrics ? ` · p95 ${Math.round(simMetrics.p95)}ms · ${((1 - simMetrics.errorRate) * 100).toFixed(1)}% ok` : ""}`}>{documentState.nodes.length} components · {documentState.edges.length} connections{simMetrics ? ` · p95 ${Math.round(simMetrics.p95)}ms · ${((1 - simMetrics.errorRate) * 100).toFixed(1)}% ok` : ""}</span>
@@ -1289,6 +1312,9 @@ export default function Workspace() {
                         )}
                         </div>
                       </div>
+                    </TabsPanel>
+                    <TabsPanel value="what-happened" className="bottom-tab-panel">
+                      <WhatHappenedPanel lines={whatHappened.lines} dropped={whatHappened.dropped} />
                     </TabsPanel>
                   </TabsRoot>
                 </section>

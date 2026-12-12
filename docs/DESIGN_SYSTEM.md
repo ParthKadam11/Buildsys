@@ -390,9 +390,10 @@ double-charge / old-read readers; `SimAdapter` also forwards the
 "Find the problem" finding as the canvas spotlight (`spotlightId` /
 `spotlightKey`), and `src/features/learn/FindProblem.tsx` +
 `WhatHappened.tsx` host the vendored bottleneck judge and Timeline
-tracker on first-party UI (top-left trigger under the topbar, bottom-right
-panel above the zoom cluster and dock, both stepping aside during
-lessons); lesson installs pin the workspace seed
+tracker on first-party UI (topbar button whose card drops from the top
+bar clear of the inspector; a bottom-dock tab that surfaces itself on
+loud lines; both stepping aside during lessons); lesson installs pin
+the workspace seed
 to 42 (restored on exit) so thresholds match the verified seeds; and
 lesson documents carry the topology fault schedule (`document.faults` in
 `src/lib/domain.ts`, re-emitted by `buildTopology`) so scheduled faults

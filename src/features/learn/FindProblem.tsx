@@ -1,10 +1,11 @@
 "use client";
 
 /**
- * "Find the problem" hosted on Archflow's canvas: one press reads the
- * latest live snapshot through the vendored bottleneck judge
- * (`findBottleneck`) and says which part is holding the system back, in
- * a sentence. The canvas rings that part (via SimAdapter's spotlight).
+ * "Find the problem" in the canvas topbar: one press reads the latest
+ * live snapshot through the vendored bottleneck judge (`findBottleneck`)
+ * and says which part is holding the system back, in a sentence. The
+ * answer card drops from the topbar (clear of the inspector), and the
+ * canvas rings the named part via SimAdapter's spotlight.
  *
  * Read once per press, not live: a sentence whose numbers changed ten
  * times a second could not be read, and pressing again after a fix is
@@ -110,17 +111,18 @@ export function FindProblem({ finding, onFindingChange, onSelect, suppressed = f
   const [lead, ...rest] = v ? sentences(withoutName(v, topology)) : [];
 
   return (
-    <div className="fp-overlay" data-chrome="find-problem">
+    <>
       <button
         ref={triggerRef}
         type="button"
-        className="fp-trigger"
+        className="ui-button ui-button--ghost fp-trigger"
+        aria-label="Find the problem"
+        title="Find what is holding the system back"
         onClick={find}
         disabled={!snapshot}
-        title="Find what is holding the system back"
       >
         <ScanSearch size={16} strokeWidth={2} aria-hidden="true" />
-        Find the problem
+        <span className="fp-trigger-label">Find the problem</span>
       </button>
       {/* Always in the accessibility tree, so each new answer is announced.
           Keyed by the time it was read, so the same words twice still speak. */}
@@ -155,6 +157,6 @@ export function FindProblem({ finding, onFindingChange, onSelect, suppressed = f
           ) : null}
         </div>
       ) : null}
-    </div>
+    </>
   );
 }
