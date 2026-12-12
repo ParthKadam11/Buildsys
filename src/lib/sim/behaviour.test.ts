@@ -1490,4 +1490,40 @@ describe("more reliability and pattern behaviours", () => {
     expect(byId(r, "v")?.processed ?? 1).toBe(0);
     expect(byId(r, "r")?.processed ?? 0).toBeGreaterThan(100);
   });
+
+  it("reranker: doubling candidates doubles mean service", () => {
+    const mk = (candidates: number) =>
+      liveSnap(
+        doc(
+          [node("client", "c"), withConfig(node("reranker", "rr", 200), { candidates, tokensPerPair: 500, msPerToken: 0.002 })],
+          [["c", "rr"]],
+        ),
+        opts({ trafficRps: 8, durationSec: 8 }),
+      ).nodes.rr?.meanMs ?? 0;
+    const a = mk(150);
+    const b = mk(300);
+    expect(a).toBeGreaterThan(0);
+    expect(b / a).toBeGreaterThan(1.8);
+    expect(b / a).toBeLessThan(2.2);
+  });
+
+  it("reranker: modelled failure is 2.9 × 0.655 = 1.90 ±0.02", () => {
+    const snap = liveSnap(
+      doc([node("client", "c"), node("reranker", "rr", 200)], [["c", "rr"]]),
+      opts({ trafficRps: 8, durationSec: 4 }),
+    );
+    expect(Math.abs((snap.nodes.rr?.modelledFailurePct ?? 0) - 1.9)).toBeLessThan(0.02);
+  });
+
+  it("reranker: cost per query at defaults is $0.00375 ±5%", () => {
+    const snap = liveSnap(
+      doc([node("client", "c"), node("reranker", "rr", 200)], [["c", "rr"]]),
+      opts({ trafficRps: 8, durationSec: 8 }),
+    );
+    const thru = snap.nodes.rr?.throughput ?? 0;
+    const cost = snap.nodes.rr?.costRateUsd ?? 0;
+    expect(thru).toBeGreaterThan(1);
+    expect(cost / thru).toBeGreaterThan(0.00375 * 0.95);
+    expect(cost / thru).toBeLessThan(0.00375 * 1.05);
+  });
 });

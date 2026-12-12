@@ -116,6 +116,7 @@ const KINDS = [
   'inference',
   'embedding',
   'retriever',
+  'reranker',
 ] as const satisfies readonly NodeKind[];
 
 /** Every kind the wire can name; exported so a test can prove it is complete. */
@@ -169,6 +170,7 @@ const LABELS: Readonly<Record<NodeKind, string>> = {
   inference: 'Inference Service',
   embedding: 'Embedding Model',
   retriever: 'Hybrid Retriever',
+  reranker: 'Reranker',
 };
 
 type ConfigField = keyof NodeConfig;
@@ -303,6 +305,11 @@ const FIELDS = [
   'denseQueryMs',
   'bm25QueryMs',
   'fusionMs',
+  'candidates',
+  'keepTopK',
+  'tokensPerPair',
+  'inputFailurePct',
+  'rerankFactor',
 ] as const satisfies readonly ConfigField[];
 
 /** Every field the wire can carry; exported so a test can prove it is complete. */
@@ -449,6 +456,7 @@ const SCHEMA: Record<NodeKind, readonly ConfigField[]> = {
   inference: ['inferenceMode', 'modelCard', 'precision', 'gpuTier', 'promptTokens', 'outputTokens', 'kvPoolGiB', 'maxBatchSeqs', 'mfuPct', 'speculativeDraft', 'hostedLatencyMs', 'inputPricePer1M', 'outputPricePer1M', 'gpuHourUsd', 'promptVersion', 'promptCacheTtlSec', 'promptFetchMs', 'modelVersionPin', 'streamOutput', 'pricingMode', 'deadlineHours', 'enforceSchema', 'prefixCacheHitPct', 'cacheTtlSec', 'cacheReadMultiplier', 'cacheWriteMultiplier', 'minCacheableTokens', ...COMMON, ...CORRECTNESS],
   embedding: ['tokensPerRequest', 'msPerToken', 'dims', 'pricePer1M', ...COMMON, ...CORRECTNESS],
   retriever: ['retrieverMode', 'contextualEmbeddings', 'baseFailurePct', 'denseQueryMs', 'bm25QueryMs', 'fusionMs', ...COMMON, ...CORRECTNESS],
+  reranker: ['candidates', 'keepTopK', 'tokensPerPair', 'msPerToken', 'pricePer1M', 'inputFailurePct', 'rerankFactor', ...COMMON, ...CORRECTNESS],
 };
 
 /** Per-kind schema; exported for the size benchmark and its tests. */

@@ -81,6 +81,7 @@ import {
   BrainCircuit as icInference,
   Binary as icEmbedding,
   Search as icRetriever,
+  ListOrdered as icReranker,
 } from 'lucide';
 
 /**
@@ -233,6 +234,7 @@ export const KIND_ICON: Record<NodeKind, IconNode> = {
   inference: icInference,
   embedding: icEmbedding,
   retriever: icRetriever,
+  reranker: icReranker,
 };
 
 /**
@@ -291,6 +293,7 @@ export const KIND_NAME: Record<NodeKind, string> = {
   inference: 'Inference service',
   embedding: 'Embedding model',
   retriever: 'Hybrid retriever',
+  reranker: 'Reranker',
 };
 
 /**
@@ -364,6 +367,7 @@ export const KIND_TERM: Record<NodeKind, string> = {
   inference: 'inference',
   embedding: 'embedding',
   retriever: 'retriever',
+  reranker: 'reranker',
 };
 
 /* ================================================================== *
@@ -582,7 +586,7 @@ export const KIND_GROUPS: KindGroup[] = [
   {
     id: 'observe',
     title: 'Observe',
-    kinds: ['observability', 'evals', 'guardrail', 'redactor', 'inference', 'embedding', 'retriever'],
+    kinds: ['observability', 'evals', 'guardrail', 'redactor', 'inference', 'embedding', 'retriever', 'reranker'],
   },
 ];
 

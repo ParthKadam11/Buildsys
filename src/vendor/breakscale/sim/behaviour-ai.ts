@@ -463,6 +463,43 @@ const retriever: ComponentBehaviour = {
   },
 };
 
+const reranker: ComponentBehaviour = {
+  kind: 'reranker',
+  blocksOnDownstream: false,
+  servesRequests: true,
+  instanceModel: 'slots',
+  scaleField: 'instances',
+  generatesLoad: false,
+  pullsFromQueues: false,
+  buffersForConsumers: false,
+  pump: 'own',
+  creditsJoinCompletion: true,
+  route: () => 'none',
+
+  onAdmit(ctx, state, req) {
+    const cand = Math.max(0, num(state.config.candidates, 150));
+    const tok = Math.max(0, num(state.config.tokensPerPair, 500));
+    const ms = Math.max(0, num(state.config.msPerToken, 0.002));
+    ctx.addServiceDelay(req, cand * tok * ms);
+    return 'serve';
+  },
+
+  onServiceComplete(ctx, state, req) {
+    ctx.countCustom(state, 'served', 1);
+    ctx.countCustom(state, 'servedMs', req.ownMs);
+    return 'downstream';
+  },
+
+  decorateStats(ctx, state, stats: NodeStats): void {
+    const served = ctx.counterRate(state, 'served');
+    stats.meanMs = served > 0 ? ctx.counterRate(state, 'servedMs') / served : 0;
+    const cand = Math.max(0, num(state.config.candidates, 150));
+    const tok = Math.max(0, num(state.config.tokensPerPair, 500));
+    stats.costRateUsd = (stats.throughput * cand * tok * num(state.config.pricePer1M, 0.05)) / 1e6;
+    stats.modelledFailurePct = num(state.config.inputFailurePct, 2.9) * num(state.config.rerankFactor, 0.655);
+  },
+};
+
 export const AI_BEHAVIOURS: ComponentBehaviour[] = [
   observability,
   evals,
@@ -471,5 +508,6 @@ export const AI_BEHAVIOURS: ComponentBehaviour[] = [
   inference,
   embedding,
   retriever,
+  reranker,
 ];
 

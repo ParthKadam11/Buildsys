@@ -38,7 +38,8 @@ export type NodeKind =
   | 'redactor'
   | 'inference'
   | 'embedding'
-  | 'retriever';
+  | 'retriever'
+  | 'reranker';
 
 /** Tunable knobs per node kind. Not every field applies to every kind. */
 export interface NodeConfig {
@@ -625,6 +626,11 @@ export interface NodeConfig {
   denseQueryMs?: number;
   bm25QueryMs?: number;
   fusionMs?: number;
+  candidates?: number;
+  keepTopK?: number;
+  tokensPerPair?: number;
+  inputFailurePct?: number;
+  rerankFactor?: number;
 
   /* ---- db: write lock contention ------------------------------------- *
    * Reads share the slot pool freely. Writes also contend with each other:
@@ -1477,6 +1483,7 @@ export interface NodeStats {
   staleServes?: number;
   tokenRate?: number;
   modelledFailurePct?: number;
+  meanMs?: number;
 }
 
 /** End-to-end results measured at the client. */

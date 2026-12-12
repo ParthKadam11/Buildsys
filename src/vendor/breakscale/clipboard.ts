@@ -60,6 +60,7 @@ export const NODE_KINDS: readonly NodeKind[] = [
   'inference',
   'embedding',
   'retriever',
+  'reranker',
 ];
 
 /**

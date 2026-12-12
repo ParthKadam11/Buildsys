@@ -753,6 +753,27 @@ function baseConfig(kind: NodeKind): Omit<NodeConfig, keyof typeof EXTRA_DEFAULT
         bm25QueryMs: 5,
         fusionMs: 1,
       };
+    case 'reranker':
+      // candidates 150, tokensPerPair 500 assumption, msPerToken 0.002 unmeasured.
+      // price 0.05 Voyage rerank-3 list. factor 0.655 = 1.9/2.9 measured.
+      return {
+        capacity: 16,
+        serviceMs: 0,
+        serviceCv: 0.3,
+        queueLimit: 128,
+        hitRate: 0,
+        errorRate: 0,
+        timeoutMs: 0,
+        retries: 0,
+        rps: 0,
+        candidates: 150,
+        keepTopK: 20,
+        tokensPerPair: 500,
+        msPerToken: 0.002,
+        pricePer1M: 0.05,
+        inputFailurePct: 2.9,
+        rerankFactor: 0.655,
+      };
     default:
       return {
         capacity: 1,
@@ -809,6 +830,7 @@ const DEFAULT_LABEL: Record<NodeKind, string> = {
   inference: 'Inference Service',
   embedding: 'Embedding Model',
   retriever: 'Hybrid Retriever',
+  reranker: 'Reranker',
 };
 
 let nodeCounter = 0;

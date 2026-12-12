@@ -50,6 +50,7 @@ export const OUR_TO_THEIRS: Record<string, NodeKind> = {
   "inference-service": "inference",
   "embedding-model": "embedding",
   retriever: "retriever",
+  reranker: "reranker",
 };
 
 const THEIRS_TO_OURS: Record<string, string> = Object.fromEntries(
@@ -242,6 +243,15 @@ export function buildTopology(document: WorkspaceDocument, options: TopologyOpti
     if (kind === "observability") {
       if (typeof cfg.sampleRatePct === "number") config.sampleRate = clamp01(cfg.sampleRatePct / 100);
       if (typeof cfg.overheadMs === "number" && cfg.overheadMs >= 0) config.overheadMs = cfg.overheadMs;
+    }
+    if (kind === "reranker") {
+      if (typeof cfg.candidates === "number") config.candidates = cfg.candidates;
+      if (typeof cfg.keepTopK === "number") config.keepTopK = cfg.keepTopK;
+      if (typeof cfg.tokensPerPair === "number") config.tokensPerPair = cfg.tokensPerPair;
+      if (typeof cfg.msPerToken === "number") config.msPerToken = cfg.msPerToken;
+      if (typeof cfg.pricePer1M === "number") config.pricePer1M = cfg.pricePer1M;
+      if (typeof cfg.inputFailurePct === "number") config.inputFailurePct = cfg.inputFailurePct;
+      if (typeof cfg.rerankFactor === "number") config.rerankFactor = cfg.rerankFactor;
     }
     if (kind === "retriever") {
       if (cfg.retrieverMode === "dense" || cfg.retrieverMode === "hybrid") config.retrieverMode = cfg.retrieverMode;

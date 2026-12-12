@@ -161,6 +161,10 @@ export const componentRegistry: readonly ComponentDefinition[] = [
     type: "retriever", name: "Hybrid Retriever", category: "AI Infrastructure", icon: "Search", description: "Combines dense and BM25 retrieval.", configSchema: "generic", defaultConfig: { retrieverMode: "hybrid", contextualEmbeddings: true, baseFailurePct: 5.7, denseQueryMs: 50, bm25QueryMs: 5, fusionMs: 1 },
     learning: { what: "Retrieves passages with dense search, optionally plus BM25.", why: "Embeddings miss exact-match codes, IDs, and names. BM25 is not optional garnish.", behavior: "Serves locally. Downstream wires to Vector DB / Search Index are annotation, not extra calls. Failure ladder: 5.7% → 3.7% contextual → 2.9% hybrid.", useCases: ["RAG retrieval", "Hybrid search", "Support bots"], pros: ["One latency model", "Ladder is measurable"], cons: ["Does not re-run vectordb corpus formula"], performance: "Hybrid mean = dense + BM25 + fusion.", failureScenarios: ["Dense-only miss on IDs", "Turning contextual off raises fail-est"], realExamples: ["Anthropic contextual retrieval setup"] },
   },
+  {
+    type: "reranker", name: "Reranker", category: "AI Infrastructure", icon: "ListOrdered", description: "Reorders retrieved candidates by relevance.", configSchema: "generic", defaultConfig: { candidates: 150, keepTopK: 20, tokensPerPair: 500, msPerToken: 0.002, pricePer1M: 0.05, inputFailurePct: 2.9, rerankFactor: 0.655 },
+    learning: { what: "Scores candidate passages and keeps the best.", why: "Buys the last point of failure reduction.", behavior: "Delay = candidates × tokens × ms/token. Downstream wires are annotation. Failure est = input × 0.655.", useCases: ["RAG rerank", "Search ranking", "Support retrieval"], pros: ["2.9% → 1.9% modelled failure", "Cost is arithmetic on a list price"], cons: ["Bills per candidate token", "ms/token unmeasured"], performance: "Defaults: 150 × 500 tok × $0.05/1M = $0.00375/query.", failureScenarios: ["Too many candidates saturates slots", "keepTopK is display-only"], realExamples: ["Voyage rerank-3 list $0.05/1M"] },
+  },
 ];
 
 export function getComponentDefinition(type: string): ComponentDefinition | undefined {

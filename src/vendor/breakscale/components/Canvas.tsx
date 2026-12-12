@@ -1671,6 +1671,20 @@ export function readoutFor(
         losing,
       };
     }
+
+    case 'reranker': {
+      const mean = s.meanMs ?? s.p50;
+      return {
+        primary: { value: formatMs(mean), label: 'ms/query' },
+        a: { value: formatCount(cfg.candidates ?? 150), label: 'candidates' },
+        b: { value: formatRate(s.throughput), label: 'scored' },
+        load: util,
+        health: healthOfLoad(util),
+        spark: mean,
+        sparkUnit: true,
+        losing,
+      };
+    }
   }
 
   /* Compile-time exhaustiveness: if a NodeKind is ever added without a case

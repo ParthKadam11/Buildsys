@@ -6,7 +6,7 @@ import {
   Ellipsis, GraduationCap, ListEnd, Loader2, Magnet, Monitor, Moon, Network, PackageOpen, PanelBottom,
   PanelLeft, PanelRight, Pause, Play, Plus, Redo2, RotateCcw, Search, Server, ShieldAlert, Sun, Trash2, Undo2, Volume2, VolumeX, Waypoints,
   Workflow, X, Zap, Scaling, Earth, Grid3x3, Share2, Snowflake, Sparkles, Radio, Cable, Container,
-  Clock, Columns3, RotateCw, Film, Cloud, PenLine, TrendingDown, Fingerprint, BrainCircuit, Binary, type LucideIcon,
+  Clock, Columns3, RotateCw, Film, Cloud, PenLine, TrendingDown, Fingerprint, BrainCircuit, Binary, ListOrdered, type LucideIcon,
 } from "lucide-react";
 import type { ArchflowEdge, ArchflowNode, ComponentDefinition, WorkspaceDocument } from "../../lib/domain";
 import { componentCategories } from "../../lib/domain";
@@ -62,7 +62,7 @@ const ICONS: Record<string, LucideIcon> = {
   Monitor, Network, Waypoints, Server, Cog, Zap, Database, Copy, Gauge,
   ListEnd, Workflow, PackageOpen, Globe2, GaugeCircle, ShieldAlert, Box,
   Scaling, Earth, Grid3x3, Activity, Share2, Snowflake, Sparkles, Radio, Cable, Container,
-  Clock, Columns3, RotateCw, Film, Cloud, PenLine, TrendingDown, Search, Fingerprint, BrainCircuit, Binary,
+  Clock, Columns3, RotateCw, Film, Cloud, PenLine, TrendingDown, Search, Fingerprint, BrainCircuit, Binary, ListOrdered,
 };
 
 export function componentIcon(type: string): LucideIcon {
@@ -1607,6 +1607,21 @@ function ConfigFields({ schemaKey, config, onChange, kind }: { schemaKey: string
         {numField("maxConcurrency", "Max concurrency", undefined, 1, 10000, fb("maxConcurrency", 40), "Beyond this the platform throttles; there is no queue.")}
         {numField("serviceCv", "Work variation", undefined, 0, 5, fb("serviceCv", 0.5))}
         {errorField()}
+      </div>
+    );
+  }
+  if (kind === "reranker") {
+    return (
+      <div className="inspector-fields">
+        {numField("candidates", "Candidates", undefined, 1, 1000, 150)}
+        {numField("keepTopK", "Keep top K", undefined, 1, 200, 20, "Display only in this phase.")}
+        {numField("tokensPerPair", "Tokens per pair", undefined, 1, 8000, 500, "Assumption — query + document.")}
+        {numField("msPerToken", "Time per token", "ms", 0, 1, 0.002, "Unmeasured — no sourced ms/pair; set from your benchmark.")}
+        {numField("pricePer1M", "Price", "$/1M tok", 0, 10, 0.05, "Voyage rerank-3 measured list.")}
+        {numField("inputFailurePct", "Input failure", "%", 0, 100, 2.9, "From Retriever Anthropic ladder.")}
+        {numField("rerankFactor", "Rerank factor", undefined, 0, 1, 0.655, "Measured ratio 1.9/2.9.")}
+        {capacityFields(true)}
+        {queueField()}
       </div>
     );
   }
