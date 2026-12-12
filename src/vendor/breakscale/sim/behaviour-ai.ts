@@ -399,5 +399,42 @@ const inference: ComponentBehaviour = {
   },
 };
 
-export const AI_BEHAVIOURS: ComponentBehaviour[] = [observability, evals, guardrail, redactor, inference];
+const embedding: ComponentBehaviour = {
+  kind: 'embedding',
+  blocksOnDownstream: false,
+  servesRequests: true,
+  instanceModel: 'slots',
+  scaleField: 'instances',
+  generatesLoad: false,
+  pullsFromQueues: false,
+  buffersForConsumers: false,
+  pump: 'own',
+  creditsJoinCompletion: true,
+
+  onAdmit(ctx, state, req) {
+    const tokens = Math.max(0, num(state.config.tokensPerRequest, 500));
+    const ms = Math.max(0, num(state.config.msPerToken, 0.01));
+    if (tokens * ms > 0) ctx.addServiceDelay(req, tokens * ms);
+    return 'serve';
+  },
+
+  onServiceComplete(ctx, state) {
+    ctx.countCustom(state, 'tokens', Math.max(0, num(state.config.tokensPerRequest, 500)));
+    return 'downstream';
+  },
+
+  decorateStats(ctx, state, stats: NodeStats): void {
+    stats.tokenRate = ctx.counterRate(state, 'tokens');
+    stats.costRateUsd = ((stats.tokenRate ?? 0) * num(state.config.pricePer1M, 0.02)) / 1e6;
+  },
+};
+
+export const AI_BEHAVIOURS: ComponentBehaviour[] = [
+  observability,
+  evals,
+  guardrail,
+  redactor,
+  inference,
+  embedding,
+];
 

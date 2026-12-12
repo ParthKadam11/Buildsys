@@ -79,6 +79,7 @@ import {
   Shield as icGuardrail,
   Fingerprint as icRedactor,
   BrainCircuit as icInference,
+  Binary as icEmbedding,
 } from 'lucide';
 
 /**
@@ -229,6 +230,7 @@ export const KIND_ICON: Record<NodeKind, IconNode> = {
   guardrail: icGuardrail,
   redactor: icRedactor,
   inference: icInference,
+  embedding: icEmbedding,
 };
 
 /**
@@ -285,6 +287,7 @@ export const KIND_NAME: Record<NodeKind, string> = {
   guardrail: 'Guardrails',
   redactor: 'PII redactor',
   inference: 'Inference service',
+  embedding: 'Embedding model',
 };
 
 /**
@@ -356,6 +359,7 @@ export const KIND_TERM: Record<NodeKind, string> = {
   guardrail: 'guardrail',
   redactor: 'redactor',
   inference: 'inference',
+  embedding: 'embedding',
 };
 
 /* ================================================================== *
@@ -574,7 +578,7 @@ export const KIND_GROUPS: KindGroup[] = [
   {
     id: 'observe',
     title: 'Observe',
-    kinds: ['observability', 'evals', 'guardrail', 'redactor', 'inference'],
+    kinds: ['observability', 'evals', 'guardrail', 'redactor', 'inference', 'embedding'],
   },
 ];
 

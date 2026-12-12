@@ -1641,6 +1641,22 @@ export function readoutFor(
         losing,
       };
     }
+
+    case 'embedding': {
+      const embedded = s.throughput;
+      const tok = s.tokenRate ?? 0;
+      const cost = s.costRateUsd ?? 0;
+      return {
+        primary: { value: formatRate(embedded), label: 'embedded' },
+        a: { value: formatRate(tok), label: 'tok/s' },
+        b: { value: cost.toFixed(3), label: '$/s' },
+        load: util,
+        health: healthOfLoad(util),
+        spark: embedded,
+        sparkUnit: false,
+        losing,
+      };
+    }
   }
 
   /* Compile-time exhaustiveness: if a NodeKind is ever added without a case

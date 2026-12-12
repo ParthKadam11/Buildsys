@@ -715,6 +715,24 @@ function baseConfig(kind: NodeKind): Omit<NodeConfig, keyof typeof EXTRA_DEFAULT
         cacheWriteMultiplier: 1.25,
         minCacheableTokens: 0,
       };
+    case 'embedding':
+      // tokens 500: query ≈ tens, chunk ≈ 500. msPerToken 0.01 unmeasured.
+      // price 0.02 = OpenAI text-embedding-3-small list. dims informational.
+      return {
+        capacity: 32,
+        serviceMs: 0,
+        serviceCv: 0.5,
+        queueLimit: 256,
+        hitRate: 0,
+        errorRate: 0,
+        timeoutMs: 0,
+        retries: 0,
+        rps: 0,
+        tokensPerRequest: 500,
+        msPerToken: 0.01,
+        dims: 1536,
+        pricePer1M: 0.02,
+      };
     default:
       return {
         capacity: 1,
@@ -769,6 +787,7 @@ const DEFAULT_LABEL: Record<NodeKind, string> = {
   guardrail: 'Guardrails',
   redactor: 'PII Redaction',
   inference: 'Inference Service',
+  embedding: 'Embedding Model',
 };
 
 let nodeCounter = 0;

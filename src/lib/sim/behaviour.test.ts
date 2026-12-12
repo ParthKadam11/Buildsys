@@ -1388,4 +1388,35 @@ describe("more reliability and pattern behaviours", () => {
     );
     expect(snap.nodes.inf?.ttftMeanMs ?? 99).toBeLessThan(1);
   });
+
+  it("embedding: doubling tokens doubles mean service time", () => {
+    const mk = (tokens: number) =>
+      liveSnap(
+        doc(
+          [node("client", "c"), withConfig(node("embedding-model", "emb", 200), { tokensPerRequest: tokens, msPerToken: 0.02 })],
+          [["c", "emb"]],
+        ),
+        opts({ trafficRps: 20, durationSec: 8 }),
+      ).nodes.emb?.p50 ?? 0;
+    const a = mk(500);
+    const b = mk(1000);
+    expect(a).toBeGreaterThan(0);
+    expect(b / a).toBeGreaterThan(1.8);
+    expect(b / a).toBeLessThan(2.2);
+  });
+
+  it("embedding: cost rate at 1M tok/s is $0.02/s ±5%", () => {
+    const snap = liveSnap(
+      doc(
+        [node("client", "c"), withConfig(node("embedding-model", "emb", 200), { tokensPerRequest: 500, pricePer1M: 0.02, msPerToken: 0.001 })],
+        [["c", "emb"]],
+      ),
+      opts({ trafficRps: 2000, durationSec: 6 }),
+    );
+    const tok = snap.nodes.emb?.tokenRate ?? 0;
+    const cost = snap.nodes.emb?.costRateUsd ?? 0;
+    expect(tok).toBeGreaterThan(900_000);
+    expect(cost / (tok / 1e6)).toBeGreaterThan(0.02 * 0.95);
+    expect(cost / (tok / 1e6)).toBeLessThan(0.02 * 1.05);
+  });
 });

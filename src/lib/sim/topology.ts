@@ -48,6 +48,7 @@ export const OUR_TO_THEIRS: Record<string, NodeKind> = {
   guardrails: "guardrail",
   "pii-redaction": "redactor",
   "inference-service": "inference",
+  "embedding-model": "embedding",
 };
 
 const THEIRS_TO_OURS: Record<string, string> = Object.fromEntries(
@@ -240,6 +241,12 @@ export function buildTopology(document: WorkspaceDocument, options: TopologyOpti
     if (kind === "observability") {
       if (typeof cfg.sampleRatePct === "number") config.sampleRate = clamp01(cfg.sampleRatePct / 100);
       if (typeof cfg.overheadMs === "number" && cfg.overheadMs >= 0) config.overheadMs = cfg.overheadMs;
+    }
+    if (kind === "embedding") {
+      if (typeof cfg.tokensPerRequest === "number") config.tokensPerRequest = cfg.tokensPerRequest;
+      if (typeof cfg.msPerToken === "number") config.msPerToken = cfg.msPerToken;
+      if (typeof cfg.dims === "number") config.dims = cfg.dims;
+      if (typeof cfg.pricePer1M === "number") config.pricePer1M = cfg.pricePer1M;
     }
     if (kind === "inference") {
       if (cfg.inferenceMode === "hosted" || cfg.inferenceMode === "selfHosted") config.inferenceMode = cfg.inferenceMode;

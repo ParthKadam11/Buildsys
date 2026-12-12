@@ -6,7 +6,7 @@ import {
   Ellipsis, GraduationCap, ListEnd, Loader2, Magnet, Monitor, Moon, Network, PackageOpen, PanelBottom,
   PanelLeft, PanelRight, Pause, Play, Plus, Redo2, RotateCcw, Search, Server, ShieldAlert, Sun, Trash2, Undo2, Volume2, VolumeX, Waypoints,
   Workflow, X, Zap, Scaling, Earth, Grid3x3, Share2, Snowflake, Sparkles, Radio, Cable, Container,
-  Clock, Columns3, RotateCw, Film, Cloud, PenLine, TrendingDown, Fingerprint, BrainCircuit, type LucideIcon,
+  Clock, Columns3, RotateCw, Film, Cloud, PenLine, TrendingDown, Fingerprint, BrainCircuit, Binary, type LucideIcon,
 } from "lucide-react";
 import type { ArchflowEdge, ArchflowNode, ComponentDefinition, WorkspaceDocument } from "../../lib/domain";
 import { componentCategories } from "../../lib/domain";
@@ -62,7 +62,7 @@ const ICONS: Record<string, LucideIcon> = {
   Monitor, Network, Waypoints, Server, Cog, Zap, Database, Copy, Gauge,
   ListEnd, Workflow, PackageOpen, Globe2, GaugeCircle, ShieldAlert, Box,
   Scaling, Earth, Grid3x3, Activity, Share2, Snowflake, Sparkles, Radio, Cable, Container,
-  Clock, Columns3, RotateCw, Film, Cloud, PenLine, TrendingDown, Search, Fingerprint, BrainCircuit,
+  Clock, Columns3, RotateCw, Film, Cloud, PenLine, TrendingDown, Search, Fingerprint, BrainCircuit, Binary,
 };
 
 export function componentIcon(type: string): LucideIcon {
@@ -1607,6 +1607,18 @@ function ConfigFields({ schemaKey, config, onChange, kind }: { schemaKey: string
         {numField("maxConcurrency", "Max concurrency", undefined, 1, 10000, fb("maxConcurrency", 40), "Beyond this the platform throttles; there is no queue.")}
         {numField("serviceCv", "Work variation", undefined, 0, 5, fb("serviceCv", 0.5))}
         {errorField()}
+      </div>
+    );
+  }
+  if (kind === "embedding") {
+    return (
+      <div className="inspector-fields">
+        {numField("tokensPerRequest", "Tokens per request", undefined, 1, 100000, 500, "Query ≈ tens; chunk ≈ 500.")}
+        {numField("msPerToken", "Time per token", "ms", 0, 10, 0.01, "Assumption/unmeasured — no published p95.")}
+        <SelectField label="Dimensions" value={String(num("dims", 1536))} options={["384", "768", "1024", "1536", "3072"].map((v) => ({ label: v, value: v }))} onValueChange={(v) => onChange("dims", Number(v))} hint="Informational — must match Vector DB. Zero engine effect." />
+        {numField("pricePer1M", "Price", "$/1M tok", 0, 10, 0.02, "OpenAI text-embedding-3-small measured list; Voyager range $0.02–0.12.")}
+        {capacityFields(true)}
+        {queueField()}
       </div>
     );
   }

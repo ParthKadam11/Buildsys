@@ -58,6 +58,7 @@ export const NODE_KINDS: readonly NodeKind[] = [
   'guardrail',
   'redactor',
   'inference',
+  'embedding',
 ];
 
 /**

@@ -36,7 +36,8 @@ export type NodeKind =
   | 'evals'
   | 'guardrail'
   | 'redactor'
-  | 'inference';
+  | 'inference'
+  | 'embedding';
 
 /** Tunable knobs per node kind. Not every field applies to every kind. */
 export interface NodeConfig {
@@ -612,6 +613,9 @@ export interface NodeConfig {
   cacheReadMultiplier?: number;
   cacheWriteMultiplier?: number;
   minCacheableTokens?: number;
+  tokensPerRequest?: number;
+  dims?: number;
+  pricePer1M?: number;
 
   /* ---- db: write lock contention ------------------------------------- *
    * Reads share the slot pool freely. Writes also contend with each other:
@@ -1462,6 +1466,7 @@ export interface NodeStats {
   kvOccupancy?: number;
   totalMeanMs?: number;
   staleServes?: number;
+  tokenRate?: number;
 }
 
 /** End-to-end results measured at the client. */
