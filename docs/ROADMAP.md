@@ -8,9 +8,9 @@ just by being listed.
 
 - Canvas-first workspace (Next.js App Router) with floating resizable panels,
   dark + light themes, and shared Base UI primitives.
-- Registry-driven library (33 components, one per Breakscale simulator kind), typed inspector configuration
+- Registry-driven library (33 components, one per the vendored engine simulator kind), typed inspector configuration
   mirroring the vendor knobs, and learning-first inspector.
-- Vendored BreakScale canvas + engine: live simulation (play/pause/reset,
+- Vendored simulation canvas + engine: live simulation (play/pause/reset,
   speed model, fault injection, traffic dots, sparklines), close-to-upstream
   component behavior for every registry kind, and batch simulation via
   `POST /api/simulate` with tally-exact results.
@@ -22,9 +22,9 @@ just by being listed.
 ## Next
 
 - **Guided learning path:** the 10 interview lessons ship (top-bar "Lessons").
-  Breakscale's learning path, example tasks, tour, find-the-problem,
+  the vendored engine's learning path, example tasks, tour, find-the-problem,
   what-happened log, challenges, and glossary are vendored under
-  `src/vendor/breakscale/learn` and `content/` but not hosted yet. The lesson
+  `src/vendor/sim/learn` and `content/` but not hosted yet. The lesson
   shares the right column with the inspector: either one alone fills it, both
   split it with a persisted, keyboard-adjustable separator, and the width
   separator on either panel resizes both. Lesson layouts are stretched to fit

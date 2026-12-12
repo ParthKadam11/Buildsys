@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import type { SimSnapshot, Topology } from "../../vendor/breakscale/sim/types";
+import type { SimSnapshot, Topology } from "../../vendor/sim/sim/types";
 
 /**
  * The engine's live view, published by the canvas adapter on each snapshot so

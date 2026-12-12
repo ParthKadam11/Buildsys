@@ -1,11 +1,11 @@
 "use client";
 
 /**
- * Adapter between Archflow's workspace document and BreakScale's canvas.
+ * Adapter between Archflow's workspace document and the vendored engine's canvas.
  *
  * The canvas itself (rendering, pan/zoom, selection, connectors, traffic
- * dots, minimap, node cards) is BreakScale's, vendored under
- * `src/vendor/breakscale/` (MIT - see `src/vendor/breakscale/LICENSE`).
+ * dots, minimap, node cards) is the vendored engine's, vendored under
+ * `src/vendor/sim/` (MIT - see `src/vendor/sim/LICENSE`).
  * This file is the only seam: it maps our registry document to their
  * Topology, drives their Engine hot-swapped via setTopology (which
  * preserves runtime state across edits), and forwards gestures back as
@@ -13,19 +13,19 @@
  */
 
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode } from "react";
-import "../../vendor/breakscale/tokens.css";
-import Canvas, { readoutFor, sourceBacklogs, SPARK_LEN } from "../../vendor/breakscale/components/Canvas";
-import { Engine } from "../../vendor/breakscale/sim/engine";
-import { SpeedMeter, advanceAtSpeed, shortfall, type Speed } from "../../vendor/breakscale/speed";
-import type { FailureKind, FailureOpts, NodeKind, RouteStats, SimSnapshot } from "../../vendor/breakscale/sim/types";
+import "../../vendor/sim/tokens.css";
+import Canvas, { readoutFor, sourceBacklogs, SPARK_LEN } from "../../vendor/sim/components/Canvas";
+import { Engine } from "../../vendor/sim/sim/engine";
+import { SpeedMeter, advanceAtSpeed, shortfall, type Speed } from "../../vendor/sim/speed";
+import type { FailureKind, FailureOpts, NodeKind, RouteStats, SimSnapshot } from "../../vendor/sim/sim/types";
 import { publishLiveFeed } from "./liveFeed";
 import type { WorkspaceDocument } from "../../lib/domain";
 import { buildTopology } from "../../lib/sim/topology";
-import { setPreference } from "../../vendor/breakscale/content/preferences";
+import { setPreference } from "../../vendor/sim/content/preferences";
 
 export { ourTypeForTheirKind, theirKindFor } from "../../lib/sim/topology";
 
-export interface BsMetrics {
+export interface SimMetrics {
   timeMs: number;
   p95: number;
   goodputRps: number;
@@ -37,7 +37,7 @@ export interface BsMetrics {
   achievedSpeed: number | null;
 }
 
-export interface BreakscaleHandle {
+export interface SimHandle {
   injectFault: (nodeId: string, kind: "crash" | "slow") => void;
   /** Any vendor fault with its options, as lessons and tasks inject them. */
   injectFailure: (nodeId: string, kind: FailureKind, opts?: FailureOpts) => void;
@@ -67,13 +67,13 @@ interface AdapterProps {
   onDeleteSelection: (nodeIds: readonly string[], edgeIds: readonly string[]) => void;
   onAddNodeByKind: (kind: NodeKind, x: number, y: number) => void;
   onRenameNode: (id: string, label: string) => void;
-  onMetrics?: (m: BsMetrics) => void;
+  onMetrics?: (m: SimMetrics) => void;
   visibleRef?: React.RefObject<HTMLElement | null>;
   /** Workspace actions rendered at the leading edge of the canvas zoom cluster. */
   zoomLeadingActions?: ReactNode;
 }
 
-export const BreakscaleAdapter = forwardRef<BreakscaleHandle, AdapterProps>(function BreakscaleAdapter(props, ref) {
+export const SimAdapter = forwardRef<SimHandle, AdapterProps>(function SimAdapter(props, ref) {
   const { document: doc, running, speed, seed, resetKey } = props;
   const engineRef = useRef<Engine | null>(null);
   const injectedRef = useRef(new Set<string>());
@@ -184,7 +184,7 @@ export const BreakscaleAdapter = forwardRef<BreakscaleHandle, AdapterProps>(func
           if (dt > 0) engine.advance(dt);
           publishSnapshot(engine);
         } catch (error) {
-          console.error("[archflow] breakscale engine error contained:", error);
+          console.error("[archflow] sim engine error contained:", error);
         }
       }
     }
@@ -257,7 +257,7 @@ export const BreakscaleAdapter = forwardRef<BreakscaleHandle, AdapterProps>(func
           if (measured !== null) achieved = shortfall(s, measured);
         }
       } catch (error) {
-        console.error("[archflow] breakscale engine error contained:", error);
+        console.error("[archflow] sim engine error contained:", error);
         return;
       }
       // React re-renders at ~10Hz (upstream SNAPSHOT_HZ), not once per frame.

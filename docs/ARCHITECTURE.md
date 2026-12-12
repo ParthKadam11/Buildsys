@@ -13,11 +13,11 @@
   configuration fields, connection rules, and learning content. Canvas and
   simulation code must not branch on registry types beyond the kind map in
   `src/lib/sim/topology.ts`.
-- **Canvas seam** (`src/features/canvas/BreakscaleAdapter.tsx`) maps the typed
+- **Canvas seam** (`src/features/canvas/SimAdapter.tsx`) maps the typed
   document to a vendor Topology, owns the engine instance and its driving loop,
   and translates vendor gestures (selection, moves, connects, drops, renames,
   deletes) back into document actions. Everything visual on the canvas belongs
-  to the vendored renderer (`src/vendor/breakscale/`); the adapter is the only
+  to the vendored renderer (`src/vendor/sim/`); the adapter is the only
   file that should need to change when that boundary moves.
   `src/features/canvas/ArchflowCanvas.tsx` and `src/features/canvas/TrafficDots.tsx`
   beside it are the earlier XYFlow prototype and are **not wired into the app**.
@@ -54,13 +54,13 @@ batch result held in memory.
 ## Guided lessons
 
 `src/features/learn/LessonLayer.tsx` hosts the vendored lesson engine
-(`src/vendor/breakscale/learn/interview`). It reads the live topology and
+(`src/vendor/sim/learn/interview`). It reads the live topology and
 snapshot from `src/features/canvas/liveFeed.ts`, which the adapter publishes
 each tick without re-rendering the workspace. Lessons act through a three-call
 host: `install` converts a vendor topology with `documentFromTopology` and
 restarts the engine through the adapter's `runKey`, `config` patches a node's
 `bsConfig` (exact vendor settings, applied last in `buildTopology`), and
-`inject` forwards faults to the adapter. Shared Breakscale primitives come
+`inject` forwards faults to the adapter. Shared vendored-engine primitives come
 from `learn/shared.css`, scoped to the lesson surfaces.
 
 ## Extension seams
@@ -73,7 +73,7 @@ from `learn/shared.css`, scoped to the lesson surfaces.
   nothing upstream were removed rather than kept as decoration.
 - **Persistence:** swap the storage adapter; document, canvas, and inspector
   code do not change.
-- **Vendor upgrades:** copy upstream files over `src/vendor/breakscale/`, then
+- **Vendor upgrades:** copy upstream files over `src/vendor/sim/`, then
   re-apply the inventoried Archflow patches listed in `docs/SIMULATION.md`
   (“Vendor seam and Archflow patches”) and re-run the simulation suites.
 

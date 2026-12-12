@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Engine } from "../../vendor/breakscale/sim/engine";
+import { Engine } from "../../vendor/sim/sim/engine";
 import { createNodeFromRegistry } from "../workspace-actions";
 import { simulateArchitecture, type SimulateOptions } from "./engine";
 import { buildTopology } from "./topology";
@@ -1369,8 +1369,8 @@ describe("more reliability and pattern behaviours", () => {
   });
 
   it("inference: stream on swaps the primary readout to TTFT", async () => {
-    const { readoutFor } = await import("../../vendor/breakscale/components/Canvas");
-    const { defaultConfig } = await import("../../vendor/breakscale/sim/presets");
+    const { readoutFor } = await import("../../vendor/sim/components/Canvas");
+    const { defaultConfig } = await import("../../vendor/sim/sim/presets");
     const snap = liveSnap(
       doc(
         [node("client", "c"), withConfig(node("inference-service", "inf", 200), { streamOutput: true, promptTokens: 64, outputTokens: 8 })],

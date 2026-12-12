@@ -1,5 +1,5 @@
 /**
- * Archflow patch: Breakscale counted lesson starts and finishes with Vercel
+ * Archflow patch: upstream counted lesson starts and finishes with Vercel
  * analytics. Archflow sends no telemetry, so this is a deliberate no-op.
  */
 export function trackLearn(

@@ -3,8 +3,8 @@
 /**
  * Traffic dots: requests drawn moving along the wires.
  *
- * Architecture adapted from BreakScale's TrafficDots/dotFlow
- * (MIT, https://github.com/workersio/breakscale - see docs/SIMULATION.md).
+ * Architecture adapted from the vendored engine's TrafficDots/dotFlow
+ * (MIT, https://github.com/workersio/sim - see docs/SIMULATION.md).
  * The reliability-relevant ideas are theirs: a bounded typed-array dot pool
  * (never one DOM node per simulated request), spawn rate derived
  * logarithmically from measured per-edge throughput, each dot wearing its

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Engine } from "../../vendor/breakscale/sim/engine";
+import { Engine } from "../../vendor/sim/sim/engine";
 import { createExampleArchitecture } from "../example";
 import { createNodeFromRegistry } from "../workspace-actions";
 import { simulateArchitecture, type SimulateOptions } from "./engine";

@@ -1,20 +1,20 @@
 "use client";
 
 /**
- * Breakscale's guided interview lessons, hosted on Archflow's canvas.
+ * the vendored engine's guided interview lessons, hosted on Archflow's canvas.
  *
  * The lesson engine, copy, and card UI are vendored unchanged under
- * `src/vendor/breakscale/learn/interview/`. This layer only supplies the
+ * `src/vendor/sim/learn/interview/`. This layer only supplies the
  * three host operations a lesson needs (install a design, patch one node's
  * settings, inject a fault) and the live topology/snapshot it judges.
  */
 
 import { useEffect, useState, type ReactNode } from "react";
-import "@/vendor/breakscale/learn/shared.css";
+import "@/vendor/sim/learn/shared.css";
 import { SurfaceLabel } from "@/components/ui/primitives";
-import { LearnCard } from "../../vendor/breakscale/learn/interview/LearnCard";
-import { LearnPicker } from "../../vendor/breakscale/learn/interview/LearnPicker";
-import { useLearn, type LearnHost } from "../../vendor/breakscale/learn/interview/useLearn";
+import { LearnCard } from "../../vendor/sim/learn/interview/LearnCard";
+import { LearnPicker } from "../../vendor/sim/learn/interview/LearnPicker";
+import { useLearn, type LearnHost } from "../../vendor/sim/learn/interview/useLearn";
 import { useLiveFeed } from "../canvas/liveFeed";
 
 export interface LessonLayerProps {

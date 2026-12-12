@@ -1585,7 +1585,7 @@ kbd,
 .sim-live-node-label { min-width: 0; flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sim-live-node[data-hot="true"] .sim-live-node-label { color: var(--color-warning); font-weight: 600; }
 
-/* ---------- floating chrome (BreakScale-inspired layout, Archflow tokens) ---------- */
+/* ---------- floating chrome (the vendored engine-inspired layout, Archflow tokens) ---------- */
 .workspace-header {
   border-block-end: 0;
   padding: 10px 12px 2px;
@@ -1723,7 +1723,7 @@ kbd,
   box-shadow: 0 10px 26px rgb(0 0 0 / 0.28);
 }
 
-/* Traffic dots (adapted from BreakScale TrafficDots, MIT): one path per
+/* Traffic dots (adapted from the vendored engine TrafficDots, MIT): one path per
    outcome colour; movement is the simulation's, colours are measured. */
 .ftr-dot { stroke: none; }
 .ftr-dot.is-ok { fill: var(--color-accent); }
@@ -1946,7 +1946,7 @@ kbd,
 
 .canvas-onboarding { border-radius: 20px; box-shadow: var(--shadow-floating); }
 
-/* Safe rect for BreakScale canvas fits: starts below the floating transport bar. */
+/* Safe rect for the vendored engine canvas fits: starts below the floating transport bar. */
 .canvas-safe-sentinel {
   position: absolute;
   z-index: 0;

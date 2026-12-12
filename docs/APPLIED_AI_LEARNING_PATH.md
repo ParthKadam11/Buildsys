@@ -7,9 +7,9 @@
 > unified Learn list after the Foundations chapter - no separate tab.
 > This document remains the design record; `appliedAi.ts` is canonical.
 
-## 1. Why not BreakScale’s path
+## 1. Why not the vendored engine’s path
 
-BreakScale’s lessons (`src/vendor/breakscale/learn/`) teach classical
+the vendored engine’s lessons (`src/vendor/sim/learn/`) teach classical
 system design as a guided interview: a chat prompt walks you through
 designing hotel reservations / chat apps step by step, with tour stops
 for slots, waiting, refused, p99, failing. That format teaches *design

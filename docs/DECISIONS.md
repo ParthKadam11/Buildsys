@@ -37,10 +37,10 @@ restyled through Archflow tokens in `src/components/ui/primitives.tsx`.
 Focus management, keyboard mechanics, and dismissal semantics are hard to get
 right alone and are not reimplemented.
 
-## 6. One simulation engine: the vendored BreakScale engine
+## 6. One simulation engine: the vendored simulation engine
 
 Live and batch simulation both run the vendored upstream engine
-(`src/vendor/breakscale/sim/`) through the single shared topology builder.
+(`src/vendor/sim/sim/`) through the single shared topology builder.
 Numbers can therefore never drift between modes: live metrics are the
 snapshot’s own windowed figures, batch totals are the engine tally’s exact
 counts and latencies. (An earlier home-grown Archflow engine was deleted for
@@ -49,7 +49,7 @@ exactly this drift.) The seed rides on the topology, as in upstream designs.
 ## 7a. Applied-AI behaviours live in `behaviour-ai.ts`
 
 New applied-AI kinds are behaviour objects in the Archflow-added vendor file
-`src/vendor/breakscale/sim/behaviour-ai.ts`, registered in `behaviour.ts`.
+`src/vendor/sim/sim/behaviour-ai.ts`, registered in `behaviour.ts`.
 The event loop stays kind-agnostic. Every vendor-side change is commented
 `Archflow patch` and listed in `docs/SIMULATION.md`.
 
@@ -60,7 +60,7 @@ Shadow traffic, the KV-router scorer, and a GraphRAG-global kind stay blocked.
 
 ## 7. Vendor seam with inventoried patches
 
-`src/features/canvas/BreakscaleAdapter.tsx` is the only seam between Archflow
+`src/features/canvas/SimAdapter.tsx` is the only seam between Archflow
 and the vendored canvas/engine. Changes inside `src/vendor/` are kept small,
 commented `Archflow patch`, and inventoried in `docs/DESIGN_SYSTEM.md` so an
 upstream upgrade can re-apply them deliberately instead of discovering them
@@ -112,7 +112,7 @@ gain-capped, persisted on/off (`archflow.sound.v1`, default on).
 
 ## 14. Lessons drive the workspace through a host, not a second canvas
 
-The vendored lesson engine expects to own Breakscale's app state. Instead of
+The vendored lesson engine expects to own the vendored engine's app state. Instead of
 forking it, Archflow gives it a three-call host (install, config, inject) and
 a live feed of topology and snapshot. Lesson designs become ordinary workspace
 documents, carrying exact vendor settings in `bsConfig`, so they stay editable

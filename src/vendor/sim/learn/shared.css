@@ -1,4 +1,4 @@
-/* Shared Breakscale primitives (card-float, btn, pill, num) from upstream src/index.css, scoped to the learning surfaces. */
+/* Shared upstream primitives (card-float, btn, pill, num) from upstream src/index.css, scoped to the learning surfaces. */
 .lesson-layer {
   --task-w: min(var(--insp-size, 300px), 80vw);
   --task-phone-h: 260px;

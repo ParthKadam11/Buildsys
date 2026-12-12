@@ -1,11 +1,11 @@
-import { defaultConfig } from "../../vendor/breakscale/sim/presets";
-import type { FaultEvent, NodeConfig, NodeKind, SimNode, Topology } from "../../vendor/breakscale/sim/types";
+import { defaultConfig } from "../../vendor/sim/sim/presets";
+import type { FaultEvent, NodeConfig, NodeKind, SimNode, Topology } from "../../vendor/sim/sim/types";
 import type { WorkspaceDocument } from "../domain";
 import type { SimFault } from "./engine";
 
 /**
- * The single Archflow-document -> BreakScale-topology mapping, shared by the
- * live canvas (BreakscaleAdapter) and the batch API (lib/sim/engine) so both
+ * The single Archflow-document -> the vendored engine-topology mapping, shared by the
+ * live canvas (SimAdapter) and the batch API (lib/sim/engine) so both
  * run the exact same simulation for the same document and settings.
  */
 
@@ -77,7 +77,7 @@ const LESSON_X_STRETCH = 1.12;
 const LESSON_Y_STRETCH = 1.9;
 
 /**
- * A Breakscale topology as an Archflow document, lossless for the engine:
+ * A the vendored engine topology as an Archflow document, lossless for the engine:
  * each node keeps its exact vendor config in `config.bsConfig`, which
  * buildTopology applies last.
  */
@@ -402,7 +402,7 @@ export function buildTopology(document: WorkspaceDocument, options: TopologyOpti
     else if (timeoutMs > 0 && kind !== "client") config.timeoutMs = timeoutMs;
     if (typeof cfg.retries === "number" && cfg.retries >= 0) config.retries = Math.round(cfg.retries);
     else if (retries > 0 && kind !== "client") config.retries = retries;
-    // Exact vendor settings carried by a design that came from a Breakscale
+    // Exact vendor settings carried by a design that came from a the vendored engine
     // topology (a lesson, an example task). They win over every mapped field.
     if (cfg.bsConfig && typeof cfg.bsConfig === "object") Object.assign(config, cfg.bsConfig);
     const sizeW =

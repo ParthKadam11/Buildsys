@@ -8,7 +8,7 @@ import {
   kvBytesPerToken,
   maxSequences,
   prefillSeconds,
-} from "../../vendor/breakscale/sim/ai-math";
+} from "../../vendor/sim/sim/ai-math";
 
 describe("ai-math substrate", () => {
   it("kv bytes/token match the GQA/MHA formula exactly", () => {

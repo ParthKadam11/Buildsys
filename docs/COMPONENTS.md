@@ -8,8 +8,8 @@ the **engine processes** its requests, what its **connections** do to its
 neighbors, how **faults** affect it, and which **numbers** its card shows and
 what they mean.
 
-Sources: the vendored engine (`src/vendor/breakscale/sim/` - upstream
-BreakScale, MIT), the Archflow mapping (`src/lib/sim/topology.ts`,
+Sources: the vendored engine (`src/vendor/sim/sim/` - upstream
+the vendored engine, MIT), the Archflow mapping (`src/lib/sim/topology.ts`,
 `src/lib/registry.ts`), and the contract tests
 (`src/lib/sim/behaviour.test.ts`, `src/lib/sim/engine.test.ts`) named per
 component. Line-level citations were used while writing this; the behavior
@@ -802,20 +802,20 @@ learning, not a new component.
 
 For each **new vendor kind**, all of these, in this order:
 
-1. `src/vendor/breakscale/sim/types.ts` - add the name to `NodeKind`;
+1. `src/vendor/sim/sim/types.ts` - add the name to `NodeKind`;
    add its fields to `NodeConfig`; add any new readout stats as optional
    fields on `NodeStats` (optional so snapshots stay byte-compatible).
-2. `src/vendor/breakscale/sim/presets.ts` - `defaultConfig` case +
+2. `src/vendor/sim/sim/presets.ts` - `defaultConfig` case +
    `DEFAULT_LABEL` entry. Preset comments cite the source of every default.
 3. New or existing behaviour module - one `ComponentBehaviour` object per
-   kind (`src/vendor/breakscale/sim/behaviour-ai.ts` for this family),
+   kind (`src/vendor/sim/sim/behaviour-ai.ts` for this family),
    registered via `ALL.push(...AI_BEHAVIOURS)` in `behaviour.ts`.
    `behaviour-ai.ts` is an Archflow-added vendor file: record it in the
    vendor-patch inventory in [`SIMULATION.md`](./SIMULATION.md) and a
    `docs/DECISIONS.md` entry when it lands. Engine (`engine.ts`) is not edited.
-4. `src/vendor/breakscale/components/Canvas.tsx` - `readoutFor` case
+4. `src/vendor/sim/components/Canvas.tsx` - `readoutFor` case
    (the switch is exhaustive; TypeScript refuses to compile until added).
-   Plus `src/vendor/breakscale/components/nodeVisuals.ts` - icon, display
+   Plus `src/vendor/sim/components/nodeVisuals.ts` - icon, display
    name, and kind-label entries (these feed the canvas `Glyph` chip;
    identity on canvas is glyph + kind label, never color).
 5. `src/lib/registry.ts` - entry `{ type, name, category, icon,
@@ -863,7 +863,7 @@ since Archflow documents always carry their own `registryType`.
 
 ### 16.3 Phase 0 - measurement substrate (build before any block)
 
-New pure module `src/vendor/breakscale/sim/ai-math.ts`, unit-tested in
+New pure module `src/vendor/sim/sim/ai-math.ts`, unit-tested in
 `src/lib/sim/ai-math.test.ts`. No engine involvement; every later kind
 imports from it.
 

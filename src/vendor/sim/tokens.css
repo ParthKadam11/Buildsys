@@ -1,4 +1,4 @@
-/* BreakScale design tokens (MIT, https://github.com/workersio/breakscale).
+/* upstream design tokens (MIT, https://github.com/workersio/sim).
    Extracted from upstream src/index.css: the shared :root scale verbatim,
    then upstream's dark theme applied at :root (Archflow is dark-first).
    Font families stay Archflow's Geist stack via globals.css inheritance. */

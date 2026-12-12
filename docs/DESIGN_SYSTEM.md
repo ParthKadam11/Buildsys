@@ -76,7 +76,7 @@ surface, control boundaries ≥ 3:1. Hairline `--color-border` is decorative
 only (~1.5:1) - anything that must read as a boundary uses
 `--color-control-boundary`.
 
-The vendored canvas has its own token sheet (`src/vendor/breakscale/tokens.css`):
+The vendored canvas has its own token sheet (`src/vendor/sim/tokens.css`):
 upstream’s warm-paper light theme with a dark override block scoped to
 `:root:not([data-theme="light"])` (an Archflow patch - see “Vendor seam”).
 Canvas components consume generic `--k-*` locals which Archflow maps to neutral
@@ -165,7 +165,7 @@ drops secondary transport metrics; ≤900px side panels default collapsed;
 
 Cards are rendered by the vendored canvas with text laid out as a real HTML
 component inside a `<foreignObject>` (`NodeView` in
-`src/vendor/breakscale/components/Canvas.tsx`, styles in `Canvas.css`), so
+`src/vendor/sim/components/Canvas.tsx`, styles in `Canvas.css`), so
 spacing comes from CSS flex/grid instead of hand-tuned SVG baselines. Card size
 is 216×104 world units at every zoom; content never resizes the card.
 
@@ -322,8 +322,8 @@ The mechanisms, in order of preference:
 
 ## Simulation: where every number comes from
 
-One engine drives everything: the vendored BreakScale engine
-(`src/vendor/breakscale/sim/`), byte-identical to upstream except the
+One engine drives everything: the vendored simulation engine
+(`src/vendor/sim/sim/`), byte-identical to upstream except the
 load-balancer patch below. Both modes share one topology builder
 (`src/lib/sim/topology.ts`); there is no second model to drift.
 
@@ -347,7 +347,7 @@ WorkspaceDocument ──buildTopology──▶ vendor Topology ──▶ vendor 
   counters (`acceptedAsync`, worker `jobsCompleted`) and bucketing tally
   counts into per-second series points.
 - **Driving:** upstream’s `advanceAtSpeed` (copied verbatim in
-  `src/vendor/breakscale/speed.ts`) - repeated frame-size steps at
+  `src/vendor/sim/speed.ts`) - repeated frame-size steps at
   0.5/1/2/4×, 8ms frame budget, measured-speed shortfall reporting.
   Config-only edits patch via `updateNodeConfig`; structural edits hot-swap
   via `setTopology`. Snapshots render at 10Hz.
@@ -366,7 +366,7 @@ contract (per-component and whole-system scenarios, all seeded):
 
 ## Vendor seam and Archflow patches
 
-Everything under `src/vendor/breakscale/` is upstream code (MIT, see its
+Everything under `src/vendor/sim/` is upstream code (MIT, see its
 `LICENSE`). Archflow changes to it are kept small, commented `Archflow patch`,
 and inventoried here so upgrades can re-apply them deliberately:
 
@@ -381,7 +381,7 @@ and inventoried here so upgrades can re-apply them deliberately:
 | `components/Minimap.css`, `TrafficDots.tsx`, `nodeVisuals.ts` | Neutral minimap marks; smaller traffic dots; larger instance-stack step |
 | `speed.ts` | Copied verbatim from upstream (not a patch - a previously missing file) |
 
-`src/features/canvas/BreakscaleAdapter.tsx` is the only seam between Archflow
+`src/features/canvas/SimAdapter.tsx` is the only seam between Archflow
 and the vendor canvas: topology building inputs, engine ownership/driving,
 snap-preference mirroring, spark-history feeding, and gesture→document
 translation. When upstream moves, diff there first.
@@ -403,7 +403,7 @@ Features compose these; no raw browser/Base UI surfaces ship unstyled.
 | `src/app/layout.tsx` | Root layout, Geist fonts, pre-paint theme script, toaster |
 | `src/app/api/simulate/route.ts` | Batch simulation API (Zod-validated) |
 | `src/features/workspace/Workspace.tsx` | The shell: topbar, library, inspector, dock, dialogs |
-| `src/features/canvas/BreakscaleAdapter.tsx` | Vendor seam: topology → engine → gestures/metrics |
+| `src/features/canvas/SimAdapter.tsx` | Vendor seam: topology → engine → gestures/metrics |
 | `src/lib/sim/topology.ts` | Shared document→Topology builder + kind map |
 | `src/lib/sim/engine.ts` | Batch driver (vendor engine + tally) and result types |
 | `src/lib/domain.ts` | Document/node/edge schemas, categories, config schema keys |
@@ -412,7 +412,7 @@ Features compose these; no raw browser/Base UI surfaces ship unstyled.
 | `src/lib/storage.ts` | Persistence adapter (localStorage today) |
 | `src/store/workspace.ts` | Zustand document + undo/redo + activity + save status |
 | `src/lib/theme.ts`, `src/lib/sound.ts` | Theme store, interface-sound store |
-| `src/vendor/breakscale/` | Vendored upstream canvas + engine (MIT) |
+| `src/vendor/sim/` | Vendored upstream canvas + engine (MIT) |
 | `src/features/canvas/ArchflowCanvas.tsx` | Legacy XYFlow prototype - **not wired into the app** |
 
 ## Working in this repo

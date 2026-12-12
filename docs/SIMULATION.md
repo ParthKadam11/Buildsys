@@ -1,7 +1,7 @@
 # Simulation
 
-Archflow's simulation is the **vendored BreakScale engine**
-(`src/vendor/breakscale/sim/`, MIT - workersio/breakscale), driven through one
+Archflow's simulation is the **vendored simulation engine**
+(`src/vendor/sim/sim/`, MIT - workersio/sim), driven through one
 shared seam for both the live canvas and the server batch API. The vendored
 `sim/` files are identical to upstream except inventoried Archflow patches: load-balancer health-check routing in
 `sim/engine.ts`, the API-gateway spend-cap and abuse-band patch in
@@ -39,7 +39,7 @@ by both modes:
   stall → `pause` with the window as `pauseMs`).
 - The seed rides on the topology (`topology.seed`), as in upstream saved designs.
 
-## Live mode (`src/features/canvas/BreakscaleAdapter.tsx`)
+## Live mode (`src/features/canvas/SimAdapter.tsx`)
 
 The adapter owns one engine instance and drives it exactly like upstream’s App:
 

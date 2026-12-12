@@ -37,7 +37,7 @@ and points at the exact spec section to read first.
   (labelled) / unmeasured (slider ships at 0 or labelled placeholder).
 - Determinism: unconditional RNG rolls at admission; config read live,
   never snapshotted; same topology + seed ⇒ identical numbers.
-- New vendor behaviour goes in `src/vendor/breakscale/sim/behaviour-ai.ts`
+- New vendor behaviour goes in `src/vendor/sim/sim/behaviour-ai.ts`
   (created in T2), registered in `behaviour.ts`. `engine.ts` is not edited
   except by the two explicitly-flagged patch tasks (T13, and T32 when unblocked).
   Every vendor-side change is commented `Archflow patch` and inventoried
@@ -121,7 +121,7 @@ Paste exactly one block per session turn. Replace nothing.
 
 ```text
 Task T0 from docs/APPLIED_AI_EXECUTION_PLAN.md. Spec: COMPONENTS.md §16.3.
-Create src/vendor/breakscale/sim/ai-math.ts: MODEL_CARDS (llama31-8b 32L/8KV/128,
+Create src/vendor/sim/sim/ai-math.ts: MODEL_CARDS (llama31-8b 32L/8KV/128,
 llama31-70b 80L/8KV/128, llama2-7b 32L/32KV/128), PRECISION_BYTES, GPU_TIERS
 (A100 2039 GB/s fp16 312TF; H100 3350 GB/s fp16 989.5TF fp8 1979TF dense),
 kvBytesPerToken, weightBytes, prefillSeconds, decodeStepSeconds, maxSequences,
@@ -148,7 +148,7 @@ Verify: pnpm typecheck && pnpm test. Commit: feat: add component stage badge for
 
 ```text
 Task T2 from docs/APPLIED_AI_EXECUTION_PLAN.md. Spec: COMPONENTS.md §16.14 + §16.1 checklist.
-New vendor kind observability in src/vendor/breakscale/sim/behaviour-ai.ts
+New vendor kind observability in src/vendor/sim/sim/behaviour-ai.ts
 (create file, register in behaviour.ts): engine serve, wide preset capacity
 4096 queue 1024 serviceMs 0; onAdmit draws one unconditional roll; sampled
 iff roll<sampleRatePct => addServiceDelay(overheadMs) + traces counter.

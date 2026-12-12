@@ -83,7 +83,7 @@ show file:line evidence.
 Rules (mirrored in `.cursor/rules/applied-ai.mdc`): numbers only from
 snapshot/tally; no invented constants (measured/derived/assumption/
 unmeasured labels in hints); deterministic unconditional rolls; config read
-live; new behaviour only in `src/vendor/breakscale/sim/behaviour-ai.ts`
+live; new behaviour only in `src/vendor/sim/sim/behaviour-ai.ts`
 registered in `behaviour.ts`; every vendor change commented
 `Archflow patch` + inventoried in `docs/SIMULATION.md` same commit;
 `engine.ts` untouched except F20-gated patches. New-kind touchpoints =
@@ -102,7 +102,7 @@ Phase B scheduler isolated at F13; blocked items last and explicit.
 ## 4. Tasks
 
 ### F0 - `ai-math` substrate · depends: - · spec §16.3
-Files: new `src/vendor/breakscale/sim/ai-math.ts`; tests `src/lib/sim/ai-math.test.ts`.
+Files: new `src/vendor/sim/sim/ai-math.ts`; tests `src/lib/sim/ai-math.test.ts`.
 Content: MODEL_CARDS (8B 32/8/128, 70B 80/8/128, 7B 32/32/128), PRECISION_BYTES
 {2,1,0.5}, GPU_TIERS (A100 2039GB/s fp16 312TF; H100 3350 fp16 989.5TF fp8 1979TF
 dense), `kvBytesPerToken`, `weightBytes`, `prefillSeconds`, `decodeStepSeconds`

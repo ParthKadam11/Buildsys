@@ -36,14 +36,14 @@ Observability and AI Infrastructure exist as honestly-empty categories
 ## Simulation is the core promise
 
 Both the live canvas and the server batch API run one simulation engine (the
-vendored BreakScale engine, upstream behaviour preserved) through one shared
+vendored simulation engine, upstream behaviour preserved) through one shared
 topology builder, so live and batch numbers agree for the same document and
 seed. See `docs/SIMULATION.md` for the model and `docs/DESIGN_SYSTEM.md` for
 how numbers are displayed.
 
 ## Learning content
 
-Guided interview lessons (top-bar "Lessons") are Breakscale's 10 questions,
+Guided interview lessons (top-bar "Lessons") are the vendored engine's 10 questions,
 from "Scale from zero to millions of users" to payments. A lesson replaces the
 canvas design with its own, asks for a guess, then grades the guess against
 the measured run. Leaving a lesson keeps its last design on the canvas.

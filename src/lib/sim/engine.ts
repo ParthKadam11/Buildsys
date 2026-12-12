@@ -1,11 +1,11 @@
-import { Engine } from "../../vendor/breakscale/sim/engine";
-import type { FailureReason } from "../../vendor/breakscale/sim/types";
+import { Engine } from "../../vendor/sim/sim/engine";
+import type { FailureReason } from "../../vendor/sim/sim/types";
 import type { ComponentCategory, WorkspaceDocument } from "../domain";
 import { getComponentDefinition } from "../registry";
 import { buildTopology, OUR_TO_THEIRS } from "./topology";
 
 /**
- * Batch simulation: the vendored BreakScale engine run headlessly to
+ * Batch simulation: the vendored simulation engine run headlessly to
  * completion. This replaces Archflow's original hand-rolled engine, whose
  * queueing/cache/async semantics had drifted from the live canvas - batch
  * and live now run the identical engine through the identical topology

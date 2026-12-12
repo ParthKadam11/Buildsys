@@ -15,13 +15,13 @@ import { createExampleArchitecture } from "../../lib/example";
 import { createBrowserWorkspaceStorage, type WorkspaceStorageAdapter } from "../../lib/storage";
 import { createArchflowEdge, createNodeFromRegistry, duplicateSelectedNodes, isValidConnection } from "../../lib/workspace-actions";
 import { useWorkspaceStore } from "../../store/workspace";
-import { BreakscaleAdapter, ourTypeForTheirKind, theirKindFor, type BreakscaleHandle, type BsMetrics } from "../canvas/BreakscaleAdapter";
-import { defaultConfig } from "../../vendor/breakscale/sim/presets";
-import { formatElapsed } from "../../vendor/breakscale/components/format";
-import type { LearnHost } from "../../vendor/breakscale/learn/interview/useLearn";
+import { SimAdapter, ourTypeForTheirKind, theirKindFor, type SimHandle, type SimMetrics } from "../canvas/SimAdapter";
+import { defaultConfig } from "../../vendor/sim/sim/presets";
+import { formatElapsed } from "../../vendor/sim/components/format";
+import type { LearnHost } from "../../vendor/sim/learn/interview/useLearn";
 import { documentFromTopology } from "../../lib/sim/topology";
 import { LessonLayer } from "../learn/LessonLayer";
-import type { NodeKind } from "../../vendor/breakscale/sim/types";
+import type { NodeKind } from "../../vendor/sim/sim/types";
 import {
   AccordionSection, Button, DialogBackdrop, DialogClose, DialogDescription, DialogPopup,
   DialogPortal, DialogRoot, DialogTitle, IconButton, MenuItem, MenuPopup, MenuPortal, MenuPositioner,
@@ -130,7 +130,7 @@ export default function Workspace() {
   const futureLen = useWorkspaceStore((s) => s.future.length);
 
   const storageRef = useRef<WorkspaceStorageAdapter | null>(null);
-  const adapterRef = useRef<BreakscaleHandle | null>(null);
+  const adapterRef = useRef<SimHandle | null>(null);
   const canvasSafeRef = useRef<HTMLDivElement | null>(null);
   const dragBaselineRef = useRef<WorkspaceDocument | null>(null);
   const saveErrorNotifiedRef = useRef(false);
@@ -165,8 +165,8 @@ export default function Workspace() {
   const [simLoading, setSimLoading] = useState(false);
   const [simError, setSimError] = useState<string | null>(null);
   const [liveStatus, setLiveStatus] = useState<"idle" | "running" | "paused">("idle");
-  const [bsMetrics, setBsMetrics] = useState<BsMetrics | null>(null);
-  const bsMetricsRef = useRef<BsMetrics | null>(null);
+  const [simMetrics, setSimMetrics] = useState<SimMetrics | null>(null);
+  const simMetricsRef = useRef<SimMetrics | null>(null);
   const [fitSignal, setFitSignal] = useState(0);
   const [liveSpeed, setLiveSpeed] = useState(1);
   const [canvasResetKey, setCanvasResetKey] = useState(0);
@@ -564,8 +564,8 @@ export default function Workspace() {
       setLiveStatus("running");
       return;
     }
-    setBsMetrics(null);
-    bsMetricsRef.current = null;
+    setSimMetrics(null);
+    simMetricsRef.current = null;
     setCanvasResetKey((k) => k + 1);
     setLiveStatus("running");
     setBottomTab("simulation");
@@ -575,8 +575,8 @@ export default function Workspace() {
 
   const resetLive = useCallback(() => {
     setLiveStatus("idle");
-    setBsMetrics(null);
-    bsMetricsRef.current = null;
+    setSimMetrics(null);
+    simMetricsRef.current = null;
     setCanvasResetKey((k) => k + 1);
   }, []);
 
@@ -598,18 +598,18 @@ export default function Workspace() {
     notify({ title: "Active faults cleared", tone: "neutral" });
   }, []);
 
-  /* ---------- BreakScale canvas callbacks ---------- */
-  const handleBsSelection = useCallback((ids: ReadonlySet<string>) => {
+  /* ---------- the vendored engine canvas callbacks ---------- */
+  const handleSimSelection = useCallback((ids: ReadonlySet<string>) => {
     const doc = useWorkspaceStore.getState().document;
     setSelectedIds(doc.nodes.filter((n) => ids.has(n.id)).map((n) => n.id));
     setSelectedEdgeIds(doc.edges.filter((e) => ids.has(e.id)).map((e) => e.id));
   }, []);
 
-  const handleBsMoveStart = useCallback(() => {
+  const handleSimMoveStart = useCallback(() => {
     dragBaselineRef.current = useWorkspaceStore.getState().document;
   }, []);
 
-  const handleBsMove = useCallback((id: string, x: number, y: number) => {
+  const handleSimMove = useCallback((id: string, x: number, y: number) => {
     useWorkspaceStore.setState((state) => ({
       document: {
         ...state.document,
@@ -622,7 +622,7 @@ export default function Workspace() {
     useWorkspaceStore.getState().updateNode(id, (n) => ({ ...n, width: w, height: h }));
   }, []);
 
-  const handleBsMoveEnd = useCallback(() => {
+  const handleSimMoveEnd = useCallback(() => {
     const base = dragBaselineRef.current;
     dragBaselineRef.current = null;
     if (!base) return;
@@ -633,7 +633,7 @@ export default function Workspace() {
     }
   }, []);
 
-  const handleBsConnect = useCallback((fromId: string, toId: string) => {
+  const handleSimConnect = useCallback((fromId: string, toId: string) => {
     const store = useWorkspaceStore.getState();
     const doc = store.document;
     const from = doc.nodes.find((n) => n.id === fromId);
@@ -655,7 +655,7 @@ export default function Workspace() {
     store.addActivity({ kind: "edge-added", message: `Connected ${from.data.label} to ${to.data.label}.` });
   }, []);
 
-  const handleBsDelete = useCallback((nodeIds: readonly string[], edgeIds: readonly string[]) => {
+  const handleSimDelete = useCallback((nodeIds: readonly string[], edgeIds: readonly string[]) => {
     if (edgeIds.length > 0) {
       const store = useWorkspaceStore.getState();
       edgeIds.forEach((id) => store.removeEdge(id));
@@ -735,7 +735,7 @@ export default function Workspace() {
                   <h1 className="sr-only">Architecture canvas</h1>
                   <div ref={canvasSafeRef} className="canvas-safe-sentinel" aria-hidden="true" />
                   <CanvasErrorBoundary resetKey={canvasResetKey} onReset={() => setCanvasResetKey((k) => k + 1)}>
-                  <BreakscaleAdapter
+                  <SimAdapter
                     ref={adapterRef}
                     key={canvasResetKey}
                     document={documentState}
@@ -749,13 +749,13 @@ export default function Workspace() {
                     fitSignal={fitSignal}
                     resetKey={canvasResetKey}
                     runKey={runKey}
-                    onSelectionChange={handleBsSelection}
-                    onMoveNode={handleBsMove}
+                    onSelectionChange={handleSimSelection}
+                    onMoveNode={handleSimMove}
                     onResizeNode={handleBsResize}
-                    onMoveStart={handleBsMoveStart}
-                    onMoveEnd={handleBsMoveEnd}
-                    onConnect={handleBsConnect}
-                    onDeleteSelection={handleBsDelete}
+                    onMoveStart={handleSimMoveStart}
+                    onMoveEnd={handleSimMoveEnd}
+                    onConnect={handleSimConnect}
+                    onDeleteSelection={handleSimDelete}
                     onAddNodeByKind={(kind, x, y) => {
                       const type = ourTypeForTheirKind(kind);
                       if (!type) {
@@ -768,7 +768,7 @@ export default function Workspace() {
                     onRenameNode={(id, label) => {
                       useWorkspaceStore.getState().updateNode(id, (n) => ({ ...n, data: { ...n.data, label } }));
                     }}
-                    onMetrics={(m) => { bsMetricsRef.current = m; setBsMetrics(m); }}
+                    onMetrics={(m) => { simMetricsRef.current = m; setSimMetrics(m); }}
                     visibleRef={canvasSafeRef}
                     zoomLeadingActions={(
                       <>
@@ -869,23 +869,23 @@ export default function Workspace() {
                     <div className="transport-metrics" role="status" aria-live="off" aria-label="Live simulation metrics">
                       <span className="transport-metric" title="p95 latency: 95% of requests finish within this time">
                         <span className="transport-label">p95</span>
-                        <strong className="code-value">{bsMetrics ? <>{Math.round(bsMetrics.p95)}<span className="transport-unit">ms</span></> : "-"}</strong>
+                        <strong className="code-value">{simMetrics ? <>{Math.round(simMetrics.p95)}<span className="transport-unit">ms</span></> : "-"}</strong>
                       </span>
                       <span className="transport-metric" title="Successful requests per second">
                         <span className="transport-label">Goodput</span>
-                        <strong className="code-value">{bsMetrics ? <>{Math.round(bsMetrics.goodputRps)}<span className="transport-unit">/s</span></> : "-"}</strong>
+                        <strong className="code-value">{simMetrics ? <>{Math.round(simMetrics.goodputRps)}<span className="transport-unit">/s</span></> : "-"}</strong>
                       </span>
                       <span className="transport-metric" title="Share of requests that fail or time out">
                         <span className="transport-label">Failing</span>
-                        <strong className="code-value" data-alert={!!bsMetrics && bsMetrics.errorRate > 0.01}>{bsMetrics ? `${(bsMetrics.errorRate * 100).toFixed(1)}%` : "-"}</strong>
+                        <strong className="code-value" data-alert={!!simMetrics && simMetrics.errorRate > 0.01}>{simMetrics ? `${(simMetrics.errorRate * 100).toFixed(1)}%` : "-"}</strong>
                       </span>
                       <span className="transport-metric" title="Requests lost per second">
                         <span className="transport-label">Lost</span>
-                        <strong className="code-value" data-alert={!!bsMetrics && bsMetrics.totalFailed > 0}>{bsMetrics ? <>{Math.round(bsMetrics.totalFailed / Math.max(0.1, bsMetrics.timeMs / 1000))}<span className="transport-unit">/s</span></> : "-"}</strong>
+                        <strong className="code-value" data-alert={!!simMetrics && simMetrics.totalFailed > 0}>{simMetrics ? <>{Math.round(simMetrics.totalFailed / Math.max(0.1, simMetrics.timeMs / 1000))}<span className="transport-unit">/s</span></> : "-"}</strong>
                       </span>
                       <span className="transport-metric" title="Simulation elapsed time">
                         <span className="transport-label">Time</span>
-                        <strong className="code-value">{bsMetrics ? formatElapsed(bsMetrics.timeMs / 1000) : "-"}</strong>
+                        <strong className="code-value">{simMetrics ? formatElapsed(simMetrics.timeMs / 1000) : "-"}</strong>
                       </span>
                     </div>
                     <span className="transport-divider" aria-hidden="true" />
@@ -988,7 +988,7 @@ export default function Workspace() {
                             onClick={() => addNodeAtCenter(item.type)}
                             onDragStart={(e: DragEvent<HTMLButtonElement>) => {
                               e.dataTransfer.setData("application/archflow-component", item.type);
-                              e.dataTransfer.setData("application/x-breakscale-node", theirKindFor(item.type) ?? item.type);
+                              e.dataTransfer.setData("application/x-sim-node", theirKindFor(item.type) ?? item.type);
                               e.dataTransfer.setData("text/plain", item.type);
                               e.dataTransfer.effectAllowed = "copy";
                               setLibraryDragImage(e, item.name, category);
@@ -1044,7 +1044,7 @@ export default function Workspace() {
 
         {bottomCollapsed ? (
           <div className="bottom-dock-pill">
-            <span className="code-value">{documentState.nodes.length} components · {documentState.edges.length} connections{bsMetrics ? ` · p95 ${Math.round(bsMetrics.p95)}ms` : ""}</span>
+            <span className="code-value">{documentState.nodes.length} components · {documentState.edges.length} connections{simMetrics ? ` · p95 ${Math.round(simMetrics.p95)}ms` : ""}</span>
             <button type="button" className="ui-button ui-button--ghost" onClick={() => setBottomCollapsed(false)}>Show activity panel</button>
           </div>
         ) : (
@@ -1060,7 +1060,7 @@ export default function Workspace() {
                         <TabsTab value="simulation">Simulation</TabsTab>
                         <TabsIndicator />
                       </TabsList>
-                      <span className="bottom-dock-info code-value" title={`${documentState.nodes.length} components · ${documentState.edges.length} connections${bsMetrics ? ` · p95 ${Math.round(bsMetrics.p95)}ms · ${((1 - bsMetrics.errorRate) * 100).toFixed(1)}% ok` : ""}`}>{documentState.nodes.length} components · {documentState.edges.length} connections{bsMetrics ? ` · p95 ${Math.round(bsMetrics.p95)}ms · ${((1 - bsMetrics.errorRate) * 100).toFixed(1)}% ok` : ""}</span>
+                      <span className="bottom-dock-info code-value" title={`${documentState.nodes.length} components · ${documentState.edges.length} connections${simMetrics ? ` · p95 ${Math.round(simMetrics.p95)}ms · ${((1 - simMetrics.errorRate) * 100).toFixed(1)}% ok` : ""}`}>{documentState.nodes.length} components · {documentState.edges.length} connections{simMetrics ? ` · p95 ${Math.round(simMetrics.p95)}ms · ${((1 - simMetrics.errorRate) * 100).toFixed(1)}% ok` : ""}</span>
                       <IconButton aria-label="Hide activity panel" data-sound="toggle" onClick={() => setBottomCollapsed(true)}><PanelBottom size={16} aria-hidden="true" /></IconButton>
                     </div>
                     <TabsPanel value="activity" className="bottom-tab-panel">
@@ -1126,7 +1126,7 @@ export default function Workspace() {
                             {liveStatus === "running" ? (
                               <Button variant="primary" data-sound="pause" onClick={() => setLiveStatus("paused")}><Pause size={16} aria-hidden="true" /> Pause</Button>
                             ) : (
-                              <Button variant="primary" data-sound="play" onClick={() => { if (liveStatus === "paused") setLiveStatus("running"); else startLive(); }}><Play size={16} aria-hidden="true" /> {liveStatus === "paused" ? "Resume" : bsMetrics ? "Restart live run" : "Play live simulation"}</Button>
+                              <Button variant="primary" data-sound="play" onClick={() => { if (liveStatus === "paused") setLiveStatus("running"); else startLive(); }}><Play size={16} aria-hidden="true" /> {liveStatus === "paused" ? "Resume" : simMetrics ? "Restart live run" : "Play live simulation"}</Button>
                             )}
                             <Button variant="ghost" disabled={liveStatus === "idle"} onClick={resetLive}><RotateCcw size={16} aria-hidden="true" /> Reset</Button>
                             <SegmentedControl
@@ -1142,19 +1142,19 @@ export default function Workspace() {
                             <Button variant="secondary" disabled={liveStatus === "idle"} onClick={() => injectLiveFault("slow")}>Slow selected</Button>
                             <Button variant="ghost" disabled={liveStatus === "idle"} onClick={healLiveFaults}>Heal faults</Button>
                           </div>
-                          {bsMetrics ? (
+                          {simMetrics ? (
                             <>
                               <div className="sim-stats" role="status">
-                                <div className="sim-stat"><span>Elapsed</span><strong className="code-value">{Math.round(bsMetrics.timeMs / 1000)}s</strong></div>
-                                <div className="sim-stat"><span>Requests</span><strong className="code-value">{bsMetrics.totalRequests.toLocaleString()}</strong></div>
-                                <div className="sim-stat"><span>Failed</span><strong className="code-value">{bsMetrics.totalFailed.toLocaleString()}</strong></div>
-                                <div className="sim-stat"><span>Success</span><strong className="code-value">{((1 - bsMetrics.errorRate) * 100).toFixed(1)}%</strong></div>
-                                <div className="sim-stat"><span>p95</span><strong className="code-value">{Math.round(bsMetrics.p95)}ms</strong></div>
+                                <div className="sim-stat"><span>Elapsed</span><strong className="code-value">{Math.round(simMetrics.timeMs / 1000)}s</strong></div>
+                                <div className="sim-stat"><span>Requests</span><strong className="code-value">{simMetrics.totalRequests.toLocaleString()}</strong></div>
+                                <div className="sim-stat"><span>Failed</span><strong className="code-value">{simMetrics.totalFailed.toLocaleString()}</strong></div>
+                                <div className="sim-stat"><span>Success</span><strong className="code-value">{((1 - simMetrics.errorRate) * 100).toFixed(1)}%</strong></div>
+                                <div className="sim-stat"><span>p95</span><strong className="code-value">{Math.round(simMetrics.p95)}ms</strong></div>
                               </div>
-                              {bsMetrics.achievedSpeed != null ? <p className="sim-live-status">Running at {bsMetrics.achievedSpeed.toFixed(1)}× - this machine cannot sustain {liveSpeed}×</p> : null}
+                              {simMetrics.achievedSpeed != null ? <p className="sim-live-status">Running at {simMetrics.achievedSpeed.toFixed(1)}× - this machine cannot sustain {liveSpeed}×</p> : null}
                               <div className="sim-live-nodes">
                                 {documentState.nodes.filter((n) => n.data.registryType !== "client").map((n) => {
-                                  const st = bsMetrics.nodes[n.id];
+                                  const st = simMetrics.nodes[n.id];
                                   return (
                                     <div key={n.id} className="sim-live-node" data-hot={!!st && st.queued > 20 || undefined}>
                                       <span className="sim-live-node-label">
