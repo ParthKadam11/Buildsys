@@ -1,11 +1,11 @@
 # Applied AI learning path - draft for review
 
-> **Status: DRAFT v1.** This document proposes Archflow’s own learning path
-> for applied AI, designed around the components actually implemented in
-> this system (see [`COMPONENTS.md`](./COMPONENTS.md) §16 and
-> [`FINAL_AI_IMPLEMENTATION_PLAN.md`](./FINAL_AI_IMPLEMENTATION_PLAN.md)).
-> Nothing here is implemented yet. Review §10’s open decisions, then we
-> design the lesson runtime/format before building any lesson.
+> **Status: REVISED and implemented (15 lessons).** The 29-lesson draft
+> below was cut to 15 interactive lessons (calculation-quiz lessons
+> dropped or merged into the lesson that makes them tangible; see the
+> merged compositions in `appliedAi.ts`). Lessons live in the single
+> unified Learn list after the Foundations chapter - no separate tab.
+> This document remains the design record; `appliedAi.ts` is canonical.
 
 ## 1. Why not BreakScale’s path
 

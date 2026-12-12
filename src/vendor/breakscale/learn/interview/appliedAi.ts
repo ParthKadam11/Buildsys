@@ -637,26 +637,39 @@ const AI11: Question = {
     topo(
       [
         client_('c', 100),
-        node('red', 'redactor', 'PII Redaction', {
-          entitiesPerRequest: 2,
-          detectionRecall: 0.9,
-          overRedact: 0.05,
-          tokensApprox: 500,
-          msPerToken: 0.01,
-        }),
         node('inf', 'inference', 'Inference', { inferenceMode: 'hosted', serviceMs: 100 }),
       ],
-      [edge('c', 'red'), edge('red', 'inf')],
+      [edge('c', 'inf')],
     ),
   steps: [
     step({
       id: 'leak-math',
       name: 'Leak arithmetic',
-      banner: '2 entities per request on average, detector recall 90%. Leak share ≈ entityShare × (1 − recall).',
+      banner: 'Insert the redactor: 2 entities per request on average, detector recall 90%. Leak share ≈ entityShare × (1 − recall).',
       predict: {
         ask: 'Share of requests leaking at least one entity ≈',
         choices: ['0.2%', '2%', '20%'],
         answer: 1,
+      },
+      ring: 'red',
+      act: {
+        label: 'Insert PII redaction',
+        change: {
+          kind: 'build',
+          build: (t) =>
+            insertBetween(
+              t,
+              'c',
+              'inf',
+              node('red', 'redactor', 'PII Redaction', {
+                entitiesPerRequest: 2,
+                detectionRecall: 0.9,
+                overRedact: 0.05,
+                tokensApprox: 500,
+                msPerToken: 0.01,
+              }),
+            ),
+        },
       },
       watch: [{ when: [at(stat('red', 'leakRate'), 0.012), below(stat('red', 'leakRate'), 0.04)], holdMs: 1500 }],
       figs: [
@@ -970,6 +983,21 @@ const AI17: Question = {
         cost: { probe: stat('inf', 'costRateUsd'), as: 'rate' },
       },
       why: 'TTFT falls to {ttft} and cost to {cost}/s. The multipliers (read 0.1×, write 1.25× - Anthropic list mechanics) make a reused prefix pay for its write after a single hit; below that reuse rate, caching is a small tax.',
+    }),
+    step({
+      id: 'cache-off',
+      name: 'Cache off',
+      banner: 'Turn the prefix cache off: every call prefills the full 4k again.',
+      predict: {
+        ask: 'TTFT goes back to about…',
+        choices: ['17ms', '166ms', '1.7s'],
+        answer: 1,
+      },
+      act: patchAct('Prefix hit rate 0%', 'inf', { prefixCacheHitPct: 0 }),
+      watch: [{ when: [at(stat('inf', 'ttftMeanMs'), 120)], holdMs: 1000 }],
+      figs: [fig(stat('inf', 'ttftMeanMs'), 'time to first token', 'ms')],
+      facts: { ttft: { probe: stat('inf', 'ttftMeanMs'), as: 'ms' } },
+      why: 'TTFT returns to {ttft} — the uncached prefill, every single call. The cache was never free speed; it was prefill work you stopped repeating.',
     }),
   ],
 };
@@ -1323,7 +1351,10 @@ const AI24: Question = {
       name: 'Staff up',
       banner: '200 reviewers at 12s each ≈ 16 reviews/s - finally ahead of the 12/s inflow.',
       act: patchAct('200 reviewers', 'rev', { capacity: 200 }),
-      watch: [{ when: [at(stat('rev', 'reviewedRate'), 1)], holdMs: 1000 }],
+      // Completions land in 12s bursts (reviewers finish in cohorts), so the
+      // rate spikes and decays between cohorts — a 300ms hold on the burst
+      // is the honest tick, not a full second of sustained rate.
+      watch: [{ when: [at(stat('rev', 'reviewedRate'), 1)], holdMs: 300 }],
       figs: [fig(stat('rev', 'reviewedRate'), 'reviewed/s', 'rate')],
       facts: { reviewed: { probe: stat('rev', 'reviewedRate'), as: 'rate' } },
       why: 'Reviewed rate {reviewed}/s matches 200 ÷ 12s. Staffing must sit above λ×W with headroom for variance - at exactly λ×W the queue still grows on every unlucky minute.',
@@ -1595,36 +1626,200 @@ const AI29: Question = {
   ],
 };
 
-/** The applied-AI path, in course order (AI-00 diagnostic first). */
+/* ------------------------------------------------------------------ *
+ * The 15-lesson cut (Dec 2026): only lessons where the learner acts on
+ * the canvas — inserts a component, breaks a knob, injects a fault —
+ * survive. Pure calculation quizzes (diagnostic, spend-cap arithmetic,
+ * dims/canary sizing, semantic-cache theory, disaggregation theory)
+ * were dropped or folded into the lesson that makes them tangible.
+ * Step objects are reused from the originals above where the topology
+ * is compatible; merged lessons are composed here.
+ * ------------------------------------------------------------------ */
+
+const M01: Question = {
+  id: 'ai-01',
+  name: 'Tokens, time and money',
+  blurb: 'Calls are priced per token and paced per token. First on a hosted API, then on your own GPU.',
+  start: AI01.start,
+  steps: [
+    ...AI01.steps,
+    step({
+      id: 'run-it-yourself',
+      name: 'Run it yourself',
+      banner: 'Now leave the hosted API: the same 1,000/500-token calls on your own 8B GPU, streamed token by token.',
+      predict: {
+        ask: 'First token vs finished, self-hosted 8B:',
+        choices: ['~40ms vs ~2.4s', '~2.4s both', '~40ms both'],
+        answer: 0,
+      },
+      ring: 'inf',
+      act: patchAct('Self-hosted + streaming', 'inf', {
+        inferenceMode: 'selfHosted',
+        stepScheduler: 'formula',
+        streamOutput: true,
+        promptTokens: 1000,
+        outputTokens: 500,
+      }),
+      watch: [{ when: [at(stat('inf', 'ttftMeanMs'), 25), at(stat('inf', 'totalMeanMs'), 1500)], holdMs: 1000 }],
+      figs: [
+        fig(stat('inf', 'ttftMeanMs'), 'time to first token', 'ms'),
+        fig(stat('inf', 'totalMeanMs'), 'total time', 'ms'),
+      ],
+      facts: {
+        ttft: { probe: stat('inf', 'ttftMeanMs'), as: 'ms' },
+        total: { probe: stat('inf', 'totalMeanMs'), as: 'ms' },
+      },
+      why: 'First token at {ttft}, finished at {total}. On your own GPU the prefill is parallel and fast; the 500 decode steps are the long tail — streaming moves the user’s wait from the second number to the first.',
+    }),
+  ],
+};
+
+const M02: Question = {
+  id: 'ai-02',
+  name: 'Inference physics: precision and drafts',
+  blurb: 'Decode streams weights; precision sets the stream size, a draft model shortcuts it. Both measured, both bounded.',
+  start: AI03.start,
+  steps: [
+    AI03.steps[0],
+    AI03.steps[1],
+    AI06.steps[0],
+    // Draft-off watch retuned for this lesson's path: precision is FP8 by
+    // now, so the no-draft TPOT is ~2.4ms, not AI-06's fp16 ~4.8ms.
+    { ...AI06.steps[1], watch: [{ when: [at(stat('inf', 'tpotMeanMs'), 2)], holdMs: 1000 }] },
+  ],
+};
+
+const M03: Question = {
+  id: 'ai-03',
+  name: 'Batching knee and the KV cliff',
+  blurb: 'Batching is nearly free until the compute knee — and the KV pool is a hard wall behind it.',
+  start: AI04.start,
+  steps: [
+    ...AI04.steps,
+    step({
+      id: 'pool-shrink',
+      name: 'Shrink the pool',
+      banner: 'Now the lesson turns: 4k prompts against a 2 GiB KV pool at 30 calls/s (formula scheduler).',
+      predict: AI05.steps[0].predict,
+      ring: 'inf',
+      act: {
+        label: '4k prompts, 2GiB pool, 30/s',
+        change: {
+          kind: 'build',
+          build: (t) => ({
+            ...t,
+            nodes: t.nodes.map((n) =>
+              n.id === 'c'
+                ? { ...n, config: { ...n.config, rps: 30, timeoutMs: 60000 } }
+                : n.id === 'inf'
+                  ? { ...n, config: { ...n.config, promptTokens: 4096, outputTokens: 10, kvPoolGiB: 2, stepScheduler: 'formula' } }
+                  : n,
+            ),
+          }),
+        },
+      },
+      watch: [{ when: [at(stat('inf', 'queued'), 2)], holdMs: 1000 }],
+      figs: AI05.steps[0].figs,
+      facts: AI05.steps[0].facts,
+      why: AI05.steps[0].why,
+    }),
+    AI05.steps[1],
+  ],
+};
+
+const M05: Question = {
+  id: 'ai-05',
+  name: 'Guardrails to humans',
+  blurb: 'Insert the guardrail, watch false positives become a queue, then staff the queue it creates.',
+  start: AI10.start,
+  steps: [...AI10.steps, AI24.steps[0], AI24.steps[1]],
+};
+
+const M11: Question = {
+  id: 'ai-20',
+  name: 'Measure everything',
+  blurb: 'Trace every call for ~free, then sample judgements inside a budget that confidence math sets.',
+  start: AI20.start,
+  steps: [
+    AI20.steps[0],
+    step({
+      id: 'insert-evals',
+      name: 'Insert the evals tap',
+      banner: 'Now tap a sample for judging: insert evals between observability and the service, sampling 10%.',
+      predict: AI19.steps[0].predict,
+      ring: 'ev',
+      act: {
+        label: 'Insert evals tap',
+        change: {
+          kind: 'build',
+          build: (t) =>
+            insertBetween(
+              t,
+              'obs',
+              'svc',
+              node('ev', 'evals', 'Evals', { sampleRate: 0.1, tokensPerEval: 1000, judgeMsPerEval: 25, judgePricePer1M: 8 }),
+            ),
+        },
+      },
+      watch: AI19.steps[0].watch,
+      figs: AI19.steps[0].figs,
+      facts: AI19.steps[0].facts,
+      why: AI19.steps[0].why,
+    }),
+    AI19.steps[1],
+  ],
+};
+
+const M12: Question = {
+  id: 'ai-21',
+  name: 'Agents: chains compound, tools multiply',
+  blurb: 'Five 95%-reliable steps are a 77% workflow. Then fan out to tools and watch the bill multiply.',
+  start: AI21.start,
+  steps: [
+    AI21.steps[0],
+    AI21.steps[1],
+    step({
+      id: 'fanout-tools',
+      name: 'Fan out to tools',
+      banner: 'Rebuild as an orchestrator: fan each request out to three sandbox workers (jobs scaled 100x down for the canvas).',
+      predict: AI22.steps[0].predict,
+      ring: 'w',
+      act: {
+        label: 'Rebuild: orchestrator + sandbox',
+        change: {
+          kind: 'build',
+          build: () => {
+            const t = AI22.start();
+            const infNode = t.nodes.find((n) => n.id === 'inf');
+            if (infNode) infNode.config = { ...infNode.config, fanoutCount: 3 };
+            return t;
+          },
+        },
+      },
+      watch: AI22.steps[0].watch,
+      figs: AI22.steps[0].figs,
+      facts: AI22.steps[0].facts,
+      why: AI22.steps[0].why,
+    }),
+    AI22.steps[1],
+  ],
+};
+
+/** The applied-AI path: 15 interactive lessons, in course order. */
 export const AI_QUESTIONS: readonly Question[] = [
-  AI00,
-  AI01,
-  AI02,
-  AI03,
-  AI04,
-  AI05,
-  AI06,
+  M01,
+  M02,
+  M03,
   AI07,
-  AI08,
-  AI09,
-  AI10,
+  M05,
   AI11,
-  AI12,
-  AI13,
-  AI14,
   AI15,
   AI16,
+  AI12,
   AI17,
-  AI18,
-  AI19,
-  AI20,
-  AI21,
-  AI22,
+  M11,
+  M12,
   AI23,
-  AI24,
   AI25,
-  AI26,
-  AI27,
-  AI28,
   AI29,
 ];
