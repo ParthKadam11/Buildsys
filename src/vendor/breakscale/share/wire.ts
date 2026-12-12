@@ -293,6 +293,8 @@ const FIELDS = [
   'tokensPerRequest',
   'dims',
   'pricePer1M',
+  'vectorDims',
+  'quantizationTier',
 ] as const satisfies readonly ConfigField[];
 
 /** Every field the wire can carry; exported so a test can prove it is complete. */
@@ -404,7 +406,7 @@ const SCHEMA: Record<NodeKind, readonly ConfigField[]> = {
   timeseriesdb: ['rangeQueryFraction', 'rangeQueryMs', ...COMMON, ...CORRECTNESS],
   graphdb: ['traversalDepth', ...COMMON, ...CORRECTNESS],
   coldstorage: [...COMMON, ...CORRECTNESS],
-  vectordb: ['indexSizeK', 'recallTarget', ...COMMON, ...CORRECTNESS],
+  vectordb: ['indexSizeK', 'recallTarget', 'vectorDims', 'quantizationTier', ...COMMON, ...CORRECTNESS],
   streambroker: ['partitions', ...COMMON, ...CORRECTNESS],
   pubsub: [...COMMON, ...CORRECTNESS],
   websocket: ['connectionMs', ...COMMON, ...CORRECTNESS],

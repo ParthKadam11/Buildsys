@@ -616,6 +616,8 @@ export interface NodeConfig {
   tokensPerRequest?: number;
   dims?: number;
   pricePer1M?: number;
+  vectorDims?: number;
+  quantizationTier?: 'float32' | 'scalar8' | 'binary';
 
   /* ---- db: write lock contention ------------------------------------- *
    * Reads share the slot pool freely. Writes also contend with each other:

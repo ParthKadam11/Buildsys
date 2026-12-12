@@ -242,6 +242,14 @@ export function buildTopology(document: WorkspaceDocument, options: TopologyOpti
       if (typeof cfg.sampleRatePct === "number") config.sampleRate = clamp01(cfg.sampleRatePct / 100);
       if (typeof cfg.overheadMs === "number" && cfg.overheadMs >= 0) config.overheadMs = cfg.overheadMs;
     }
+    if (kind === "vectordb") {
+      if (typeof cfg.indexSizeK === "number") config.indexSizeK = Math.min(100000, Math.max(1, cfg.indexSizeK));
+      if (typeof cfg.recallTargetPct === "number") config.recallTarget = Math.min(0.99, Math.max(0.5, cfg.recallTargetPct / 100));
+      if (typeof cfg.vectorDims === "number") config.vectorDims = cfg.vectorDims;
+      if (cfg.quantizationTier === "float32" || cfg.quantizationTier === "scalar8" || cfg.quantizationTier === "binary") {
+        config.quantizationTier = cfg.quantizationTier;
+      }
+    }
     if (kind === "embedding") {
       if (typeof cfg.tokensPerRequest === "number") config.tokensPerRequest = cfg.tokensPerRequest;
       if (typeof cfg.msPerToken === "number") config.msPerToken = cfg.msPerToken;

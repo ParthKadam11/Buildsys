@@ -1610,6 +1610,22 @@ function ConfigFields({ schemaKey, config, onChange, kind }: { schemaKey: string
       </div>
     );
   }
+  if (kind === "vectordb") {
+    const tier = str("quantizationTier", "float32");
+    const factor = tier === "binary" ? 32 : tier === "scalar8" ? 4 : 1;
+    const memGb = (num("indexSizeK", 1000) * 1000 * num("vectorDims", 1536) * 4) / factor / 1e9;
+    return (
+      <div className="inspector-fields">
+        {numField("indexSizeK", "Index size", "k vectors", 1, 100000, 1000, "Corpus size in thousands of vectors.")}
+        {numField("recallTargetPct", "Recall target", "%", 50, 99, 90, "Clamped ≤0.99. Cost is hyperbolic in 1/(1−recall).")}
+        <SelectField label="Vector dims" value={String(num("vectorDims", 1536))} options={["384", "768", "1024", "1536", "3072"].map((v) => ({ label: v, value: v }))} onValueChange={(v) => onChange("vectorDims", Number(v))} />
+        <SelectField label="Quantization" value={tier} options={[{ label: "float32 (1×)", value: "float32" }, { label: "scalar8 (4×)", value: "scalar8" }, { label: "binary (32×)", value: "binary" }]} onValueChange={(v) => onChange("quantizationTier", v)} hint="Display-only compression 1× / 4× / 32× (Qdrant vendor claims). No latency effect." />
+        <p className="inspector-copy">Memory ≈ {memGb.toFixed(2)} GB. Below ~200,000 tokens of knowledge, in-prompt context + prompt caching usually beats building this at all. At small scale, pgvector in Postgres is the honest default.</p>
+        {capacityFields(true)}
+        {queueField()}
+      </div>
+    );
+  }
   if (kind === "embedding") {
     return (
       <div className="inspector-fields">

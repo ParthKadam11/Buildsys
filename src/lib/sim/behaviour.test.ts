@@ -1419,4 +1419,36 @@ describe("more reliability and pattern behaviours", () => {
     expect(cost / (tok / 1e6)).toBeGreaterThan(0.02 * 0.95);
     expect(cost / (tok / 1e6)).toBeLessThan(0.02 * 1.05);
   });
+
+  it("vector: recall 0.99 vs 0.90 query cost ratio is 10 ±5%", () => {
+    const mk = (recall: number) =>
+      liveSnap(
+        doc(
+          [node("client", "c"), withConfig(node("vector-database", "v", 200), { recallTargetPct: recall, indexSizeK: 1000 })],
+          [["c", "v"]],
+        ),
+        opts({ trafficRps: 20, durationSec: 8 }),
+      ).nodes.v?.queryCostMs ?? 0;
+    const r90 = mk(90);
+    const r99 = mk(99);
+    expect(r90).toBeGreaterThan(0);
+    expect(r99 / r90).toBeGreaterThan(9.5);
+    expect(r99 / r90).toBeLessThan(10.5);
+  });
+
+  it("vector: indexSizeK 1000 to 100000 cost ratio is 1.67 ±5%", () => {
+    const mk = (k: number) =>
+      liveSnap(
+        doc(
+          [node("client", "c"), withConfig(node("vector-database", "v", 200), { indexSizeK: k, recallTargetPct: 90 })],
+          [["c", "v"]],
+        ),
+        opts({ trafficRps: 10, durationSec: 8 }),
+      ).nodes.v?.queryCostMs ?? 0;
+    const small = mk(1000);
+    const big = mk(100000);
+    expect(small).toBeGreaterThan(0);
+    expect(big / small).toBeGreaterThan(1.67 * 0.95);
+    expect(big / small).toBeLessThan(1.67 * 1.05);
+  });
 });

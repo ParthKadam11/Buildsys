@@ -53,6 +53,8 @@ export interface NodeSimStats {
   avgLatencyMs: number;
   queueBuffered: number;
   jobsCompleted: number;
+  /** Vectordb memory from config: K×1000×dims×4B / tierFactor. */
+  vectorMemoryBytes?: number;
 }
 
 export interface SeriesPoint {
@@ -217,6 +219,20 @@ export function simulateArchitecture(document: WorkspaceDocument, options: Simul
       avgLatencyMs: st?.p50 ?? 0,
       queueBuffered: st?.queued ?? 0,
       jobsCompleted: kind === "worker" ? processed : 0,
+      vectorMemoryBytes:
+        kind === "vectordb"
+          ? (() => {
+              const sizeK = typeof (node.data.config as Record<string, unknown>).indexSizeK === "number"
+                ? ((node.data.config as Record<string, unknown>).indexSizeK as number)
+                : 1000;
+              const dims = typeof (node.data.config as Record<string, unknown>).vectorDims === "number"
+                ? ((node.data.config as Record<string, unknown>).vectorDims as number)
+                : 1536;
+              const tier = (node.data.config as Record<string, unknown>).quantizationTier;
+              const factor = tier === "binary" ? 32 : tier === "scalar8" ? 4 : 1;
+              return (sizeK * 1000 * dims * 4) / factor;
+            })()
+          : undefined,
     };
   });
 
