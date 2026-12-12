@@ -35,7 +35,8 @@ export type NodeKind =
   | 'observability'
   | 'evals'
   | 'guardrail'
-  | 'redactor';
+  | 'redactor'
+  | 'inference';
 
 /** Tunable knobs per node kind. Not every field applies to every kind. */
 export interface NodeConfig {
@@ -584,6 +585,20 @@ export interface NodeConfig {
   tokensApprox?: number;
   msPerToken?: number;
   vaultEnabled?: boolean;
+  inferenceMode?: 'hosted' | 'selfHosted';
+  modelCard?: 'llama31-8b' | 'llama31-70b' | 'llama2-7b';
+  precision?: 'fp16' | 'fp8' | 'int4';
+  gpuTier?: 'a100' | 'h100';
+  promptTokens?: number;
+  outputTokens?: number;
+  kvPoolGiB?: number;
+  maxBatchSeqs?: number;
+  mfuPct?: number;
+  speculativeDraft?: 'off' | '1b' | '3b' | '8b';
+  hostedLatencyMs?: number;
+  inputPricePer1M?: number;
+  outputPricePer1M?: number;
+  gpuHourUsd?: number;
 
   /* ---- db: write lock contention ------------------------------------- *
    * Reads share the slot pool freely. Writes also contend with each other:
@@ -1427,6 +1442,11 @@ export interface NodeStats {
   leakRate?: number;
   redactedRate?: number;
   overRedactRate?: number;
+  ttftMeanMs?: number;
+  tpotMeanMs?: number;
+  inTokRate?: number;
+  outTokRate?: number;
+  kvOccupancy?: number;
 }
 
 /** End-to-end results measured at the client. */

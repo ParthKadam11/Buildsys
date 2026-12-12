@@ -9,8 +9,20 @@
  */
 import type { NodeStats } from './types';
 import type { BehaviourCtx, NodeStateLike, ReqLike } from './engine-types';
-import type { ComponentBehaviour } from './behaviour';
+import type { AdmitAction, ComponentBehaviour } from './behaviour';
 import { clamp01 } from './behaviour';
+import {
+  GPU_TIERS,
+  MODEL_CARDS,
+  SPECULATIVE_FACTOR,
+  decodeStepSeconds,
+  gibToBytes,
+  kvBytesPerToken,
+  prefillSeconds,
+  type GpuTierId,
+  type ModelCardId,
+  type Precision,
+} from './ai-math';
 
 function num(v: number | undefined, fallback: number): number {
   return typeof v === 'number' && Number.isFinite(v) ? v : fallback;
@@ -162,4 +174,185 @@ const redactor: ComponentBehaviour = {
   },
 };
 
-export const AI_BEHAVIOURS: ComponentBehaviour[] = [observability, evals, guardrail, redactor];
+interface InfExt {
+  busy: number;
+  queue: (ReqLike | null)[];
+  head: number;
+  activeKv: number;
+  activeSeqs: number;
+}
+
+function infExt(state: NodeStateLike): InfExt {
+  return state.ext as InfExt;
+}
+
+function cardOf(state: NodeStateLike) {
+  const id = (state.config.modelCard ?? 'llama31-8b') as ModelCardId;
+  return MODEL_CARDS[id] ?? MODEL_CARDS['llama31-8b'];
+}
+function precOf(state: NodeStateLike): Precision {
+  const p = state.config.precision;
+  return p === 'fp8' || p === 'int4' || p === 'fp16' ? p : 'fp16';
+}
+function tierOf(state: NodeStateLike) {
+  const id = (state.config.gpuTier ?? 'h100') as GpuTierId;
+  return GPU_TIERS[id] ?? GPU_TIERS.h100;
+}
+function hosted(state: NodeStateLike): boolean {
+  return state.config.inferenceMode === 'hosted';
+}
+function kvNeed(state: NodeStateLike): number {
+  const prompt = Math.max(0, num(state.config.promptTokens, 1000));
+  const out = Math.max(0, num(state.config.outputTokens, 500));
+  return (prompt + out) * kvBytesPerToken(cardOf(state));
+}
+function kvCap(ctx: BehaviourCtx, state: NodeStateLike): number {
+  return gibToBytes(Math.max(0, num(state.config.kvPoolGiB, 60))) * ctx.effectiveInstances(state);
+}
+function seqCap(ctx: BehaviourCtx, state: NodeStateLike): number {
+  const maxBatch = Math.max(0, Math.floor(num(state.config.maxBatchSeqs, 0)));
+  const slots = ctx.effectiveCapacity(state);
+  if (hosted(state)) return slots;
+  return maxBatch > 0 ? Math.min(slots, maxBatch) : slots;
+}
+function canAdmit(ctx: BehaviourCtx, state: NodeStateLike, ext: InfExt): boolean {
+  if (ext.activeSeqs >= seqCap(ctx, state)) return false;
+  if (hosted(state)) return true;
+  return ext.activeKv + kvNeed(state) <= kvCap(ctx, state) + 1e-6;
+}
+
+function startInf(
+  ctx: BehaviourCtx,
+  state: NodeStateLike,
+  req: ReqLike,
+  drained: (ctx: BehaviourCtx, state: NodeStateLike, req: ReqLike) => void,
+): void {
+  const ext = infExt(state);
+  ext.busy++;
+  ext.activeSeqs++;
+  if (!hosted(state)) ext.activeKv += kvNeed(state);
+
+  const prompt = Math.max(0, num(state.config.promptTokens, 1000));
+  const outTok = Math.max(0, num(state.config.outputTokens, 500));
+  const mfu = Math.max(0.01, num(state.config.mfuPct, 40) / 100);
+  if (hosted(state)) {
+    ctx.countCustom(state, 'ttftMs', Math.max(0, num(state.config.hostedLatencyMs, 800)));
+    ctx.countCustom(state, 'tpotMs', 0);
+  } else {
+    const card = cardOf(state);
+    const precision = precOf(state);
+    const tier = tierOf(state);
+    const prefillMs = prefillSeconds(card, prompt, tier, precision, mfu) * 1000;
+    const kv = kvBytesPerToken(card);
+    const batch = Math.max(1, ext.activeSeqs);
+    let tpotMs =
+      decodeStepSeconds(card, precision, tier, batch, batch * prompt * kv, mfu) * 1000;
+    const draft = state.config.speculativeDraft ?? 'off';
+    const factor = SPECULATIVE_FACTOR[draft] ?? 1;
+    tpotMs = tpotMs / Math.max(1, factor);
+    ctx.addServiceDelay(req, prefillMs + outTok * tpotMs);
+    ctx.countCustom(state, 'ttftMs', prefillMs);
+    ctx.countCustom(state, 'tpotMs', tpotMs);
+  }
+  ctx.countCustom(state, 'starts', 1);
+  ctx.countCustom(state, 'inTokens', prompt);
+  ctx.countCustom(state, 'outTokens', outTok);
+  ctx.serveWithin(state, req, drained);
+}
+
+const infDrained = (ctx: BehaviourCtx, state: NodeStateLike, _req: ReqLike): void => {
+  const ext = infExt(state);
+  if (ext.busy > 0) ext.busy--;
+  if (ext.activeSeqs > 0) ext.activeSeqs--;
+  if (!hosted(state)) ext.activeKv = Math.max(0, ext.activeKv - kvNeed(state));
+  while (ext.busy < seqCap(ctx, state) && ext.head < ext.queue.length) {
+    const next = ext.queue[ext.head];
+    ext.queue[ext.head] = null;
+    ext.head++;
+    if (ext.head > 64 && ext.head * 2 >= ext.queue.length) {
+      ext.queue.splice(0, ext.head);
+      ext.head = 0;
+    }
+    if (!next) continue;
+    if (!canAdmit(ctx, state, ext)) {
+      ext.queue.splice(ext.head, 0, next);
+      break;
+    }
+    startInf(ctx, state, next, infDrained);
+  }
+};
+
+const inference: ComponentBehaviour = {
+  kind: 'inference',
+  blocksOnDownstream: false,
+  servesRequests: true,
+  instanceModel: 'custom',
+  scaleField: 'instances',
+  generatesLoad: false,
+  pullsFromQueues: false,
+  buffersForConsumers: false,
+  pump: 'none',
+  creditsJoinCompletion: true,
+
+  initState: (): InfExt => ({ busy: 0, queue: [], head: 0, activeKv: 0, activeSeqs: 0 }),
+
+  onDiscard(ctx, state) {
+    const ext = infExt(state);
+    const q = ext.queue;
+    const head = ext.head;
+    ext.queue = [];
+    ext.head = 0;
+    for (let i = head; i < q.length; i++) {
+      if (q[i]) ctx.fail(q[i]!, 'no-route', 0);
+    }
+  },
+
+  onAdmit(ctx, state, req): AdmitAction {
+    const ext = infExt(state);
+    if (canAdmit(ctx, state, ext) && ext.busy < seqCap(ctx, state)) {
+      startInf(ctx, state, req, infDrained);
+      return 'handled';
+    }
+    if (ext.queue.length - ext.head >= ctx.effectiveQueueLimit(state)) return 'shed';
+    ext.queue.push(req);
+    return 'handled';
+  },
+
+  onTick(ctx, state) {
+    const ext = infExt(state);
+    const cap = Math.max(1, hosted(state) ? seqCap(ctx, state) : kvCap(ctx, state));
+    const busy = hosted(state) ? ext.busy : ext.activeKv;
+    ctx.reportOccupancy(state, busy, cap);
+  },
+
+  load(ctx, state) {
+    const ext = infExt(state);
+    if (hosted(state)) return (ext.busy + ext.queue.length - ext.head) / Math.max(1, seqCap(ctx, state));
+    return ext.activeKv / Math.max(1, kvCap(ctx, state));
+  },
+
+  reportInstances(ctx, state) {
+    const n = ctx.effectiveInstances(state);
+    const util = this.load!(ctx, state);
+    ctx.reportInstances(state, Array.from({ length: n }, () => util), 0);
+  },
+
+  decorateStats(ctx, state, stats: NodeStats): void {
+    const ext = infExt(state);
+    stats.inFlight = ext.busy;
+    stats.queued = ext.queue.length - ext.head;
+    const started = ctx.counterRate(state, 'starts');
+    stats.ttftMeanMs = started > 0 ? ctx.counterRate(state, 'ttftMs') / started : 0;
+    stats.tpotMeanMs = started > 0 ? ctx.counterRate(state, 'tpotMs') / started : 0;
+    stats.inTokRate = ctx.counterRate(state, 'inTokens');
+    stats.outTokRate = ctx.counterRate(state, 'outTokens');
+    const inn = stats.inTokRate ?? 0;
+    const out = stats.outTokRate ?? 0;
+    stats.costRateUsd =
+      (inn * num(state.config.inputPricePer1M, 0) + out * num(state.config.outputPricePer1M, 0)) / 1e6;
+    stats.kvOccupancy = hosted(state) ? 0 : ext.activeKv / Math.max(1, kvCap(ctx, state));
+  },
+};
+
+export const AI_BEHAVIOURS: ComponentBehaviour[] = [observability, evals, guardrail, redactor, inference];
+

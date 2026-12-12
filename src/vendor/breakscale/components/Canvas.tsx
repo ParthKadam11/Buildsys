@@ -1621,6 +1621,23 @@ export function readoutFor(
         losing: leak > 0,
       };
     }
+
+    case 'inference': {
+      const tpot = s.tpotMeanMs ?? 0;
+      const ttft = s.ttftMeanMs ?? 0;
+      const tok = (s.outTokRate ?? 0) + (s.inTokRate ?? 0);
+      const kv = s.kvOccupancy ?? util;
+      return {
+        primary: { value: formatMs(tpot), label: 'TPOT' },
+        a: { value: formatMs(ttft), label: 'TTFT' },
+        b: { value: formatRate(tok), label: 'tok/s' },
+        load: kv,
+        health: healthOfLoad(kv),
+        spark: tpot,
+        sparkUnit: true,
+        losing,
+      };
+    }
   }
 
   /* Compile-time exhaustiveness: if a NodeKind is ever added without a case

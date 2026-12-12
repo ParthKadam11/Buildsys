@@ -1223,4 +1223,109 @@ describe("more reliability and pattern behaviours", () => {
     const expected = (2 / 10) * (1 - 0.9);
     expect(Math.abs((snap.nodes.r?.leakRate ?? 0) - expected)).toBeLessThan(0.02);
   });
+
+  it("inference: TPOT 8B fp16 H100 batch-1 is 4.78ms ±15%", () => {
+    const snap = liveSnap(
+      doc(
+        [node("client", "c"), withConfig(node("inference-service", "inf", 200), { promptTokens: 128, outputTokens: 8, maxBatchSeqs: 1 })],
+        [["c", "inf"]],
+      ),
+      opts({ trafficRps: 5, durationSec: 8 }),
+    );
+    const tpot = snap.nodes.inf?.tpotMeanMs ?? 0;
+    expect(tpot).toBeGreaterThan(4.78 * 0.85);
+    expect(tpot).toBeLessThan(4.78 * 1.15);
+  });
+
+  it("inference: TPOT 70B fp8 H100 batch-1 is 20.9ms ±15%", () => {
+    const snap = liveSnap(
+      doc(
+        [node("client", "c"), withConfig(node("inference-service", "inf", 200), { modelCard: "llama31-70b", precision: "fp8", promptTokens: 128, outputTokens: 4, maxBatchSeqs: 1 })],
+        [["c", "inf"]],
+      ),
+      opts({ trafficRps: 2, durationSec: 8 }),
+    );
+    const tpot = snap.nodes.inf?.tpotMeanMs ?? 0;
+    expect(tpot).toBeGreaterThan(20.9 * 0.85);
+    expect(tpot).toBeLessThan(20.9 * 1.15);
+  });
+
+  it("inference: KV cliff queues after 120 sequences at 4k", () => {
+    const snap = liveSnap(
+      doc(
+        [node("client", "c"), withConfig(node("inference-service", "inf", 200), { promptTokens: 4096, outputTokens: 0, kvPoolGiB: 60 })],
+        [["c", "inf"]],
+      ),
+      opts({ trafficRps: 1600, durationSec: 3 }),
+    );
+    expect(snap.nodes.inf?.inFlight ?? 0).toBeLessThanOrEqual(120);
+    expect((snap.nodes.inf?.queued ?? 0) + (snap.nodes.inf?.inFlight ?? 0)).toBeGreaterThan(120);
+  });
+
+  it("inference: 128k context admits 3 sequences", () => {
+    const snap = liveSnap(
+      doc(
+        [node("client", "c"), withConfig(node("inference-service", "inf", 200), { promptTokens: 131072, outputTokens: 0, kvPoolGiB: 60 })],
+        [["c", "inf"]],
+      ),
+      opts({ trafficRps: 40, durationSec: 3 }),
+    );
+    expect(snap.nodes.inf?.inFlight ?? 0).toBeLessThanOrEqual(3);
+  });
+
+  it("inference: prefill 8B 4k is 0.166s ±10% at low load", () => {
+    const snap = liveSnap(
+      doc(
+        [node("client", "c"), withConfig(node("inference-service", "inf", 200), { promptTokens: 4096, outputTokens: 0, maxBatchSeqs: 1 })],
+        [["c", "inf"]],
+      ),
+      opts({ trafficRps: 2, durationSec: 8 }),
+    );
+    const ttft = snap.nodes.inf?.ttftMeanMs ?? 0;
+    expect(ttft).toBeGreaterThan(166 * 0.9);
+    expect(ttft).toBeLessThan(166 * 1.1);
+  });
+
+  it("inference: int4 TPOT is about half of fp8 at batch 1", () => {
+    const mk = (precision: string) =>
+      liveSnap(
+        doc(
+          [node("client", "c"), withConfig(node("inference-service", "inf", 200), { precision, promptTokens: 64, outputTokens: 4, maxBatchSeqs: 1 })],
+          [["c", "inf"]],
+        ),
+        opts({ trafficRps: 4, durationSec: 6 }),
+      ).nodes.inf?.tpotMeanMs ?? 0;
+    const fp8 = mk("fp8");
+    const int4 = mk("int4");
+    expect(fp8).toBeGreaterThan(0);
+    expect(int4 / fp8).toBeGreaterThan(0.4);
+    expect(int4 / fp8).toBeLessThan(0.6);
+  });
+
+  it("inference: speculative 1b is about 3.55× faster TPOT at batch 1", () => {
+    const mk = (draft: string) =>
+      liveSnap(
+        doc(
+          [node("client", "c"), withConfig(node("inference-service", "inf", 200), { speculativeDraft: draft, promptTokens: 64, outputTokens: 8, maxBatchSeqs: 1 })],
+          [["c", "inf"]],
+        ),
+        opts({ trafficRps: 4, durationSec: 6 }),
+      ).nodes.inf?.tpotMeanMs ?? 0;
+    const base = mk("off");
+    const spec = mk("1b");
+    expect(base / spec).toBeGreaterThan(3.55 * 0.9);
+    expect(base / spec).toBeLessThan(3.55 * 1.1);
+  });
+
+  it("inference: hosted mode ignores KV limits", () => {
+    const snap = liveSnap(
+      doc(
+        [node("client", "c"), withConfig(node("inference-service", "inf", 200), { inferenceMode: "hosted", promptTokens: 131072, outputTokens: 0, hostedLatencyMs: 20, kvPoolGiB: 1 })],
+        [["c", "inf"]],
+      ),
+      opts({ trafficRps: 20, durationSec: 4 }),
+    );
+    expect(snap.nodes.inf?.totalCompleted ?? 0).toBeGreaterThan(40);
+    expect(snap.nodes.inf?.queued ?? 0).toBe(0);
+  });
 });

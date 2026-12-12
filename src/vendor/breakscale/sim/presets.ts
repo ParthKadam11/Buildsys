@@ -674,6 +674,34 @@ function baseConfig(kind: NodeKind): Omit<NodeConfig, keyof typeof EXTRA_DEFAULT
         msPerToken: 0.01,
         vaultEnabled: false,
       };
+    case 'inference':
+      // Phase A formula duration. hostedLatencyMs 800 is a placeholder.
+      // Prices default 0 = unpriced. MFU 40% is an assumption.
+      return {
+        capacity: 256,
+        serviceMs: 0,
+        serviceCv: 0.6,
+        queueLimit: 256,
+        hitRate: 0,
+        errorRate: 0,
+        timeoutMs: 0,
+        retries: 0,
+        rps: 0,
+        inferenceMode: 'selfHosted',
+        modelCard: 'llama31-8b',
+        precision: 'fp16',
+        gpuTier: 'h100',
+        promptTokens: 1000,
+        outputTokens: 500,
+        kvPoolGiB: 60,
+        maxBatchSeqs: 0,
+        mfuPct: 40,
+        speculativeDraft: 'off',
+        hostedLatencyMs: 800,
+        inputPricePer1M: 0,
+        outputPricePer1M: 0,
+        gpuHourUsd: 0,
+      };
     default:
       return {
         capacity: 1,
@@ -727,6 +755,7 @@ const DEFAULT_LABEL: Record<NodeKind, string> = {
   evals: 'Evals',
   guardrail: 'Guardrails',
   redactor: 'PII Redaction',
+  inference: 'Inference Service',
 };
 
 let nodeCounter = 0;

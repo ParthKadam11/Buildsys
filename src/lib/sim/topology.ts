@@ -47,6 +47,7 @@ export const OUR_TO_THEIRS: Record<string, NodeKind> = {
   evals: "evals",
   guardrails: "guardrail",
   "pii-redaction": "redactor",
+  "inference-service": "inference",
 };
 
 const THEIRS_TO_OURS: Record<string, string> = Object.fromEntries(
@@ -239,6 +240,26 @@ export function buildTopology(document: WorkspaceDocument, options: TopologyOpti
     if (kind === "observability") {
       if (typeof cfg.sampleRatePct === "number") config.sampleRate = clamp01(cfg.sampleRatePct / 100);
       if (typeof cfg.overheadMs === "number" && cfg.overheadMs >= 0) config.overheadMs = cfg.overheadMs;
+    }
+    if (kind === "inference") {
+      if (cfg.inferenceMode === "hosted" || cfg.inferenceMode === "selfHosted") config.inferenceMode = cfg.inferenceMode;
+      if (cfg.modelCard === "llama31-8b" || cfg.modelCard === "llama31-70b" || cfg.modelCard === "llama2-7b") config.modelCard = cfg.modelCard;
+      if (cfg.precision === "fp16" || cfg.precision === "fp8" || cfg.precision === "int4") config.precision = cfg.precision;
+      if (cfg.gpuTier === "a100" || cfg.gpuTier === "h100") config.gpuTier = cfg.gpuTier;
+      if (typeof cfg.promptTokens === "number") config.promptTokens = cfg.promptTokens;
+      if (typeof cfg.outputTokens === "number") config.outputTokens = cfg.outputTokens;
+      if (typeof cfg.kvPoolGiB === "number") config.kvPoolGiB = cfg.kvPoolGiB;
+      if (typeof cfg.maxBatchSeqs === "number") config.maxBatchSeqs = cfg.maxBatchSeqs;
+      if (typeof cfg.mfuPct === "number") config.mfuPct = cfg.mfuPct;
+      if (cfg.speculativeDraft === "off" || cfg.speculativeDraft === "1b" || cfg.speculativeDraft === "3b" || cfg.speculativeDraft === "8b") {
+        config.speculativeDraft = cfg.speculativeDraft;
+      }
+      if (typeof cfg.hostedLatencyMs === "number") config.hostedLatencyMs = cfg.hostedLatencyMs;
+      if (typeof cfg.inputPricePer1M === "number") config.inputPricePer1M = cfg.inputPricePer1M;
+      if (typeof cfg.outputPricePer1M === "number") config.outputPricePer1M = cfg.outputPricePer1M;
+      if (typeof cfg.gpuHourUsd === "number") config.gpuHourUsd = cfg.gpuHourUsd;
+      if (config.inferenceMode === "hosted") config.serviceMs = Math.max(0, config.hostedLatencyMs ?? 800);
+      else config.serviceMs = 0;
     }
     if (kind === "redactor") {
       if (typeof cfg.entitiesPerRequest === "number") config.entitiesPerRequest = cfg.entitiesPerRequest;

@@ -6,7 +6,7 @@ import {
   Ellipsis, GraduationCap, ListEnd, Loader2, Magnet, Monitor, Moon, Network, PackageOpen, PanelBottom,
   PanelLeft, PanelRight, Pause, Play, Plus, Redo2, RotateCcw, Search, Server, ShieldAlert, Sun, Trash2, Undo2, Volume2, VolumeX, Waypoints,
   Workflow, X, Zap, Scaling, Earth, Grid3x3, Share2, Snowflake, Sparkles, Radio, Cable, Container,
-  Clock, Columns3, RotateCw, Film, Cloud, PenLine, TrendingDown, Fingerprint, type LucideIcon,
+  Clock, Columns3, RotateCw, Film, Cloud, PenLine, TrendingDown, Fingerprint, BrainCircuit, type LucideIcon,
 } from "lucide-react";
 import type { ArchflowEdge, ArchflowNode, ComponentDefinition, WorkspaceDocument } from "../../lib/domain";
 import { componentCategories } from "../../lib/domain";
@@ -62,7 +62,7 @@ const ICONS: Record<string, LucideIcon> = {
   Monitor, Network, Waypoints, Server, Cog, Zap, Database, Copy, Gauge,
   ListEnd, Workflow, PackageOpen, Globe2, GaugeCircle, ShieldAlert, Box,
   Scaling, Earth, Grid3x3, Activity, Share2, Snowflake, Sparkles, Radio, Cable, Container,
-  Clock, Columns3, RotateCw, Film, Cloud, PenLine, TrendingDown, Search, Fingerprint,
+  Clock, Columns3, RotateCw, Film, Cloud, PenLine, TrendingDown, Search, Fingerprint, BrainCircuit,
 };
 
 export function componentIcon(type: string): LucideIcon {
@@ -1607,6 +1607,28 @@ function ConfigFields({ schemaKey, config, onChange, kind }: { schemaKey: string
         {numField("maxConcurrency", "Max concurrency", undefined, 1, 10000, fb("maxConcurrency", 40), "Beyond this the platform throttles; there is no queue.")}
         {numField("serviceCv", "Work variation", undefined, 0, 5, fb("serviceCv", 0.5))}
         {errorField()}
+      </div>
+    );
+  }
+  if (kind === "inference") {
+    return (
+      <div className="inspector-fields">
+        <SelectField label="Mode" value={str("inferenceMode", "selfHosted")} options={[{ label: "Self-hosted", value: "selfHosted" }, { label: "Hosted", value: "hosted" }]} onValueChange={(v) => onChange("inferenceMode", v)} hint="Hosted ignores KV and batch limits." />
+        <SelectField label="Model" value={str("modelCard", "llama31-8b")} options={[{ label: "Llama 3.1 8B", value: "llama31-8b" }, { label: "Llama 3.1 70B", value: "llama31-70b" }, { label: "Llama 2 7B", value: "llama2-7b" }]} onValueChange={(v) => onChange("modelCard", v)} />
+        <SelectField label="Precision" value={str("precision", "fp16")} options={[{ label: "fp16", value: "fp16" }, { label: "fp8", value: "fp8" }, { label: "int4", value: "int4" }]} onValueChange={(v) => onChange("precision", v)} />
+        <SelectField label="GPU" value={str("gpuTier", "h100")} options={[{ label: "A100", value: "a100" }, { label: "H100", value: "h100" }]} onValueChange={(v) => onChange("gpuTier", v)} />
+        {numField("promptTokens", "Prompt tokens", undefined, 1, 200000, 1000)}
+        {numField("outputTokens", "Output tokens", undefined, 0, 200000, 500)}
+        {numField("kvPoolGiB", "KV pool", "GiB", 1, 640, 60, "60 GiB pool, 8B, 4k ≈ 120 sequences.")}
+        {numField("maxBatchSeqs", "Max batch", "seqs", 0, 4096, 0, "0 = KV-only limit. Phase A freezes the batch at start.")}
+        {numField("mfuPct", "MFU", "%", 1, 100, 40, "Assumption — measure yours.")}
+        <SelectField label="Speculative draft" value={str("speculativeDraft", "off")} options={[{ label: "Off", value: "off" }, { label: "1B (3.55×)", value: "1b" }, { label: "3B (3.16×)", value: "3b" }, { label: "8B (2.63×)", value: "8b" }]} onValueChange={(v) => onChange("speculativeDraft", v)} hint="Batch-1 gain on 70B fp8/H200; shrinks when compute-saturated. Overstates at large batch." />
+        {numField("hostedLatencyMs", "Hosted latency", "ms", 0, 60000, 800, "Placeholder — set from your provider's TTFT table (not yet sourced).")}
+        {numField("inputPricePer1M", "Input price", "$/1M", 0, 1000, 0, "0 = unpriced.")}
+        {numField("outputPricePer1M", "Output price", "$/1M", 0, 1000, 0, "0 = unpriced.")}
+        {numField("gpuHourUsd", "GPU hour", "$", 0, 100, 0, "0 = unpriced. Snapshots live in learning, not as defaults.")}
+        {capacityFields(true)}
+        {queueField()}
       </div>
     );
   }

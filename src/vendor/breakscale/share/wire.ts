@@ -113,6 +113,7 @@ const KINDS = [
   'evals',
   'guardrail',
   'redactor',
+  'inference',
 ] as const satisfies readonly NodeKind[];
 
 /** Every kind the wire can name; exported so a test can prove it is complete. */
@@ -163,6 +164,7 @@ const LABELS: Readonly<Record<NodeKind, string>> = {
   evals: 'Evals',
   guardrail: 'Guardrails',
   redactor: 'PII Redaction',
+  inference: 'Inference Service',
 };
 
 type ConfigField = keyof NodeConfig;
@@ -259,6 +261,20 @@ const FIELDS = [
   'tokensApprox',
   'msPerToken',
   'vaultEnabled',
+  'inferenceMode',
+  'modelCard',
+  'precision',
+  'gpuTier',
+  'promptTokens',
+  'outputTokens',
+  'kvPoolGiB',
+  'maxBatchSeqs',
+  'mfuPct',
+  'speculativeDraft',
+  'hostedLatencyMs',
+  'inputPricePer1M',
+  'outputPricePer1M',
+  'gpuHourUsd',
 ] as const satisfies readonly ConfigField[];
 
 /** Every field the wire can carry; exported so a test can prove it is complete. */
@@ -402,6 +418,7 @@ const SCHEMA: Record<NodeKind, readonly ConfigField[]> = {
   evals: ['sampleRate', 'tokensPerEval', 'judgeMsPerEval', 'judgePricePer1M', ...COMMON, ...CORRECTNESS],
   guardrail: ['attackShare', 'detection', 'falsePositive', ...COMMON],
   redactor: ['entitiesPerRequest', 'detectionRecall', 'overRedact', 'tokensApprox', 'msPerToken', 'vaultEnabled', ...COMMON, ...CORRECTNESS],
+  inference: ['inferenceMode', 'modelCard', 'precision', 'gpuTier', 'promptTokens', 'outputTokens', 'kvPoolGiB', 'maxBatchSeqs', 'mfuPct', 'speculativeDraft', 'hostedLatencyMs', 'inputPricePer1M', 'outputPricePer1M', 'gpuHourUsd', ...COMMON, ...CORRECTNESS],
 };
 
 /** Per-kind schema; exported for the size benchmark and its tests. */
