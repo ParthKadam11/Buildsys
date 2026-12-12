@@ -23,6 +23,49 @@
   overscroll-behavior: contain;
 }
 
+/* Archflow patch: the two-path switch. Same pill language as the shell's
+   segmented controls — one bordered track, the selected tab raised. */
+.lp-tabs {
+  display: flex;
+  gap: 2px;
+  width: fit-content;
+  margin-top: var(--sp-3);
+  padding: 2px;
+  border: var(--bw) solid var(--border-strong);
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+}
+
+.lp-tab {
+  padding: 4px 14px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: var(--text-dim);
+  font: inherit;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-med);
+  line-height: var(--lh-sm);
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
+}
+
+.lp-tab:hover {
+  color: var(--text);
+}
+
+.lp-tab[aria-selected='true'] {
+  background: var(--surface-3);
+  color: var(--text);
+}
+
+.lp-tab:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
 /* A count in a sentence: sans, with figures that do not shift as it grows. */
 .lp-progress {
   margin: var(--sp-1) 0 0;

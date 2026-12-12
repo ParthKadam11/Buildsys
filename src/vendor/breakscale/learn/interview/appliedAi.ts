@@ -1,0 +1,1539 @@
+import { defaultConfig } from '../../sim/presets';
+import type { NodeConfig, NodeKind, SimEdge, SimNode, Topology } from '../../sim/types';
+import type { Cond, Fig, Probe, StatField } from '../exampleTask';
+import { layoutTopology } from './layout';
+import type { Fact, LearnStep, Question } from './types';
+
+/* ------------------------------------------------------------------ *
+ * "Applied AI": Archflow's own learning path (docs/APPLIED_AI_LEARNING_PATH.md).
+ *
+ * Experiment-first lessons over the applied-AI kinds in behaviour-ai.ts:
+ * predict -> break one knob -> watch a measured stat -> explain. Every
+ * threshold below was set from the verified numbers in
+ * docs/FINAL_AI_IMPLEMENTATION_PLAN.md §1 and is exercised headlessly by
+ * appliedAi.test.ts at several seeds.
+ * ------------------------------------------------------------------ */
+
+function node(
+  id: string,
+  kind: NodeKind,
+  label: string,
+  overrides: Partial<NodeConfig> = {},
+): SimNode {
+  return { id, kind, label, x: 0, y: 0, config: { ...defaultConfig(kind), ...overrides } };
+}
+
+function edge(from: string, to: string, weight = 1): SimEdge {
+  return { id: `${from}->${to}`, from, to, weight };
+}
+
+function topo(nodes: SimNode[], edges: SimEdge[]): Topology {
+  return layoutTopology({ nodes, edges, seed: 11 });
+}
+
+const stat = (nodeId: string, field: StatField): Probe => ({ of: 'stat', node: nodeId, field });
+const at = (probe: Probe, atLeast: number, holdMs?: number): Cond => ({ probe, atLeast, ...(holdMs ? { holdMs } : {}) });
+const below = (probe: Probe, value: number): Cond => ({ probe, below: value });
+
+function fig(probe: Probe, label: string, format?: Fig['format']): Fig {
+  return { probe, label, ...(format ? { format } : {}) };
+}
+
+type StepInit = Partial<LearnStep> & Pick<LearnStep, 'id' | 'name' | 'banner' | 'watch' | 'why'>;
+
+function step(s: StepInit): LearnStep {
+  return { figs: [], facts: {}, ...s };
+}
+
+function patchAct(label: string, nodeId: string, patch: Partial<NodeConfig>): LearnStep['act'] {
+  return { label, change: { kind: 'config', node: nodeId, patch } };
+}
+
+/* Shared inference configs for the lesson topologies. */
+const INF_FORMULA = { stepScheduler: 'formula' } as Partial<NodeConfig>;
+const inf = (id: string, label: string, o: Partial<NodeConfig> = {}) =>
+  node(id, 'inference', label, { ...INF_FORMULA, promptTokens: 1000, outputTokens: 500, ...o });
+const client_ = (id: string, rps: number, o: Partial<NodeConfig> = {}) =>
+  node(id, 'client', 'Client', { rps, timeoutMs: 5000, ...o });
+
+/* ------------------------------------------------------------------ */
+
+const AI00: Question = {
+  id: 'ai-00',
+  name: 'Diagnostic: slots, queues, p95',
+  blurb: 'Five minutes that route you: if the classic vocabulary is shaky, start with the tour instead.',
+  start: () =>
+    topo(
+      [client_('c', 50), node('svc', 'service', 'Service', { capacity: 8, serviceMs: 25, queueLimit: 256 })],
+      [edge('c', 'svc')],
+    ),
+  steps: [
+    step({
+      id: 'slots-first',
+      name: 'What fills first',
+      banner: 'A service with 8 slots doing 25ms of work each. Traffic is about to jump past what it can do.',
+      predict: {
+        ask: 'At 400 requests a second offered, what fills up first?',
+        choices: ['The service’s 8 slots', 'The network connection', 'The client’s timeout'],
+        answer: 0,
+      },
+      act: patchAct('Offer 400 a second', 'c', { rps: 400 }),
+      watch: [{ when: [{ probe: { of: 'waiting', node: 'svc' }, atLeast: 10 }], holdMs: 1000 }],
+      figs: [
+        fig({ of: 'waiting', node: 'svc' }, 'waiting in line'),
+        fig({ of: 'busy', node: 'svc' }, 'service busy'),
+        fig({ of: 'p99' }, 'p99 latency', 'ms'),
+      ],
+      facts: {
+        waiting: { probe: { of: 'waiting', node: 'svc' }, as: 'count', peak: true },
+        busy: { probe: { of: 'busy', node: 'svc' }, as: 'pct', peak: true },
+      },
+      why: 'The line reached {waiting} waiting while the service sat at {busy} busy: 8 slots × 25ms caps at about 320 a second, and everything past that queues.',
+    }),
+    step({
+      id: 'p99-follows-queue',
+      name: 'p99 follows the queue',
+      banner: 'Same service, now twice as slow per request (50ms). The ceiling halves with it.',
+      predict: {
+        ask: 'What happens to p99 latency as the queue builds?',
+        choices: ['Stays near 25ms', 'Explodes past 200ms', 'Falls, the service tries harder'],
+        answer: 1,
+      },
+      act: patchAct('Slow the service to 50ms', 'svc', { serviceMs: 50 }),
+      watch: [{ when: [{ probe: { of: 'p99' }, atLeast: 200 }], holdMs: 1000 }],
+      figs: [fig({ of: 'p99' }, 'p99 latency', 'ms'), fig({ of: 'waiting', node: 'svc' }, 'waiting in line')],
+      facts: { p99: { probe: { of: 'p99' }, as: 'ms', peak: true } },
+      why: 'p99 peaked at {p99}. Near saturation, latency is queueing, not work — that is the vocabulary the AI lessons build on.',
+    }),
+  ],
+};
+
+const AI01: Question = {
+  id: 'ai-01',
+  name: 'Tokens are money and time',
+  blurb: 'Input tokens are parallel and cheap; output tokens are serial and priced like it.',
+  start: () =>
+    topo(
+      [
+        client_('c', 50),
+        inf('inf', 'Inference (hosted)', {
+          inferenceMode: 'hosted',
+          serviceMs: 300,
+          inputPricePer1M: 3,
+          outputPricePer1M: 15,
+        }),
+      ],
+      [edge('c', 'inf')],
+    ),
+  steps: [
+    step({
+      id: 'prompt-cost',
+      name: 'Bigger prompt',
+      banner: 'Every call carries a 1,000-token prompt. Quadruple it and watch the token rate — the cost meter follows.',
+      predict: {
+        ask: 'Prompt 1,000 → 4,000 tokens at 50 calls/s: input tokens a second become…',
+        choices: ['50,000', '200,000', 'Unchanged — prompts are free'],
+        answer: 1,
+      },
+      act: patchAct('Prompt = 4,000 tokens', 'inf', { promptTokens: 4000 }),
+      watch: [{ when: [at(stat('inf', 'inTokRate'), 150000)], holdMs: 1500 }],
+      figs: [
+        fig(stat('inf', 'inTokRate'), 'input tok/s', 'rate'),
+        fig(stat('inf', 'outTokRate'), 'output tok/s', 'rate'),
+        fig(stat('inf', 'costRateUsd'), 'cost $/s', 'rate'),
+      ],
+      facts: { inTok: { probe: stat('inf', 'inTokRate'), as: 'rate' } },
+      why: 'Input runs at {inTok} — 50 calls times 4,000 tokens. Boring arithmetic, but it is the whole bill for the prompt half.',
+    }),
+    step({
+      id: 'output-cost',
+      name: 'Longer answers',
+      banner: 'Answers are priced 5× input here ($15 vs $3 per 1M) because they are generated one token at a time.',
+      predict: {
+        ask: 'Answers 500 → 2,000 tokens: total cost rate becomes about…',
+        choices: ['$0.60/s', '$1.65/s', '$6.00/s'],
+        answer: 1,
+      },
+      act: patchAct('Answers = 2,000 tokens', 'inf', { outputTokens: 2000 }),
+      watch: [{ when: [at(stat('inf', 'costRateUsd'), 1.2)], holdMs: 1500 }],
+      figs: [fig(stat('inf', 'costRateUsd'), 'cost $/s', 'rate'), fig(stat('inf', 'outTokRate'), 'output tok/s', 'rate')],
+      facts: { cost: { probe: stat('inf', 'costRateUsd'), as: 'rate' } },
+      why: 'About {cost} now: 50 calls × (4,000×$3 + 2,000×$15)/1M. Output length is the lever nobody watches.',
+    }),
+  ],
+};
+
+const AI02: Question = {
+  id: 'ai-02',
+  name: 'First token ≠ finished',
+  blurb: 'TTFT and total time are different clocks. Streaming shows the first one.',
+  start: () =>
+    topo(
+      [client_('c', 2), inf('inf', 'Inference', { promptTokens: 1000, outputTokens: 500 })],
+      [edge('c', 'inf')],
+    ),
+  steps: [
+    step({
+      id: 'ttft-vs-total',
+      name: 'Two clocks',
+      banner: '1,000 prompt tokens, 500 out. Prefill is parallel; decode is one token per step (~4.8ms each on H100).',
+      predict: {
+        ask: 'Time to first token vs time to finish: which pair is right?',
+        choices: ['~40ms vs ~2.4s', '~2.4s both', '~40ms both'],
+        answer: 0,
+      },
+      act: patchAct('Turn streaming on', 'inf', { streamOutput: true }),
+      watch: [{ when: [at(stat('inf', 'ttftMeanMs'), 25), at(stat('inf', 'totalMeanMs'), 1500)], holdMs: 1000 }],
+      figs: [
+        fig(stat('inf', 'ttftMeanMs'), 'time to first token', 'ms'),
+        fig(stat('inf', 'totalMeanMs'), 'total time', 'ms'),
+      ],
+      facts: {
+        ttft: { probe: stat('inf', 'ttftMeanMs'), as: 'ms' },
+        total: { probe: stat('inf', 'totalMeanMs'), as: 'ms' },
+      },
+      why: 'First token at {ttft}; finished at {total}. Streaming moves the user’s wait from the second number to the first.',
+    }),
+  ],
+};
+
+const AI03: Question = {
+  id: 'ai-03',
+  name: 'The batch-1 roofline',
+  blurb: 'One user, one step: every decode token streams all the weights. Precision is bandwidth.',
+  start: () =>
+    topo(
+      [client_('c', 2), inf('inf', 'Inference', { promptTokens: 64, outputTokens: 8, maxBatchSeqs: 1 })],
+      [edge('c', 'inf')],
+    ),
+  steps: [
+    step({
+      id: 'fp16-tpot',
+      name: 'FP16 baseline',
+      banner: '8B in FP16 = 16GB of weights. H100 streams 3,350GB/s. One token per sequence per step.',
+      predict: {
+        ask: 'Single-user decode time per token (TPOT) on H100, FP16?',
+        choices: ['~0.5ms', '~4.8ms', '~48ms'],
+        answer: 1,
+      },
+      watch: [{ when: [at(stat('inf', 'tpotMeanMs'), 3.5), below(stat('inf', 'tpotMeanMs'), 6)], holdMs: 1000 }],
+      figs: [fig(stat('inf', 'tpotMeanMs'), 'ms per token', 'ms')],
+      facts: { tpot: { probe: stat('inf', 'tpotMeanMs'), as: 'ms' } },
+      why: 'TPOT is {tpot}: 16GB ÷ 3,350GB/s. The weights are the workload; compute is nearly free at batch 1.',
+    }),
+    step({
+      id: 'fp8-halves',
+      name: 'FP8 halves the stream',
+      banner: 'FP8 halves the bytes per weight. Nothing else changes.',
+      predict: {
+        ask: 'FP8 TPOT becomes about…',
+        choices: ['~4.8ms (same)', '~2.4ms', '~0.5ms'],
+        answer: 1,
+      },
+      act: patchAct('Switch to FP8', 'inf', { precision: 'fp8' }),
+      watch: [{ when: [below(stat('inf', 'tpotMeanMs'), 3.2)], holdMs: 1000 }],
+      figs: [fig(stat('inf', 'tpotMeanMs'), 'ms per token', 'ms')],
+      facts: { tpot: { probe: stat('inf', 'tpotMeanMs'), as: 'ms' } },
+      why: 'Now {tpot} per token. Halve the bytes, halve the stream time — at batch 1, precision is bandwidth.',
+    }),
+    step({
+      id: 'int4-again',
+      name: 'INT4 again',
+      banner: 'INT4 halves the bytes once more.',
+      act: patchAct('Switch to INT4', 'inf', { precision: 'int4' }),
+      watch: [{ when: [below(stat('inf', 'tpotMeanMs'), 1.8)], holdMs: 1000 }],
+      figs: [fig(stat('inf', 'tpotMeanMs'), 'ms per token', 'ms')],
+      facts: { tpot: { probe: stat('inf', 'tpotMeanMs'), as: 'ms' } },
+      why: '{tpot} per token. Decode at batch 1 is a memory-streaming problem — that is the whole trick, and its limit.',
+    }),
+  ],
+};
+
+const AI04: Question = {
+  id: 'ai-04',
+  name: 'The batching knee',
+  blurb: 'Batching is nearly free — until the step turns compute-bound and TPOT climbs.',
+  start: () =>
+    topo(
+      [client_('c', 100), inf('inf', 'Inference', { promptTokens: 64, outputTokens: 20, stepScheduler: 'steps' })],
+      [edge('c', 'inf')],
+    ),
+  steps: [
+    step({
+      id: 'free-throughput',
+      name: 'Free throughput',
+      banner: '100 calls a second, short answers. The scheduler batches them: one weight stream serves everyone.',
+      predict: {
+        ask: 'At ~10 sequences in flight, TPOT vs batch-1 (4.8ms) is…',
+        choices: ['About the same', '10× slower', '10× faster'],
+        answer: 0,
+      },
+      watch: [{ when: [at(stat('inf', 'tpotMeanMs'), 3.5), below(stat('inf', 'tpotMeanMs'), 5.6)], holdMs: 1000 }],
+      figs: [
+        fig(stat('inf', 'inFlight'), 'sequences live', 'count'),
+        fig(stat('inf', 'tpotMeanMs'), 'ms per token', 'ms'),
+        fig(stat('inf', 'outTokRate'), 'output tok/s', 'rate'),
+      ],
+      facts: { tpot: { probe: stat('inf', 'tpotMeanMs'), as: 'ms' } },
+      why: 'TPOT holds at {tpot} while throughput stacks up sequences. Free — because the step was bandwidth-bound and extra tokens ride along.',
+    }),
+    step({
+      id: 'past-the-knee',
+      name: 'Past the knee',
+      banner: 'Now offer 2,000 a second. The step turns compute-bound around batch ~118 on this GPU.',
+      predict: {
+        ask: 'TPOT now…',
+        choices: ['Still ~4.8ms', 'Climbs past 8ms', 'Collapses to zero'],
+        answer: 1,
+      },
+      act: patchAct('Offer 2,000 a second', 'c', { rps: 2000, timeoutMs: 60000 }),
+      watch: [{ when: [at(stat('inf', 'tpotMeanMs'), 8)], holdMs: 1000 }],
+      figs: [
+        fig(stat('inf', 'inFlight'), 'sequences live', 'count'),
+        fig(stat('inf', 'tpotMeanMs'), 'ms per token', 'ms'),
+      ],
+      facts: {
+        tpot: { probe: stat('inf', 'tpotMeanMs'), as: 'ms' },
+        live: { probe: stat('inf', 'inFlight'), as: 'count', peak: true },
+      },
+      why: 'With {live} sequences live, TPOT is {tpot}: the compute term (2·N·tokens per step) now dominates the bandwidth term. That crossover is the knee — computable before you ever run it.',
+    }),
+  ],
+};
+
+const AI05: Question = {
+  id: 'ai-05',
+  name: 'The KV cliff',
+  blurb: 'Context length divides concurrency. The KV pool, not compute, is the hard wall.',
+  start: () =>
+    topo(
+      [client_('c', 5), inf('inf', 'Inference', { promptTokens: 4096, outputTokens: 10, kvPoolGiB: 2 })],
+      [edge('c', 'inf')],
+    ),
+  steps: [
+    step({
+      id: 'count-the-pool',
+      name: 'Count the pool',
+      banner: 'KV pool: 2 GiB. Each 4k sequence holds 4096 × 131,072B ≈ 0.5 GiB of KV cache.',
+      predict: {
+        ask: 'How many 4k sequences fit in the pool at once?',
+        choices: ['About 4', 'About 40', 'About 400'],
+        answer: 0,
+      },
+      act: patchAct('Offer 30 a second', 'c', { rps: 30, timeoutMs: 60000 }),
+      watch: [{ when: [at(stat('inf', 'queued'), 2)], holdMs: 1000 }],
+      figs: [
+        fig(stat('inf', 'kvOccupancy'), 'KV pool used', 'pct'),
+        fig(stat('inf', 'queued'), 'waiting for KV', 'count'),
+      ],
+      facts: {
+        queued: { probe: stat('inf', 'queued'), as: 'count', peak: true },
+        kv: { probe: stat('inf', 'kvOccupancy'), as: 'pct', peak: true },
+      },
+      why: 'The pool pins at {kv} and {queued} requests wait for KV space. Four sequences was the whole budget — compute had room to spare.',
+    }),
+    step({
+      id: 'longer-context',
+      name: 'Longer context',
+      banner: 'Now make every prompt 32k tokens — eight times the KV per sequence.',
+      predict: {
+        ask: 'Sequences that fit now…',
+        choices: ['Still 4', 'Not even one', 'About 32'],
+        answer: 1,
+      },
+      act: patchAct('Prompts = 32k tokens', 'inf', { promptTokens: 32768 }),
+      watch: [{ when: [at(stat('inf', 'queued'), 20)], holdMs: 1000 }],
+      figs: [fig(stat('inf', 'queued'), 'waiting for KV', 'count')],
+      facts: { queued: { probe: stat('inf', 'queued'), as: 'count', peak: true } },
+      why: 'One 32k sequence needs 4 GiB — more than the whole pool. {queued} requests are queued forever: the cliff is not slow, it is a wall.',
+    }),
+  ],
+};
+
+const AI06: Question = {
+  id: 'ai-06',
+  name: 'Speculative decoding',
+  blurb: 'A tiny draft model guesses, the big model verifies in parallel. Measured 3.55× — at batch 1.',
+  start: () =>
+    topo(
+      [client_('c', 2), inf('inf', 'Inference', { promptTokens: 64, outputTokens: 20, maxBatchSeqs: 1 })],
+      [edge('c', 'inf')],
+    ),
+  steps: [
+    step({
+      id: 'draft-gain',
+      name: 'The draft gain',
+      banner: 'A 1B draft model proposes tokens; the 8B verifier checks them in one parallel pass.',
+      predict: {
+        ask: 'Batch-1 speed-up from the 1B draft?',
+        choices: ['About 1.2×', 'About 3.5×', 'About 10×'],
+        answer: 1,
+      },
+      act: patchAct('Add the 1B draft model', 'inf', { speculativeDraft: '1b' }),
+      watch: [{ when: [below(stat('inf', 'tpotMeanMs'), 2)], holdMs: 1000 }],
+      figs: [fig(stat('inf', 'tpotMeanMs'), 'ms per token', 'ms')],
+      facts: { tpot: { probe: stat('inf', 'tpotMeanMs'), as: 'ms' } },
+      why: 'TPOT falls to {tpot} — on the measured anchor (70B fp8/H200: 51.14 → 181.74 tok/s) that is the same 3.55×. Verification is parallel; drafting is the serial part that remains.',
+    }),
+    step({
+      id: 'draft-off',
+      name: 'Draft off',
+      banner: 'Remove the draft and the step returns to streaming every weight per token.',
+      act: patchAct('Turn the draft off', 'inf', { speculativeDraft: 'off' }),
+      watch: [{ when: [at(stat('inf', 'tpotMeanMs'), 3.5)], holdMs: 1000 }],
+      figs: [fig(stat('inf', 'tpotMeanMs'), 'ms per token', 'ms')],
+      facts: { tpot: { probe: stat('inf', 'tpotMeanMs'), as: 'ms' } },
+      why: 'Back to {tpot}. And the caveat travels with the number: at high batch the verifier is already compute-saturated, so the same draft buys far less — the 3.55× is a batch-1 measurement, not a constant.',
+    }),
+  ],
+};
+
+const AI07: Question = {
+  id: 'ai-07',
+  name: 'Tokens before auth',
+  blurb: 'Admission order is a security property: the bucket spends before credentials are checked.',
+  start: () =>
+    topo(
+      [
+        client_('c', 100),
+        node('gw', 'apigateway', 'AI Gateway', { rateLimitRps: 300, burst: 300, authFailRate: 0.01 }),
+        node('svc', 'service', 'Service', { capacity: 64, serviceMs: 10 }),
+      ],
+      [edge('c', 'gw'), edge('gw', 'svc')],
+    ),
+  steps: [
+    step({
+      id: 'bucket-first',
+      name: 'The bucket first',
+      banner: 'Gateway: 300 tokens/s sustained, burst 300, 1% bad credentials. Offer 500 a second.',
+      predict: {
+        ask: 'How many a second actually get through?',
+        choices: ['500', 'About 300', 'About 50'],
+        answer: 1,
+      },
+      act: patchAct('Offer 500 a second', 'c', { rps: 500 }),
+      watch: [
+        { when: [at(stat('gw', 'admittedRate'), 250), below(stat('gw', 'admittedRate'), 340), at(stat('gw', 'throttledRate'), 100)], holdMs: 1500 },
+      ],
+      figs: [
+        fig(stat('gw', 'admittedRate'), 'admitted/s', 'rate'),
+        fig(stat('gw', 'throttledRate'), 'throttled/s', 'rate'),
+        fig(stat('gw', 'authRejectRate'), 'bad auth/s', 'rate'),
+      ],
+      facts: {
+        admitted: { probe: stat('gw', 'admittedRate'), as: 'rate' },
+        throttled: { probe: stat('gw', 'throttledRate'), as: 'rate' },
+      },
+      why: 'About {admitted} a second admitted, {throttled} throttled. The bucket is spent before the auth roll — bad credentials burn real tokens, so an attacker’s junk traffic costs the defender twice.',
+    }),
+    step({
+      id: 'auth-share',
+      name: 'The 1% tax',
+      banner: 'Of what the bucket admits, a fixed share fails auth and dies at the door.',
+      act: patchAct('Offer 500 again, watch auth', 'c', { rps: 500 }),
+      watch: [{ when: [at(stat('gw', 'authRejectRate'), 2)], holdMs: 1500 }],
+      figs: [fig(stat('gw', 'authRejectRate'), 'bad auth/s', 'rate')],
+      facts: { bad: { probe: stat('gw', 'authRejectRate'), as: 'rate' } },
+      why: '{bad} a second rejected for bad auth — 1% of admitted, exactly the configured share. Admission order decides who pays for junk traffic.',
+    }),
+  ],
+};
+
+const AI08: Question = {
+  id: 'ai-08',
+  name: 'Spend caps overshoot',
+  blurb: 'A dollar bucket with a flush interval spends past its cap between resets. Production gateways flush; this one pre-checks.',
+  start: () =>
+    topo(
+      [
+        client_('c', 10),
+        node('gw', 'apigateway', 'AI Gateway', {
+          rateLimitRps: 100000,
+          burst: 100000,
+          authFailRate: 0,
+          budgetUsdPerWindow: 0.05,
+          budgetWindowSec: 60,
+          flushIntervalSec: 60,
+          requestCostUsd: 0.01,
+        }),
+        node('svc', 'service', 'Service', { capacity: 64, serviceMs: 10 }),
+      ],
+      [edge('c', 'gw'), edge('gw', 'svc')],
+    ),
+  steps: [
+    step({
+      id: 'cap-binds',
+      name: 'The cap binds',
+      banner: 'Budget: $0.05 per 60s window. Each request costs $0.01. Offer 100 a second.',
+      predict: {
+        ask: 'How far past $0.05 can spend go in one window?',
+        choices: ['Exactly $0.05 — five requests', 'About $60 — a flush interval of traffic', 'Unbounded'],
+        answer: 0,
+      },
+      act: patchAct('Offer 100 a second', 'c', { rps: 100 }),
+      watch: [{ when: [at(stat('gw', 'budgetRejectRate'), 50)], holdMs: 1500 }],
+      figs: [
+        fig(stat('gw', 'budgetRejectRate'), 'budget rejects/s', 'rate'),
+        fig(stat('gw', 'spentUsd'), 'spent $ window', 'count'),
+      ],
+      facts: {
+        rejects: { probe: stat('gw', 'budgetRejectRate'), as: 'rate' },
+        spent: { probe: stat('gw', 'spentUsd'), as: 'count' },
+      },
+      why: '{rejects} a second rejected once {spent} was spent. This gateway pre-checks, so overshoot is one request at most. Flush-based gateways (LiteLLM flushes spend every 60s) overshoot by rate × flush × price — $60 at 100rps × $0.01 before the flush lands. Same budget, opposite failure.',
+    }),
+  ],
+};
+
+const AI09: Question = {
+  id: 'ai-09',
+  name: 'Abuse bands',
+  blurb: 'Score traffic in bands: challenge the middle, block the top — cheaply, before any model slot is spent.',
+  start: () =>
+    topo(
+      [
+        client_('c', 50),
+        node('gw', 'apigateway', 'AI Gateway', {
+          rateLimitRps: 100000,
+          burst: 100000,
+          authFailRate: 0,
+          abuseBlockAbovePct: 90,
+          abuseChallengeAbovePct: 50,
+          challengeMs: 2000,
+        }),
+        node('svc', 'service', 'Service', { capacity: 64, serviceMs: 10 }),
+      ],
+      [edge('c', 'gw'), edge('gw', 'svc')],
+    ),
+  steps: [
+    step({
+      id: 'block-band',
+      name: 'The block band',
+      banner: 'Scores here are uniform 0–100 (a labelled stand-in — real score distributions are unmeasured).',
+      predict: {
+        ask: 'Offer 200/s: blocked at the door ≈',
+        choices: ['2/s', '20/s', '100/s'],
+        answer: 1,
+      },
+      act: patchAct('Offer 200 a second', 'c', { rps: 200 }),
+      watch: [{ when: [at(stat('gw', 'abuseBlockRate'), 10)], holdMs: 1500 }],
+      figs: [
+        fig(stat('gw', 'abuseBlockRate'), 'blocked/s', 'rate'),
+        fig(stat('gw', 'admittedRate'), 'admitted/s', 'rate'),
+      ],
+      facts: { blocked: { probe: stat('gw', 'abuseBlockRate'), as: 'rate' } },
+      why: '{blocked} a second blocked before touching a model slot. The challenge band pays its surcharge instead of dying — a score is a price, not a verdict.',
+    }),
+    step({
+      id: 'raise-the-bar',
+      name: 'Raise the bar',
+      banner: 'Block only above 99. Almost everything passes; the middle band still pays the challenge delay.',
+      act: patchAct('Block only above 99', 'gw', { abuseBlockAbovePct: 99 }),
+      watch: [{ when: [below(stat('gw', 'abuseBlockRate'), 5)], holdMs: 1500 }],
+      figs: [fig(stat('gw', 'abuseBlockRate'), 'blocked/s', 'rate')],
+      facts: { blocked: { probe: stat('gw', 'abuseBlockRate'), as: 'rate' } },
+      why: 'Blocked falls to {blocked}/s. Moving one threshold trades abuse caught for friction imposed — there is no free setting, only a chosen point on the curve.',
+    }),
+  ],
+};
+
+const AI10: Question = {
+  id: 'ai-10',
+  name: 'Guardrails size the human queue',
+  blurb: 'The false-positive rate, not screen latency, decides how many humans you need.',
+  start: () =>
+    topo(
+      [
+        client_('c', 50),
+        node('gr', 'guardrail', 'Guardrails', { attackShare: 0.005, detection: 0.95, falsePositive: 0.04 }),
+        node('inf', 'inference', 'Inference', { inferenceMode: 'hosted', serviceMs: 100 }),
+      ],
+      [edge('c', 'gr'), edge('gr', 'inf')],
+    ),
+  steps: [
+    step({
+      id: 'fp-queue',
+      name: 'False positives are a queue',
+      banner: 'Guardrail FPR 4% (Llama Guard 3, English responses — measured). Offer 200/s.',
+      predict: {
+        ask: 'False positives a second needing human review ≈',
+        choices: ['0.8/s', '8/s', '80/s'],
+        answer: 1,
+      },
+      act: patchAct('Offer 200 a second', 'c', { rps: 200 }),
+      watch: [{ when: [at(stat('gr', 'reviewQueueRate'), 5)], holdMs: 1500 }],
+      figs: [
+        fig(stat('gr', 'reviewQueueRate'), 'to review/s', 'rate'),
+        fig(stat('gr', 'fprMeasured'), 'measured FPR', 'pct'),
+        fig(stat('gr', 'blockedRate'), 'blocked/s', 'rate'),
+      ],
+      facts: {
+        review: { probe: stat('gr', 'reviewQueueRate'), as: 'rate' },
+        fpr: { probe: stat('gr', 'fprMeasured'), as: 'pct' },
+      },
+      why: 'Measured FPR {fpr} sends {review}/s to humans. At 200 rps that queue needs reviewers around the clock — the guardrail’s price is staffing, and FPR is the dial that sets it.',
+    }),
+    step({
+      id: 'fpr-dial',
+      name: 'Turn the dial',
+      banner: 'Drop the false-positive rate to 1% (a better screen, or a narrower policy).',
+      act: patchAct('FPR = 1%', 'gr', { falsePositive: 0.01 }),
+      watch: [{ when: [below(stat('gr', 'reviewQueueRate'), 3)], holdMs: 1500 }],
+      figs: [fig(stat('gr', 'reviewQueueRate'), 'to review/s', 'rate')],
+      facts: { review: { probe: stat('gr', 'reviewQueueRate'), as: 'rate' } },
+      why: 'Review load falls to {review}/s. One point of FPR at this traffic is about 2 human reviews every second — staffing arithmetic nobody does until the queue is already on fire.',
+    }),
+  ],
+};
+
+const AI11: Question = {
+  id: 'ai-11',
+  name: 'Redaction is a tradeoff dial',
+  blurb: 'Masking personal data trades leaks against over-redaction. Both dials are yours to set.',
+  start: () =>
+    topo(
+      [
+        client_('c', 100),
+        node('red', 'redactor', 'PII Redaction', {
+          entitiesPerRequest: 2,
+          detectionRecall: 0.9,
+          overRedact: 0.05,
+          tokensApprox: 500,
+          msPerToken: 0.01,
+        }),
+        node('inf', 'inference', 'Inference', { inferenceMode: 'hosted', serviceMs: 100 }),
+      ],
+      [edge('c', 'red'), edge('red', 'inf')],
+    ),
+  steps: [
+    step({
+      id: 'leak-math',
+      name: 'Leak arithmetic',
+      banner: '2 entities per request on average, detector recall 90%. Leak share ≈ entityShare × (1 − recall).',
+      predict: {
+        ask: 'Share of requests leaking at least one entity ≈',
+        choices: ['0.2%', '2%', '20%'],
+        answer: 1,
+      },
+      watch: [{ when: [at(stat('red', 'leakRate'), 0.012), below(stat('red', 'leakRate'), 0.04)], holdMs: 1500 }],
+      figs: [
+        fig(stat('red', 'leakRate'), 'leak share', 'pct'),
+        fig(stat('red', 'overRedactRate'), 'over-redacted', 'pct'),
+      ],
+      facts: {
+        leak: { probe: stat('red', 'leakRate'), as: 'pct' },
+        over: { probe: stat('red', 'overRedactRate'), as: 'pct' },
+      },
+      why: 'Leak {leak} against over-redact {over}. The modelling choice (labelled in the inspector) is entity density × miss rate — the honest output is the measured leak counter, not the formula.',
+    }),
+    step({
+      id: 'recall-trade',
+      name: 'Recall trades both ways',
+      banner: 'Drop recall to 50% — a cheaper, weaker detector.',
+      act: patchAct('Recall = 50%', 'red', { detectionRecall: 0.5 }),
+      watch: [{ when: [at(stat('red', 'leakRate'), 0.07)], holdMs: 1500 }],
+      figs: [fig(stat('red', 'leakRate'), 'leak share', 'pct')],
+      facts: { leak: { probe: stat('red', 'leakRate'), as: 'pct' } },
+      why: 'Leak climbs to {leak}. Every point of recall you give up is paid in leaked entities; every point you buy is paid in over-redacted text and latency. There is no safe corner, only a chosen exposure.',
+    }),
+  ],
+};
+
+const AI12: Question = {
+  id: 'ai-12',
+  name: 'Ingestion decides quality early',
+  blurb: 'Chunks, context and freshness are set before any model call — and they gate everything after.',
+  start: () =>
+    topo(
+      [
+        client_('c', 20),
+        node('q', 'queue', 'Ingest Queue', { queueLimit: 5000 }),
+        node('w', 'worker', 'Chunk Worker', { capacity: 4, serviceMs: 50 }),
+        node('emb', 'embedding', 'Embedding', { tokensPerRequest: 500, msPerToken: 0.01 }),
+        node('vec', 'vectordb', 'Vector Index', { indexSizeK: 1000, recallTarget: 0.9 }),
+      ],
+      [edge('c', 'q'), edge('q', 'w'), edge('w', 'emb'), edge('emb', 'vec')],
+    ),
+  steps: [
+    step({
+      id: 'ingest-gate',
+      name: 'The gate is the worker',
+      banner: 'Documents arrive at 20/s. Workers chunk+embed them (50ms of work, 4 slots ≈ 80/s).',
+      predict: {
+        ask: 'Slow each chunk job to 400ms: what happens to the queue?',
+        choices: ['Nothing — workers catch up', 'It grows without bound', 'Clients time out'],
+        answer: 1,
+      },
+      act: patchAct('Chunk jobs take 400ms', 'w', { serviceMs: 400 }),
+      watch: [{ when: [at({ of: 'waiting', node: 'q' }, 40)], holdMs: 1000 }],
+      figs: [
+        fig({ of: 'waiting', node: 'q' }, 'documents waiting', 'count'),
+        fig({ of: 'busy', node: 'w' }, 'workers busy'),
+      ],
+      facts: { waiting: { probe: { of: 'waiting', node: 'q' }, as: 'count', peak: true } },
+      why: 'The queue peaks at {waiting} waiting. Drain fell to 10/s against 20/s arriving — ingestion throughput is the freshness budget: everything downstream answers from whatever this stage managed to index.',
+    }),
+    step({
+      id: 'add-workers',
+      name: 'More workers',
+      banner: 'Four more slots per worker (16 total ≈ 40/s) outruns arrivals again.',
+      act: patchAct('16 worker slots', 'w', { capacity: 16 }),
+      watch: [{ when: [below({ of: 'waiting', node: 'q' }, 5)], holdMs: 1500 }],
+      figs: [fig({ of: 'waiting', node: 'q' }, 'documents waiting', 'count')],
+      facts: { waiting: { probe: { of: 'waiting', node: 'q' }, as: 'count' } },
+      why: 'Waiting drains to {waiting}. Chunk size, overlap and contextualisation all spend from this same stage budget — the expensive place to be stingy is the first one.',
+    }),
+  ],
+};
+
+const AI13: Question = {
+  id: 'ai-13',
+  name: 'Dimensions are a storage price',
+  blurb: '1536 float32 dimensions × 10M vectors ≈ 61 GB. Width is a bill, not a detail.',
+  start: () =>
+    topo(
+      [
+        client_('c', 50),
+        node('emb', 'embedding', 'Embedding', { tokensPerRequest: 500, msPerToken: 0.01, dims: 1536 }),
+        node('vec', 'vectordb', 'Vector Index', { indexSizeK: 1000, recallTarget: 0.9, vectorDims: 1536 }),
+      ],
+      [edge('c', 'emb'), edge('emb', 'vec')],
+    ),
+  steps: [
+    step({
+      id: 'memory-math',
+      name: 'Memory arithmetic',
+      banner: 'Float32 is 4 bytes per dimension. Grow the index: 1M → 100M vectors (indexSizeK 1000 → 100000).',
+      predict: {
+        ask: '100M vectors × 1536 dims × 4B ≈ how much RAM?',
+        choices: ['About 6 GB', 'About 61 GB', 'About 614 GB'],
+        answer: 2,
+      },
+      act: patchAct('Index = 100M vectors', 'vec', { indexSizeK: 100000 }),
+      watch: [{ when: [at({ of: 'setting', node: 'vec', field: 'indexSizeK' }, 100000)], holdMs: 500 }],
+      figs: [
+        fig({ of: 'served', node: 'vec' }, 'queries/s', 'rate'),
+        fig({ of: 'setting', node: 'vec', field: 'vectorDims' }, 'dimensions', 'count'),
+      ],
+      facts: {
+        dims: { probe: { of: 'setting', node: 'vec', field: 'vectorDims' }, as: 'count' },
+        served: { probe: { of: 'served', node: 'vec' }, as: 'rate' },
+      },
+      why: 'At {dims} dimensions, 100M float32 vectors are about 614 GB before any graph overhead; scalar quantization cuts it 4×, binary 32× (vendor claims). Width trades memory and search cost against quality on your corpus — a price, not a spec.',
+    }),
+    step({
+      id: 'dims-double',
+      name: 'Double the width',
+      banner: '3072 dimensions (the large embedding tier) doubles every byte above.',
+      act: patchAct('Dimensions = 3072', 'vec', { vectorDims: 3072 }),
+      watch: [{ when: [at({ of: 'setting', node: 'vec', field: 'vectorDims' }, 3072)], holdMs: 500 }],
+      figs: [fig({ of: 'setting', node: 'vec', field: 'vectorDims' }, 'dimensions', 'count')],
+      facts: { dims: { probe: { of: 'setting', node: 'vec', field: 'vectorDims' }, as: 'count' } },
+      why: 'At {dims} the same index is ≈1,228 GB float32. Model choice here is an infrastructure decision wearing a modelling costume — and the two nodes’ dimensions must agree or nothing matches.',
+    }),
+  ],
+};
+
+const AI14: Question = {
+  id: 'ai-14',
+  name: 'Do you even need a Vector DB?',
+  blurb: 'Under ~200k tokens of knowledge, stuffing the prompt usually beats building retrieval.',
+  start: () =>
+    topo(
+      [client_('c', 5), inf('inf', 'Inference', { promptTokens: 20000, outputTokens: 100, prefixCacheHitPct: 90 })],
+      [edge('c', 'inf')],
+    ),
+  steps: [
+    step({
+      id: 'stuff-it',
+      name: 'Stuff the prompt',
+      banner: 'Everything you know fits in 20k tokens; a 90% prefix cache makes the repeated context cheap to reuse.',
+      predict: {
+        ask: 'Time to first token with the cache warm ≈',
+        choices: ['About 8ms', 'About 80ms', 'About 800ms'],
+        answer: 1,
+      },
+      watch: [{ when: [at(stat('inf', 'ttftMeanMs'), 40), below(stat('inf', 'ttftMeanMs'), 200)], holdMs: 1000 }],
+      figs: [fig(stat('inf', 'ttftMeanMs'), 'time to first token', 'ms')],
+      facts: { ttft: { probe: stat('inf', 'ttftMeanMs'), as: 'ms' } },
+      why: 'First token at {ttft}: uncached that prefill is ~0.8s, the 90% prefix hit cuts it to ~80ms. When the corpus fits the window, the simplest architecture is often the fastest.',
+    }),
+    step({
+      id: 'then-retrieve',
+      name: 'Then retrieve instead',
+      banner: 'Swap to retrieval: embed the question, fetch a few chunks, prompt with 2k tokens.',
+      act: {
+        label: 'Swap to retrieval',
+        change: {
+          kind: 'build',
+          build: (t) =>
+            topo(
+              [
+                client_('c', 10),
+                node('emb', 'embedding', 'Embedding', { tokensPerRequest: 500, msPerToken: 0.01 }),
+                node('vec', 'vectordb', 'Vector Index', { indexSizeK: 1000, recallTarget: 0.9 }),
+                inf('inf', 'Inference', { promptTokens: 2000, outputTokens: 200 }),
+              ],
+              [edge('c', 'emb'), edge('emb', 'vec'), edge('vec', 'inf')],
+            ),
+        },
+      },
+      watch: [{ when: [below(stat('inf', 'ttftMeanMs'), 300)], holdMs: 1000 }],
+      figs: [fig(stat('inf', 'ttftMeanMs'), 'time to first token', 'ms')],
+      facts: { ttft: { probe: stat('inf', 'ttftMeanMs'), as: 'ms' } },
+      why: 'Now {ttft} — retrieval wins as the corpus grows past the window, and loses on simplicity while it fits. “Do you need a Vector DB?” is a sizing question with a numeric answer (~200k tokens), not a fashion choice.',
+    }),
+  ],
+};
+
+const AI15: Question = {
+  id: 'ai-15',
+  name: 'Hybrid beats dense-only',
+  blurb: 'The measured ladder: 5.7% retrieval failure → 3.7 contextual → 2.9 with BM25.',
+  start: () =>
+    topo(
+      [client_('c', 100), node('rr', 'retriever', 'Hybrid Retriever', { retrieverMode: 'dense', contextualEmbeddings: false })],
+      [edge('c', 'rr')],
+    ),
+  steps: [
+    step({
+      id: 'base-failure',
+      name: 'Dense-only base',
+      banner: 'Dense embeddings only, no contextualisation. (Modelled estimate — Anthropic’s measured setup.)',
+      predict: {
+        ask: 'Estimated retrieval failure for dense-only ≈',
+        choices: ['0.57%', '5.7%', '57%'],
+        answer: 1,
+      },
+      watch: [{ when: [at(stat('rr', 'modelledFailurePct'), 5.5), below(stat('rr', 'modelledFailurePct'), 6)], holdMs: 800 }],
+      figs: [fig(stat('rr', 'modelledFailurePct'), 'est. failure %', 'count')],
+      facts: { fail: { probe: stat('rr', 'modelledFailurePct'), as: 'count' } },
+      why: 'Modelled failure {fail}% — roughly one retrieval in eighteen misses. Embeddings also blur exact strings: codes, IDs and names are where dense-only quietly fails.',
+    }),
+    step({
+      id: 'add-context',
+      name: 'Add context',
+      banner: 'Contextual embeddings: each chunk is embedded with its surrounding document context.',
+      act: patchAct('Contextual embeddings on', 'rr', { contextualEmbeddings: true }),
+      watch: [{ when: [below(stat('rr', 'modelledFailurePct'), 4)], holdMs: 800 }],
+      figs: [fig(stat('rr', 'modelledFailurePct'), 'est. failure %', 'count')],
+      facts: { fail: { probe: stat('rr', 'modelledFailurePct'), as: 'count' } },
+      why: 'Failure drops to {fail}% (measured factor 3.7/5.7). The cost is paid once at ingestion (AI-12) — this stage just collects it.',
+    }),
+    step({
+      id: 'add-bm25',
+      name: 'Add BM25',
+      banner: 'Fuse keyword search with dense: exact-match traffic gets its own path.',
+      act: patchAct('Hybrid fusion on', 'rr', { retrieverMode: 'hybrid' }),
+      watch: [{ when: [below(stat('rr', 'modelledFailurePct'), 3.1)], holdMs: 800 }],
+      figs: [fig(stat('rr', 'modelledFailurePct'), 'est. failure %', 'count')],
+      facts: { fail: { probe: stat('rr', 'modelledFailurePct'), as: 'count' } },
+      why: '{fail}% now (factor 2.9/3.7). Two imperfect retrievers fused beat either alone — the ladder is measured on one production setup, so treat the decimals as that setup’s, and the ordering as the lesson.',
+    }),
+  ],
+};
+
+const AI16: Question = {
+  id: 'ai-16',
+  name: 'The reranker pays per candidate',
+  blurb: 'The last quality point costs latency and money per candidate token — price it before you buy it.',
+  start: () =>
+    // The reranker takes the shortlist as given: wired straight from the
+    // client so its own cost/latency is the whole lesson (the Retriever's
+    // route:'none' would starve it in a chain — see AI-15).
+    topo(
+      [
+        client_('c', 10),
+        node('rk', 'reranker', 'Reranker', { candidates: 150, keepTopK: 20, tokensPerPair: 500, msPerToken: 0.002 }),
+      ],
+      [edge('c', 'rk')],
+    ),
+  steps: [
+    step({
+      id: 'rerank-cost',
+      name: 'Price the rerank',
+      banner: '150 candidates × ~500 tokens a pair, at 10 queries a second. Price: $0.05 per 1M tokens (Voyage list).',
+      predict: {
+        ask: 'Cost per query at these defaults ≈',
+        choices: ['$0.0004', '$0.0038', '$0.038'],
+        answer: 1,
+      },
+      act: patchAct('Offer 100 queries a second', 'c', { rps: 100 }),
+      watch: [{ when: [at(stat('rk', 'costRateUsd'), 0.25)], holdMs: 1500 }],
+      figs: [
+        fig(stat('rk', 'costRateUsd'), 'rerank $/s', 'rate'),
+        fig(stat('rk', 'meanMs'), 'ms per query', 'ms'),
+        fig(stat('rk', 'modelledFailurePct'), 'est. failure %', 'count'),
+      ],
+      facts: {
+        cost: { probe: stat('rk', 'costRateUsd'), as: 'rate' },
+        fail: { probe: stat('rk', 'modelledFailurePct'), as: 'count' },
+      },
+      why: 'About {cost} a second at 100 queries — $0.00375 each, pure arithmetic on a measured list price — for failure down to {fail}%. Measured setup, measured price; the latency per pair is unmeasured, so the ms knob is yours to benchmark.',
+    }),
+    step({
+      id: 'over-rerank',
+      name: 'Over-reranking',
+      banner: 'Ten times the candidates: 1,500 pairs scored per query.',
+      act: patchAct('Candidates = 1,500', 'rk', { candidates: 1500 }),
+      watch: [{ when: [at(stat('rk', 'meanMs'), 1000)], holdMs: 1000 }],
+      figs: [fig(stat('rk', 'meanMs'), 'ms per query', 'ms')],
+      facts: { ms: { probe: stat('rk', 'meanMs'), as: 'ms' } },
+      why: 'Now {ms} per query for the same modelled failure. Past the shortlist depth the money buys milliseconds, not answers — shortlist depth is a budget dial, not a quality dial.',
+    }),
+  ],
+};
+
+const AI17: Question = {
+  id: 'ai-17',
+  name: 'Prompt cache economics',
+  blurb: 'Exact-prefix reuse: reads at 0.1×, writes at 1.25×. Break-even after one reuse — arithmetic, not magic.',
+  start: () =>
+    topo(
+      [client_('c', 10), inf('inf', 'Inference', { promptTokens: 4096, outputTokens: 100, promptFetchMs: 0, inputPricePer1M: 3 })],
+      [edge('c', 'inf')],
+    ),
+  steps: [
+    step({
+      id: 'cache-hit-sweep',
+      name: 'Sweep the hit rate',
+      banner: 'Same 4k prefix every call. Uncached prefill is ~166ms; a hit skips it.',
+      predict: {
+        ask: 'At 90% prefix hits, mean prefill time becomes ≈',
+        choices: ['Still 166ms', 'About 17ms', 'About 1.7ms'],
+        answer: 1,
+      },
+      act: patchAct('Prefix hit rate 90%', 'inf', { prefixCacheHitPct: 90 }),
+      watch: [{ when: [below(stat('inf', 'ttftMeanMs'), 60)], holdMs: 1000 }],
+      figs: [
+        fig(stat('inf', 'ttftMeanMs'), 'time to first token', 'ms'),
+        fig(stat('inf', 'costRateUsd'), 'cost $/s', 'rate'),
+      ],
+      facts: {
+        ttft: { probe: stat('inf', 'ttftMeanMs'), as: 'ms' },
+        cost: { probe: stat('inf', 'costRateUsd'), as: 'rate' },
+      },
+      why: 'TTFT falls to {ttft} and cost to {cost}/s. The multipliers (read 0.1×, write 1.25× — Anthropic list mechanics) make a reused prefix pay for its write after a single hit; below that reuse rate, caching is a small tax.',
+    }),
+  ],
+};
+
+const AI18: Question = {
+  id: 'ai-18',
+  name: 'The semantic cache trap',
+  blurb: 'Advanced: similar is not identical. No production hit/false-hit rates exist to copy — this lesson is qualitative on purpose.',
+  start: () =>
+    topo(
+      [
+        client_('c', 50),
+        node('cache', 'cache', 'Semantic Cache', { hitRate: 0.5 }),
+        inf('inf', 'Inference', { inferenceMode: 'hosted', serviceMs: 200 }),
+      ],
+      [edge('c', 'cache'), edge('cache', 'inf')],
+    ),
+  steps: [
+    step({
+      id: 'semantic-hit',
+      name: 'Hits feel free',
+      banner: 'Half of similar questions are served from cache without calling the model.',
+      predict: {
+        ask: 'Cache hit share at hitRate 0.5, then raised to 0.9…',
+        choices: ['Stays 50%', 'About 90%', 'Collapses to 0%'],
+        answer: 1,
+      },
+      act: patchAct('Hit rate 90%', 'cache', { hitRate: 0.9 }),
+      watch: [{ when: [at({ of: 'hits', node: 'cache' }, 0.8)], holdMs: 1500 }],
+      figs: [fig({ of: 'hits', node: 'cache' }, 'cache hit share', 'pct')],
+      facts: { hits: { probe: { of: 'hits', node: 'cache' }, as: 'pct' } },
+      why: 'Hit share {hits}, model untouched. Free speed — bought with a risk no dial here measures: a near-duplicate question gets a near-identical answer, which may be wrong for it. Similarity thresholds trade hit rate against false hits, and no production rates are published to steal.',
+    }),
+    step({
+      id: 'semantic-off',
+      name: 'Turn it down',
+      banner: 'Drop the hit rate to 0.1: most similar questions go back to the model.',
+      act: patchAct('Hit rate 10%', 'cache', { hitRate: 0.1 }),
+      watch: [{ when: [below({ of: 'hits', node: 'cache' }, 0.2)], holdMs: 1500 }],
+      figs: [fig({ of: 'hits', node: 'cache' }, 'cache hit share', 'pct')],
+      facts: { hits: { probe: { of: 'hits', node: 'cache' }, as: 'pct' } },
+      why: 'Share falls to {hits} and the model answers again. Exact-prefix caching (AI-17) is safe because hits are identical; semantic caching is a correctness dial disguised as a speed dial.',
+    }),
+  ],
+};
+
+const AI19: Question = {
+  id: 'ai-19',
+  name: 'Evals are a budgeted sample',
+  blurb: 'Judge calls cost money and confidence saturates. Sampling is an economic decision.',
+  start: () =>
+    topo(
+      [
+        client_('c', 200),
+        node('ev', 'evals', 'Evals', { sampleRate: 0.1, tokensPerEval: 1000, judgeMsPerEval: 25, judgePricePer1M: 8 }),
+        node('svc', 'service', 'Service', { capacity: 64, serviceMs: 10 }),
+      ],
+      [edge('c', 'ev'), edge('ev', 'svc')],
+    ),
+  steps: [
+    step({
+      id: 'sample-cost',
+      name: 'Sample at 10%',
+      banner: '200 calls/s, judge samples 10%, each judgement 1,000 tokens at $8/1M (Pinecone list).',
+      predict: {
+        ask: 'Judged a second, and judge spend a second ≈',
+        choices: ['20/s · $0.16', '200/s · $1.60', '2/s · $0.02'],
+        answer: 0,
+      },
+      watch: [{ when: [at(stat('ev', 'scoredRate'), 14), below(stat('ev', 'scoredRate'), 28)], holdMs: 1000 }],
+      figs: [
+        fig(stat('ev', 'scoredRate'), 'judged/s', 'rate'),
+        fig(stat('ev', 'costRateUsd'), 'judge $/s', 'rate'),
+      ],
+      facts: {
+        scored: { probe: stat('ev', 'scoredRate'), as: 'rate' },
+        cost: { probe: stat('ev', 'costRateUsd'), as: 'rate' },
+      },
+      why: '{scored} judged/s costing {cost}/s. Scale that sampling to 100k traces a day and the same arithmetic is about $50/day at 1% — and the margin of error at that sample is ±9.8 points. Confidence is bought by the thousand judged examples, not by turning the sample to 100%.',
+    }),
+    step({
+      id: 'sample-all',
+      name: 'Judge everything',
+      banner: 'Sample 100% with a 25ms judge on the path.',
+      act: patchAct('Sample 100%', 'ev', { sampleRate: 1 }),
+      watch: [{ when: [at(stat('ev', 'scoredRate'), 150)], holdMs: 1000 }],
+      figs: [fig(stat('ev', 'scoredRate'), 'judged/s', 'rate'), fig({ of: 'p99' }, 'p99 latency', 'ms')],
+      facts: { scored: { probe: stat('ev', 'scoredRate'), as: 'rate' } },
+      why: '{scored} judged/s now, and the judge queue is the new bottleneck long before confidence improves. Evals belong off the serving path (deferred mode, Stage 8’s pipeline) — sampling is how inline judging stays affordable.',
+    }),
+  ],
+};
+
+const AI20: Question = {
+  id: 'ai-20',
+  name: 'Observability is ~free',
+  blurb: 'A trace tap at 100% sampling, measured overhead ≈ 0 on a mock backend. Blindness is the expensive part.',
+  start: () =>
+    topo(
+      [
+        client_('c', 200),
+        node('obs', 'observability', 'Observability', { sampleRate: 1, overheadMs: 0 }),
+        node('svc', 'service', 'Service', { capacity: 64, serviceMs: 10 }),
+      ],
+      [edge('c', 'obs'), edge('obs', 'svc')],
+    ),
+  steps: [
+    step({
+      id: 'tap-everything',
+      name: 'Tap everything',
+      banner: 'Every call traced with token/cost attribution, zero added overhead configured.',
+      predict: {
+        ask: 'Downstream throughput with the tap on vs off…',
+        choices: ['About the same', 'Half', 'Double'],
+        answer: 0,
+      },
+      watch: [{ when: [at(stat('obs', 'traceRate'), 150)], holdMs: 1000 }],
+      figs: [
+        fig(stat('obs', 'traceRate'), 'traces/s', 'rate'),
+        fig({ of: 'served', node: 'svc' }, 'served/s', 'rate'),
+        fig(stat('obs', 'overheadMeanMs'), 'overhead ms', 'ms'),
+      ],
+      facts: {
+        traces: { probe: stat('obs', 'traceRate'), as: 'rate' },
+        served: { probe: { of: 'served', node: 'svc' }, as: 'rate' },
+      },
+      why: '{traces} traces a second while the service still serves {served}/s. Logging callbacks measured ≈0 overhead on a mock backend (LiteLLM) — the real cost of observability is storage, and the real cost of skipping it is debugging blind.',
+    }),
+    step({
+      id: 'overhead-dial',
+      name: 'Pay for overhead',
+      banner: 'Now charge 40ms per traced call on the path.',
+      act: patchAct('Overhead = 40ms', 'obs', { overheadMs: 40 }),
+      watch: [{ when: [at(stat('obs', 'overheadMeanMs'), 30)], holdMs: 1000 }],
+      figs: [fig(stat('obs', 'overheadMeanMs'), 'overhead ms', 'ms'), fig({ of: 'p99' }, 'p99 latency', 'ms')],
+      facts: { overhead: { probe: stat('obs', 'overheadMeanMs'), as: 'ms' } },
+      why: 'Overhead reads {overhead} per call. Real pipelines buffer and sample instead of taxing the request path — the dial exists so you can see exactly what synchronous tracing would cost.',
+    }),
+  ],
+};
+
+const AI21: Question = {
+  id: 'ai-21',
+  name: 'Workflows before agents',
+  blurb: 'Chaining, routing and evaluator loops first. Autonomous loops last — errors compound per step.',
+  start: () =>
+    topo(
+      [
+        client_('c', 50),
+        node('s1', 'service', 'Step 1', { capacity: 64, serviceMs: 10, errorRate: 0.05 }),
+        node('s2', 'service', 'Step 2', { capacity: 64, serviceMs: 10, errorRate: 0.05 }),
+        node('s3', 'service', 'Step 3', { capacity: 64, serviceMs: 10, errorRate: 0.05 }),
+        node('s4', 'service', 'Step 4', { capacity: 64, serviceMs: 10, errorRate: 0.05 }),
+        node('s5', 'service', 'Step 5', { capacity: 64, serviceMs: 10, errorRate: 0.05 }),
+      ],
+      [edge('c', 's1'), edge('s1', 's2'), edge('s2', 's3'), edge('s3', 's4'), edge('s4', 's5')],
+    ),
+  steps: [
+    step({
+      id: 'compounding',
+      name: 'Errors compound',
+      banner: 'Five chained steps, each failing 5% of the time on its own.',
+      predict: {
+        ask: 'End-to-end success ≈ 0.95^5 =',
+        choices: ['95%', '77%', '50%'],
+        answer: 1,
+      },
+      act: patchAct('Offer 200 a second', 'c', { rps: 200 }),
+      watch: [{ when: [at({ of: 'failing' }, 0.15)], holdMs: 1500 }],
+      figs: [fig({ of: 'failing' }, 'failing share', 'pct'), fig({ of: 'goodput' }, 'goodput/s', 'rate')],
+      facts: { failing: { probe: { of: 'failing' }, as: 'pct' } },
+      why: 'Failing share is {failing} — the product of five 95%s. At 10 steps it is 0.95^10 ≈ 60% success, at 20 steps ≈ 36%: autonomy spends reliability exponentially, which is why predefined workflows come first.',
+    }),
+    step({
+      id: 'fix-one-step',
+      name: 'Fix one step',
+      banner: 'Make the last step reliable (0% errors). Four 95%s remain.',
+      act: patchAct('Step 5 made reliable', 's5', { errorRate: 0 }),
+      // whatIf-style check via watch on below is in the step below; this step
+      // watches the improvement land.
+      watch: [{ when: [below({ of: 'failing' }, 0.21)], holdMs: 1500 }],
+      figs: [fig({ of: 'failing' }, 'failing share', 'pct')],
+      facts: { failing: { probe: { of: 'failing' }, as: 'pct' } },
+      why: 'Failing drops to {failing} — exactly 1 − 0.95^4. In a chain, reliability is multiplication: improving the worst step beats adding steps, every time.',
+    }),
+  ],
+};
+
+const AI22: Question = {
+  id: 'ai-22',
+  name: 'Tools are budgeted calls',
+  blurb: 'Fan-out multiplies downstream work and bills. A sandbox cell and a search call are line items, not magic.',
+  start: () =>
+    topo(
+      [
+        client_('c', 100),
+        inf('inf', 'Orchestrator', { inferenceMode: 'hosted', serviceMs: 20, fanoutCount: 1 }),
+        node('q', 'queue', 'Tool Queue', { queueLimit: 5000 }),
+        node('w', 'worker', 'Sandbox', { capacity: 4, serviceMs: 900 }),
+      ],
+      [edge('c', 'inf'), edge('inf', 'q'), edge('q', 'w')],
+    ),
+  steps: [
+    step({
+      id: 'fanout-multiplies',
+      name: 'Fan-out multiplies',
+      banner: 'The orchestrator fans each request out to tool workers (sandbox jobs scaled 100× down for the canvas: 900ms ≈ a 90s cell).',
+      predict: {
+        ask: 'Fan-out 1 → 3 copies: sandbox jobs a second become…',
+        choices: ['100', '300', 'Unchanged'],
+        answer: 1,
+      },
+      act: patchAct('Fan out 3 copies', 'inf', { fanoutCount: 3 }),
+      watch: [{ when: [at({ of: 'waiting', node: 'q' }, 100)], holdMs: 1000 }],
+      figs: [
+        fig({ of: 'waiting', node: 'q' }, 'tool jobs waiting', 'count'),
+        fig({ of: 'busy', node: 'w' }, 'sandbox busy'),
+      ],
+      facts: { waiting: { probe: { of: 'waiting', node: 'q' }, as: 'count', peak: true } },
+      why: 'Tool queue peaks at {waiting} waiting. Fan-out is a multiplier on somebody else’s capacity and bill: 3 copies at 4 slots × 900ms is a queue forming in seconds. Web search prices the same way today: $10 per 1,000 calls (both vendors, Dec 2026 snapshot) plus content tokens.',
+    }),
+    step({
+      id: 'pay-for-capacity',
+      name: 'Pay for capacity',
+      banner: 'Scale the sandbox fleet until it drains: 300 slots × 900ms ≈ 333 jobs/s.',
+      act: patchAct('300 sandbox slots', 'w', { capacity: 300 }),
+      watch: [{ when: [below({ of: 'waiting', node: 'q' }, 10)], holdMs: 1500 }],
+      figs: [fig({ of: 'waiting', node: 'q' }, 'tool jobs waiting', 'count')],
+      facts: { waiting: { probe: { of: 'waiting', node: 'q' }, as: 'count' } },
+      why: 'Waiting drains to {waiting}. Every fan-out decision is a capacity purchase order — make it with the multiplication done, not discovered in the queue.',
+    }),
+  ],
+};
+
+const AI23: Question = {
+  id: 'ai-23',
+  name: 'Corrective retrieval',
+  blurb: 'Let an evaluator grade retrieval and branch: correct, fall back, or answer directly.',
+  start: () =>
+    topo(
+      [
+        client_('c', 50),
+        inf('inf', 'Inference + Self-RAG', { inferenceMode: 'hosted', serviceMs: 10, promptTokens: 2000, outputTokens: 300 }),
+        node('svc', 'service', 'Answer', { capacity: 64, serviceMs: 10 }),
+      ],
+      [edge('c', 'inf'), edge('inf', 'svc')],
+    ),
+  steps: [
+    step({
+      id: 'evaluator-surcharge',
+      name: 'The evaluator tax',
+      banner: 'Self-RAG mode adds a reflection/evaluator branch to every call (+40ms here).',
+      predict: {
+        ask: 'Passing through the evaluator branch adds per call ≈',
+        choices: ['Nothing measurable', '40ms', '400ms'],
+        answer: 1,
+      },
+      act: patchAct('Self-RAG on (+40ms)', 'inf', { selfRag: true, selfRagMs: 40 }),
+      watch: [{ when: [at({ of: 'p99' }, 45)], holdMs: 1000 }],
+      figs: [fig({ of: 'p99' }, 'p99 latency', 'ms'), fig({ of: 'goodput' }, 'goodput/s', 'rate')],
+      facts: { p99: { probe: { of: 'p99' }, as: 'ms' } },
+      why: 'p99 rises to {p99} — the evaluator call is a real LLM call with real latency and tokens. In the CRAG study the small evaluator itself scored 84.3% accuracy (PopQA) against ChatGPT’s 58.0%, lifting answers 52.8 → 59.8 — verification quality is bought per call, which is why evaluators are small models, not the answer model grading itself.',
+    }),
+    step({
+      id: 'evaluator-expensive',
+      name: 'Expensive evaluator',
+      banner: 'Now the branch costs 200ms — as if the evaluator were frontier-sized.',
+      act: patchAct('Evaluator = 200ms', 'inf', { selfRagMs: 200 }),
+      watch: [{ when: [at({ of: 'p99' }, 180)], holdMs: 1000 }],
+      figs: [fig({ of: 'p99' }, 'p99 latency', 'ms')],
+      facts: { p99: { probe: { of: 'p99' }, as: 'ms' } },
+      why: 'p99 {p99}. Same branch, same questions — the verifier’s size is a budget line. Corrective loops pay twice per request by design; the win has to outrun the second call.',
+    }),
+  ],
+};
+
+const AI24: Question = {
+  id: 'ai-24',
+  name: 'Staffing is Little’s law',
+  blurb: 'Reviewers needed = flag rate × review time. The queue makes the arithmetic visible.',
+  start: () =>
+    topo(
+      [
+        client_('c', 300),
+        node('gr', 'guardrail', 'Guardrails', { attackShare: 0, detection: 0.95, falsePositive: 0.04 }),
+        node('q', 'queue', 'Review Queue', { queueLimit: 100000 }),
+        // 12s per review stands in for minutes of human attention (scaled
+        // so the lesson ticks in seconds, labelled in the copy below).
+        node('rev', 'reviewqueue', 'Reviewers', { capacity: 1, serviceMs: 12000, reviewSec: 12 }),
+      ],
+      [edge('c', 'gr'), edge('gr', 'q'), edge('q', 'rev')],
+    ),
+  steps: [
+    step({
+      id: 'little-law',
+      name: 'Little’s law, live',
+      banner: '300 calls/s, 4% false positives → 12 reviews/s landing. One reviewer needs 12s per item (scaled down from minutes of real human review).',
+      predict: {
+        ask: 'Reviewers needed to hold the line (12/s × 12s) ≈',
+        choices: ['12', '144', '1,440'],
+        answer: 1,
+      },
+      watch: [{ when: [at({ of: 'waiting', node: 'q' }, 50)], holdMs: 800 }],
+      figs: [
+        fig({ of: 'waiting', node: 'q' }, 'items waiting', 'count'),
+        fig(stat('rev', 'reviewedRate'), 'reviewed/s', 'rate'),
+      ],
+      facts: {
+        waiting: { probe: { of: 'waiting', node: 'q' }, as: 'count', peak: true },
+        reviewed: { probe: stat('rev', 'reviewedRate'), as: 'rate' },
+      },
+      why: 'Backlog peaks past {waiting} while one reviewer finishes {reviewed}/s. λ×W = 12/s × 12s = 144 reviewers at this scaled review time — with real 2-minute reviews it would be 1,440. Either the FPR or the review time has to move (AI-10’s dial); wishing is not a staffing plan.',
+    }),
+    step({
+      id: 'staff-up',
+      name: 'Staff up',
+      banner: '200 reviewers at 12s each ≈ 16 reviews/s — finally ahead of the 12/s inflow.',
+      act: patchAct('200 reviewers', 'rev', { capacity: 200 }),
+      watch: [{ when: [at(stat('rev', 'reviewedRate'), 1)], holdMs: 1000 }],
+      figs: [fig(stat('rev', 'reviewedRate'), 'reviewed/s', 'rate')],
+      facts: { reviewed: { probe: stat('rev', 'reviewedRate'), as: 'rate' } },
+      why: 'Reviewed rate {reviewed}/s matches 200 ÷ 12s. Staffing must sit above λ×W with headroom for variance — at exactly λ×W the queue still grows on every unlucky minute.',
+    }),
+  ],
+};
+
+const AI25: Question = {
+  id: 'ai-25',
+  name: 'The feedback loop',
+  blurb: 'Thumbs-down becomes training data only through a pipeline: ingest, label, calibrate.',
+  start: () =>
+    topo(
+      [
+        client_('c', 100),
+        node('ps', 'pubsub', 'Feedback Events', {}),
+        node('q', 'queue', 'Feedback Queue', { queueLimit: 100000 }),
+        node('w', 'worker', 'Curator', { capacity: 1, serviceMs: 2000 }),
+        node('db', 'db', 'Dataset', { capacity: 32, serviceMs: 15 }),
+      ],
+      [edge('c', 'ps'), edge('ps', 'q'), edge('q', 'w'), edge('w', 'db')],
+    ),
+  steps: [
+    step({
+      id: 'feedback-backs-up',
+      name: 'Feedback backs up',
+      banner: 'Users rate 100 answers/s. One curator writes each record in 2s.',
+      predict: {
+        ask: 'The feedback queue…',
+        choices: ['Stays empty', 'Grows without bound', 'Rejects users'],
+        answer: 1,
+      },
+      watch: [{ when: [at({ of: 'waiting', node: 'q' }, 50)], holdMs: 800 }],
+      figs: [
+        fig({ of: 'waiting', node: 'q' }, 'feedback waiting', 'count'),
+        fig({ of: 'busy', node: 'w' }, 'curator busy'),
+      ],
+      facts: { waiting: { probe: { of: 'waiting', node: 'q' }, as: 'count', peak: true } },
+      why: 'Waiting peaks past {waiting}. Producers were acked instantly (pub/sub) — the backlog is invisible to users and fatal to the dataset: uncurated feedback is just storage. Scale the curator or sample the stream; “collect everything” is a queueing decision.',
+    }),
+    step({
+      id: 'feedback-drains',
+      name: 'Drain the loop',
+      banner: '300 curator slots at 2s each ≈ 150 records/s — ahead of the 100/s inflow.',
+      act: patchAct('300 curator slots', 'w', { capacity: 300 }),
+      watch: [{ when: [below({ of: 'waiting', node: 'q' }, 10)], holdMs: 1500 }],
+      figs: [fig({ of: 'waiting', node: 'q' }, 'feedback waiting', 'count')],
+      facts: { waiting: { probe: { of: 'waiting', node: 'q' }, as: 'count' } },
+      why: 'Waiting drains to {waiting}. From here the loop closes: labelled items feed judge calibration (AI-19) and future fine-tunes (AI-29) — the dataset is a downstream of the queue maths, every time.',
+    }),
+  ],
+};
+
+const AI26: Question = {
+  id: 'ai-26',
+  name: 'Batch inference economics',
+  blurb: 'Offline bulk at half price, deadline instead of TTFT. Not every call must answer in 300ms.',
+  start: () =>
+    // Wired straight into Inference: a worker in front would gate
+    // concurrency at its slot count and hide the batch economics.
+    topo(
+      [
+        client_('c', 10),
+        inf('inf', 'Inference', { promptTokens: 1000, outputTokens: 500, inputPricePer1M: 3, outputPricePer1M: 15 }),
+      ],
+      [edge('c', 'inf')],
+    ),
+  steps: [
+    step({
+      id: 'batch-half-price',
+      name: 'Half price, eventually',
+      banner: 'Interactive pricing first: 10 jobs/s × (1k×$3 + 500×$15)/1M.',
+      predict: {
+        ask: 'Switching to batch pricing halves the cost rate to ≈',
+        choices: ['$0.105/s', '$0.053/s', '$0.011/s'],
+        answer: 1,
+      },
+      act: patchAct('Batch pricing on', 'inf', { pricingMode: 'batch' }),
+      watch: [{ when: [at(stat('inf', 'costRateUsd'), 0.03), below(stat('inf', 'costRateUsd'), 0.08)], holdMs: 1500 }],
+      figs: [fig(stat('inf', 'costRateUsd'), 'cost $/s', 'rate')],
+      facts: { cost: { probe: stat('inf', 'costRateUsd'), as: 'rate' } },
+      why: 'Cost rate {cost}/s — exactly half, the measured batch discount (both big providers, 24h completion windows). The trade is latency for money, taken by routing work through a queue whose deadline is hours, not milliseconds.',
+    }),
+    step({
+      id: 'batch-window',
+      name: 'Inside the window',
+      banner: 'Slow the inflow to 2 jobs/s: the batch window idles happily — deadlines, not responsiveness, are the SLO.',
+      act: patchAct('Offer 2 a second', 'c', { rps: 2 }),
+      watch: [{ when: [below(stat('inf', 'costRateUsd'), 0.02)], holdMs: 1500 }],
+      figs: [fig(stat('inf', 'costRateUsd'), 'cost $/s', 'rate')],
+      facts: { cost: { probe: stat('inf', 'costRateUsd'), as: 'rate' } },
+      why: 'Cost {cost}/s at this trickle. Batch APIs exist for work whose deadline is hours (backfills, labelling, eval sweeps) — forcing it through the interactive path pays 2× for urgency nobody asked for.',
+    }),
+  ],
+};
+
+const AI27: Question = {
+  id: 'ai-27',
+  name: 'Splitting prefill from decode',
+  blurb: 'Two pools, two physics — and a KV transfer between them priced in milliseconds.',
+  start: () =>
+    topo(
+      [
+        client_('c', 5),
+        inf('pre', 'Prefill Pool', { modelCard: 'llama31-70b', precision: 'fp16', promptTokens: 4096, outputTokens: 0, gpusPerReplica: 1 }),
+        inf('dec', 'Decode Pool', {
+          modelCard: 'llama31-70b',
+          precision: 'fp16',
+          promptTokens: 4096,
+          outputTokens: 50,
+          phase: 'decode',
+          interconnectGBs: 100,
+          gpusPerReplica: 2,
+        }),
+      ],
+      [edge('c', 'pre'), edge('pre', 'dec')],
+    ),
+  steps: [
+    step({
+      id: 'fit-check',
+      name: 'Does it fit?',
+      banner: '70B in FP16 is 140GB of weights. One 80GB GPU per replica here.',
+      predict: {
+        ask: 'Does 70B FP16 fit on one 80GB GPU?',
+        choices: ['Yes, comfortably', 'No — 140GB > 80GB', 'Exactly at 80GB'],
+        answer: 1,
+      },
+      watch: [{ when: [below(stat('pre', 'fitsOnGpus'), 0.5)], holdMs: 800 }],
+      figs: [fig(stat('pre', 'fitsOnGpus'), 'fits on GPUs', 'count')],
+      facts: { fits: { probe: stat('pre', 'fitsOnGpus'), as: 'count' } },
+      why: 'Fit flag {fits}: 140GB never fits one 80GB card — sharding across 2+ GPUs (tensor parallel) is not an optimisation, it is the entry fee. FP8 (70GB) is what makes single-GPU 70B possible at all.',
+    }),
+    step({
+      id: 'two-gpus',
+      name: 'Two GPUs',
+      banner: 'Mirror the decode pool: 2 GPUs per replica on the prefill side too.',
+      act: patchAct('2 GPUs per replica', 'pre', { gpusPerReplica: 2 }),
+      watch: [{ when: [at(stat('pre', 'fitsOnGpus'), 0.5)], holdMs: 800 }],
+      figs: [
+        fig(stat('pre', 'fitsOnGpus'), 'fits on GPUs', 'count'),
+        fig(stat('dec', 'totalMeanMs'), 'decode total ms', 'ms'),
+      ],
+      facts: {
+        fits: { probe: stat('pre', 'fitsOnGpus'), as: 'count' },
+        total: { probe: stat('dec', 'totalMeanMs'), as: 'ms' },
+      },
+      why: 'Fit {fits} on 160GB across 2 GPUs. The handoff between pools transfers the KV state — at 8B/4k that is 0.5GiB ≈ 5.4ms at 100GB/s (labelled assumption); DistServe’s 7.4×/12.6× and Splitwise’s 1.4× @ −20% cost are paper claims about exactly this trade, cited, not encoded.',
+    }),
+  ],
+};
+
+const AI28: Question = {
+  id: 'ai-28',
+  name: 'Canaries without illusions',
+  blurb: 'A 1% canary needs ~14,700 samples per arm to see a 1-point effect. That is days, by arithmetic.',
+  start: () =>
+    topo(
+      [
+        client_('c', 100),
+        node('gw', 'apigateway', 'AI Gateway', { rateLimitRps: 100000, burst: 100000, authFailRate: 0 }),
+        inf('infa', 'Model A (90%)', { inferenceMode: 'hosted', serviceMs: 100 }),
+        inf('infb', 'Model B (10%)', { inferenceMode: 'hosted', serviceMs: 100 }),
+      ],
+      [edge('c', 'gw'), edge('gw', 'infa', 9), edge('gw', 'infb', 1)],
+    ),
+  steps: [
+    step({
+      id: 'canary-math',
+      name: 'The sample arithmetic',
+      banner: '10% to model B at 100 calls/s. Detecting a 1-point quality difference (p=0.10) needs ~14,700 samples per arm.',
+      predict: {
+        ask: 'How long until the 10% arm fills its 14,700 samples?',
+        choices: ['About 25 minutes', 'About 4 hours', 'About 17 hours'],
+        answer: 1,
+      },
+      watch: [{ when: [at({ of: 'served', node: 'infb' }, 5)], holdMs: 1000 }],
+      figs: [
+        fig({ of: 'served', node: 'infa' }, 'A served/s', 'rate'),
+        fig({ of: 'served', node: 'infb' }, 'B served/s', 'rate'),
+      ],
+      facts: {
+        a: { probe: { of: 'served', node: 'infa' }, as: 'rate' },
+        b: { probe: { of: 'served', node: 'infb' }, as: 'rate' },
+      },
+      why: 'B is getting {b}/s against A’s {a}/s. At a 1% canary the same arithmetic is ~87× slower — ≈1.7 days to fill the small arm at 10 calls/s offered. Canaries feel inconclusive because they are: the sample size is the schedule, and no dashboard fixes binomial variance.',
+    }),
+    step({
+      id: 'canary-half',
+      name: 'Half the traffic',
+      banner: 'Promote B toward parity — weights 3:2 (unequal weights pick weighted-random; equal weights would least-load everything onto A).',
+      setup: (t) => ({
+        ...t,
+        edges: t.edges.map((e) => (e.to === 'infb' ? { ...e, weight: 2 } : e.to === 'infa' ? { ...e, weight: 3 } : e)),
+      }),
+      watch: [{ when: [at({ of: 'served', node: 'infb' }, 30)], holdMs: 1000 }],
+      figs: [fig({ of: 'served', node: 'infb' }, 'B served/s', 'rate')],
+      facts: { b: { probe: { of: 'served', node: 'infb' }, as: 'rate' } },
+      why: 'B now takes {b}/s. Promotion isn’t a vibe — it’s the moment both arms cross the sample size your effect threshold requires. Set the threshold (and the days) before you ship, or you’ll ship on noise.',
+    }),
+  ],
+};
+
+const AI29: Question = {
+  id: 'ai-29',
+  name: 'Capstone: support copilot',
+  blurb: 'Build the whole stack under constraints: latency, cost, PII, citations, humans. The rubric is measured, not guessed.',
+  start: () =>
+    topo(
+      [
+        client_('c', 50),
+        node('gw', 'apigateway', 'AI Gateway', { rateLimitRps: 1000, burst: 1000, authFailRate: 0 }),
+        node('gr', 'guardrail', 'Guardrails', { attackShare: 0.005, detection: 0.95, falsePositive: 0.02 }),
+        node('cache', 'cache', 'Prompt Cache', { hitRate: 0.8 }),
+        inf('inf', 'Inference', { promptTokens: 2000, outputTokens: 150, prefixCacheHitPct: 50, promptFetchMs: 0 }),
+      ],
+      [edge('c', 'gw'), edge('gw', 'gr'), edge('gr', 'cache'), edge('cache', 'inf')],
+    ),
+  steps: [
+    step({
+      id: 'capstone-load',
+      name: 'Under load',
+      banner: 'The copilot: gateway → guardrails → prompt cache → inference. Offer the full 200/s.',
+      predict: {
+        ask: 'At 200/s with a 50% prefix hit rate, goodput lands…',
+        choices: ['Near 200/s, failing under 10%', 'Near 20/s — the KV pool saturates', 'Exactly 100/s'],
+        answer: 0,
+      },
+      act: patchAct('Offer 200 a second', 'c', { rps: 200 }),
+      watch: [{ when: [at({ of: 'goodput' }, 120), below({ of: 'failing' }, 0.1)], holdMs: 1500 }],
+      figs: [
+        fig({ of: 'goodput' }, 'goodput/s', 'rate'),
+        fig({ of: 'failing' }, 'failing share', 'pct'),
+        fig(stat('inf', 'ttftMeanMs'), 'TTFT ms', 'ms'),
+      ],
+      facts: {
+        goodput: { probe: { of: 'goodput' }, as: 'rate' },
+        failing: { probe: { of: 'failing' }, as: 'pct' },
+      },
+      why: 'Goodput {goodput}/s at failing {failing}. The cache takes 80% before inference, the prefix hit halves prefill, and the pool holds the rest — each stage you placed earlier in the path is doing one job here.',
+    }),
+    step({
+      id: 'capstone-crash',
+      name: 'Crash the model',
+      banner: 'Now kill the inference tier and watch the front door’s numbers, not its intentions.',
+      whatIf: {
+        label: 'Crash inference',
+        node: 'inf',
+        fault: 'crash',
+        watch: [{ when: [at({ of: 'failing' }, 0.5)], holdMs: 1000 }],
+        figs: [fig({ of: 'failing' }, 'failing share', 'pct')],
+        facts: { failing: { probe: { of: 'failing' }, as: 'pct' } },
+        say: 'Failing jumps to {failing}. The gateway and guardrail are still “healthy” — health is per-tier, and only the end-to-end number tells the user’s truth.',
+      },
+      watch: [{ when: [at({ of: 'goodput' }, 100)], holdMs: 1000 }],
+      figs: [fig({ of: 'goodput' }, 'goodput/s', 'rate')],
+      facts: { goodput: { probe: { of: 'goodput' }, as: 'rate' } },
+      why: 'Baseline goodput {goodput}/s before the crash. A copilot is a chain: every tier you added is either protecting this number or spending it.',
+    }),
+    step({
+      id: 'capstone-fpr',
+      name: 'Tune the front door',
+      banner: 'Last dial: guardrail false positives from 2% to 0.5% — the review queue is staffing, not software.',
+      act: patchAct('Guardrail FPR = 0.5%', 'gr', { falsePositive: 0.005 }),
+      watch: [{ when: [below(stat('gr', 'reviewQueueRate'), 3)], holdMs: 1500 }],
+      figs: [fig(stat('gr', 'reviewQueueRate'), 'to review/s', 'rate')],
+      facts: { review: { probe: stat('gr', 'reviewQueueRate'), as: 'rate' } },
+      why: 'Reviews drop to {review}/s. You now own the whole loop: physics (Stage 1), admission (2), safety (3), retrieval economics (4), caching (5), measurement (6) — the capstone is graded by the transport numbers, not by resemblance to any canonical diagram.',
+    }),
+  ],
+};
+
+/** The applied-AI path, in course order (AI-00 diagnostic first). */
+export const AI_QUESTIONS: readonly Question[] = [
+  AI00,
+  AI01,
+  AI02,
+  AI03,
+  AI04,
+  AI05,
+  AI06,
+  AI07,
+  AI08,
+  AI09,
+  AI10,
+  AI11,
+  AI12,
+  AI13,
+  AI14,
+  AI15,
+  AI16,
+  AI17,
+  AI18,
+  AI19,
+  AI20,
+  AI21,
+  AI22,
+  AI23,
+  AI24,
+  AI25,
+  AI26,
+  AI27,
+  AI28,
+  AI29,
+];

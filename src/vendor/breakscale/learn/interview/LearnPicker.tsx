@@ -1,11 +1,11 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check } from 'lucide-react';
 import { usePresence } from '../../components/presence';
 import { CloseButton } from '../../components/CloseButton';
 import { trapTab } from '../../components/trapTab';
 import { hasStarted, isFinished, reachedStep } from './progress';
-import { QUESTIONS } from './questions';
+import { AI_QUESTIONS, QUESTIONS } from './questions';
 import type { Question } from './types';
 import '../../components/Examples.css';
 import '../LearningPath.css';
@@ -49,6 +49,11 @@ export function LearnPicker({ open, onClose, onOpenQuestion }: LearnPickerProps)
   const { mounted, closing, unmount } = usePresence(open);
   const cardRef = useRef<HTMLDivElement | null>(null);
   const firstRef = useRef<HTMLButtonElement | null>(null);
+  // Archflow patch: two paths in one picker — the classic system-design
+  // questions, and the applied-AI experiment lessons. Same rows, same
+  // progress rules, switched by tab so either can be opened directly.
+  const [tab, setTab] = useState<'system' | 'ai'>('system');
+  const list = tab === 'ai' ? AI_QUESTIONS : QUESTIONS;
 
   useEffect(() => {
     if (!open) return;
@@ -65,7 +70,7 @@ export function LearnPicker({ open, onClose, onOpenQuestion }: LearnPickerProps)
 
   if (!mounted) return null;
 
-  const standings = QUESTIONS.map(standingOf);
+  const standings = list.map(standingOf);
   const done = standings.filter((s) => s.kind === 'done').length;
   // Focus goes to the first question not yet finished.
   const focusAt = standings.findIndex((s) => s.kind !== 'done');
@@ -102,22 +107,44 @@ export function LearnPicker({ open, onClose, onOpenQuestion }: LearnPickerProps)
               Learn system design
             </h2>
             <p className="ex-sub">
-              The questions go from basics to harder ideas. Any of them can be opened.
+              {tab === 'ai'
+                ? 'Applied AI, experiment by experiment: predict, break, measure. Any lesson can be opened.'
+                : 'The questions go from basics to harder ideas. Any of them can be opened.'}
             </p>
+            <div className="lp-tabs" role="tablist" aria-label="Learning path">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={tab === 'system'}
+                className="lp-tab"
+                onClick={() => setTab('system')}
+              >
+                System Design
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={tab === 'ai'}
+                className="lp-tab"
+                onClick={() => setTab('ai')}
+              >
+                Applied AI
+              </button>
+            </div>
             <p className="lp-progress">
-              {done} of {QUESTIONS.length} done
+              {done} of {list.length} done
             </p>
             <div
               className="lp-bar"
               role="progressbar"
               aria-label="Questions done"
               aria-valuemin={0}
-              aria-valuemax={QUESTIONS.length}
+              aria-valuemax={list.length}
               aria-valuenow={done}
             >
               <span
                 className="lp-bar-fill"
-                style={{ width: `${(done / QUESTIONS.length) * 100}%` }}
+                style={{ width: `${(done / list.length) * 100}%` }}
               />
             </div>
           </div>
@@ -125,8 +152,8 @@ export function LearnPicker({ open, onClose, onOpenQuestion }: LearnPickerProps)
         </div>
 
         <div className="lp-body">
-          <ol className="lp-steps" aria-label="Questions, in order">
-            {QUESTIONS.map((q, i) => {
+          <ol className="lp-steps" aria-label={tab === 'ai' ? 'Applied AI lessons, in order' : 'Questions, in order'}>
+            {list.map((q, i) => {
               const s = standings[i]!;
               const words = wordsOf(s, q.steps.length);
               return (

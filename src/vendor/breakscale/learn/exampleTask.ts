@@ -131,7 +131,51 @@ export type Probe =
   /** Writes a store said were saved that its last restart lost, as the part reports. */
   | { readonly of: 'lostInLastCrash'; readonly node: string }
   /** A setting, as the inspector edits it. */
-  | { readonly of: 'setting'; readonly node: string; readonly field: NumericField };
+  | { readonly of: 'setting'; readonly node: string; readonly field: NumericField }
+  /**
+   * Archflow patch: one raw stat field off a node's snapshot reading (the
+   * applied-AI readouts: ttft/tpot means, KV occupancy, modelled failure,
+   * cost rates, FPR, leak rate …). Values are in the field's native units;
+   * lessons pick the fact/fig format to match. Booleans read as 1/0.
+   */
+  | { readonly of: 'stat'; readonly node: string; readonly field: StatField };
+
+/** NodeStats fields a lesson may read through the generic `stat` probe. */
+export type StatField =
+  | 'ttftMeanMs'
+  | 'tpotMeanMs'
+  | 'totalMeanMs'
+  | 'kvOccupancy'
+  | 'inTokRate'
+  | 'outTokRate'
+  | 'costRateUsd'
+  | 'modelledFailurePct'
+  | 'fprMeasured'
+  | 'leakRate'
+  | 'overRedactRate'
+  | 'redactedRate'
+  | 'scoredRate'
+  | 'traceRate'
+  | 'overheadMeanMs'
+  | 'tokenRate'
+  | 'meanMs'
+  | 'reviewedRate'
+  | 'escalatedRate'
+  | 'blockedRate'
+  | 'passedRate'
+  | 'reviewQueueRate'
+  | 'staleServes'
+  | 'budgetRejectRate'
+  | 'abuseBlockRate'
+  | 'admittedRate'
+  | 'throttledRate'
+  | 'authRejectRate'
+  | 'spentUsd'
+  | 'costPerRunUsd'
+  | 'driftScore'
+  | 'fitsOnGpus'
+  | 'inFlight'
+  | 'queued';
 
 /** A probe's value compared to a bound. Both bounds may be given. */
 export interface Cond {
@@ -150,6 +194,8 @@ export type TaskAction =
 export interface Fig {
   readonly probe: Probe;
   readonly label: string;
+  /** Archflow patch: display format for `stat` probes (native units). */
+  readonly format?: 'ms' | 'pct' | 'rate' | 'count';
 }
 
 export interface TaskStep {
@@ -379,6 +425,11 @@ export function probeValue(
       return topology.nodes.some((n) => n.id === probe.node && n.kind === 'replica')
         ? s.staleReadRate
         : null;
+    case 'stat': {
+      // Archflow patch: generic raw stat read (see Probe 'stat').
+      const v = (s as unknown as Record<string, unknown>)[probe.field];
+      return typeof v === 'boolean' ? (v ? 1 : 0) : typeof v === 'number' ? v : null;
+    }
     case 'shardAverage': {
       const list = s.shardUtilization;
       return list.length > 0 ? sum(list) / list.length : null;
@@ -594,6 +645,15 @@ export function figViews(
             : { label: f.label, value: `${v}`, unit: '', health: 'ok' },
         );
         break;
+      case 'stat': {
+        // Archflow patch: format follows the fig's declared native units.
+        const fmt = f.format ?? 'count';
+        if (fmt === 'ms') out.push({ label: f.label, ...split(formatMs(v)), health: 'ok' });
+        else if (fmt === 'pct') out.push({ label: f.label, ...split(formatPct(v)), health: 'ok' });
+        else if (fmt === 'rate') out.push({ label: f.label, value: formatRateBare(v), unit: '/s', health: 'ok' });
+        else out.push({ label: f.label, value: formatCount(Math.round(v)), unit: '', health: 'ok' });
+        break;
+      }
       default:
         out.push({
           label: f.label,

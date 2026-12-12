@@ -1,3 +1,4 @@
+import { AI_QUESTIONS } from './appliedAi';
 import { CHAT_APP } from './chatApp';
 import { HOTEL_RESERVATION } from './hotelReservation';
 import { MESSAGE_QUEUE } from './messageQueue';
@@ -27,12 +28,21 @@ export const QUESTIONS: readonly Question[] = [
   HOTEL_RESERVATION,
 ];
 
+/**
+ * Archflow patch: the applied-AI path is a second, separately-tabbed list in
+ * the same picker. Lookup spans both lists; course order for "next" runs
+ * through the classic questions first, then the AI path in its own order.
+ */
+export { AI_QUESTIONS };
+
+const ALL_QUESTIONS: readonly Question[] = [...QUESTIONS, ...AI_QUESTIONS];
+
 export function questionById(id: string | null | undefined): Question | undefined {
-  return id ? QUESTIONS.find((q) => q.id === id) : undefined;
+  return id ? ALL_QUESTIONS.find((q) => q.id === id) : undefined;
 }
 
 /** The question after this one in course order, or undefined after the last. */
 export function questionAfter(id: string): Question | undefined {
-  const i = QUESTIONS.findIndex((q) => q.id === id);
-  return i >= 0 ? QUESTIONS[i + 1] : undefined;
+  const i = ALL_QUESTIONS.findIndex((q) => q.id === id);
+  return i >= 0 ? ALL_QUESTIONS[i + 1] : undefined;
 }
