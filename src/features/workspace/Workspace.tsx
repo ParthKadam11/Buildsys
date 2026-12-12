@@ -618,6 +618,10 @@ export default function Workspace() {
     }));
   }, []);
 
+  const handleBsResize = useCallback((id: string, w: number, h: number) => {
+    useWorkspaceStore.getState().updateNode(id, (n) => ({ ...n, width: w, height: h }));
+  }, []);
+
   const handleBsMoveEnd = useCallback(() => {
     const base = dragBaselineRef.current;
     dragBaselineRef.current = null;
@@ -747,6 +751,7 @@ export default function Workspace() {
                     runKey={runKey}
                     onSelectionChange={handleBsSelection}
                     onMoveNode={handleBsMove}
+                    onResizeNode={handleBsResize}
                     onMoveStart={handleBsMoveStart}
                     onMoveEnd={handleBsMoveEnd}
                     onConnect={handleBsConnect}

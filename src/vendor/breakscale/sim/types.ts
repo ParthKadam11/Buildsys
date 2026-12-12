@@ -768,6 +768,9 @@ export interface SimNode {
   x: number;
   y: number;
   config: NodeConfig;
+  /** Archflow patch: persisted canvas size override (world px). Absent = kind default. */
+  w?: number;
+  h?: number;
 }
 
 export interface SimEdge {

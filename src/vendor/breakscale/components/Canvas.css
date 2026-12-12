@@ -868,6 +868,31 @@
   color: var(--text-dim);
 }
 
+/* Archflow patch: corner resize grip. Hit disc is always present (the
+   surface router claims presses on it); the visible bracket fades in on
+   hover/focus/selection only. */
+.cv-resize-hit {
+  fill: transparent;
+  cursor: nwse-resize;
+  pointer-events: all;
+}
+
+.cv-resize-grip {
+  fill: none;
+  stroke: var(--text-dim);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms ease;
+}
+
+.cv-node:hover .cv-resize-grip,
+.cv-node.is-selected .cv-resize-grip,
+.cv-node:focus-within .cv-resize-grip {
+  opacity: 1;
+}
+
 .cv-card-stat {
   min-width: 0;
   display: grid;

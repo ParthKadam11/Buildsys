@@ -60,6 +60,7 @@ interface AdapterProps {
   runKey?: number;
   onSelectionChange: (ids: ReadonlySet<string>) => void;
   onMoveNode: (id: string, x: number, y: number) => void;
+  onResizeNode?: (id: string, w: number, h: number) => void;
   onMoveStart?: () => void;
   onMoveEnd?: () => void;
   onConnect: (fromId: string, toId: string) => void;
@@ -311,6 +312,7 @@ export const BreakscaleAdapter = forwardRef<BreakscaleHandle, AdapterProps>(func
       selectedIds={props.selection}
       onSelectionChange={props.onSelectionChange}
       onMoveNode={props.onMoveNode}
+      onResizeNode={props.onResizeNode}
       onMoveStart={props.onMoveStart}
       onMoveEnd={props.onMoveEnd}
       onConnect={props.onConnect}

@@ -89,6 +89,8 @@ export function documentFromTopology(t: Topology, name: string): WorkspaceDocume
       id: n.id,
       type: "archflow",
       position: { x: Math.round(n.x * LESSON_X_STRETCH), y: Math.round(n.y * LESSON_Y_STRETCH) },
+      ...(n.w ? { width: n.w } : {}),
+      ...(n.h ? { height: n.h } : {}),
       data: {
         registryType: THEIRS_TO_OURS[n.kind] ?? "server",
         label: n.label,
@@ -403,7 +405,24 @@ export function buildTopology(document: WorkspaceDocument, options: TopologyOpti
     // Exact vendor settings carried by a design that came from a Breakscale
     // topology (a lesson, an example task). They win over every mapped field.
     if (cfg.bsConfig && typeof cfg.bsConfig === "object") Object.assign(config, cfg.bsConfig);
-    return { id: node.id, kind, label: node.data.label, x: node.position.x, y: node.position.y, config };
+    const sizeW =
+      typeof node.width === "number" && Number.isFinite(node.width)
+        ? Math.min(420, Math.max(192, Math.round(node.width)))
+        : undefined;
+    const sizeH =
+      typeof node.height === "number" && Number.isFinite(node.height)
+        ? Math.min(280, Math.max(88, Math.round(node.height)))
+        : undefined;
+    return {
+      id: node.id,
+      kind,
+      label: node.data.label,
+      x: node.position.x,
+      y: node.position.y,
+      config,
+      ...(sizeW ? { w: sizeW } : {}),
+      ...(sizeH ? { h: sizeH } : {}),
+    };
   });
 
   const topology: Topology = {
