@@ -696,6 +696,13 @@ interface Readout {
   primary: Cell;
   a: Cell;
   b: Cell;
+  /**
+   * Archflow patch: optional component-specific stat chips for the drawer.
+   * Kinds whose lesson-critical numbers are not the generic footer stats
+   * (token rates, KV %, modelled failure, $/s …) carry them here so the
+   * card shows its own numbers instead of irrelevant generic ones.
+   */
+  chips?: readonly { label: string; value: string }[];
   /** 0..1. Drives the meter width and the health band. */
   load: number;
   /** Health of the primary metric specifically. */
@@ -1283,17 +1290,29 @@ export function readoutFor(
     }
 
     /* The recall slider read backwards: measured cost per query. */
-    case 'vectordb':
+    case 'vectordb': {
+      // Archflow patch: index size, recall target and the memory bill —
+      // the numbers a Vector DB actually trades in.
+      const k = cfg.indexSizeK ?? 1000;
+      const dims = cfg.vectorDims ?? 1536;
+      const tierF = cfg.quantizationTier === 'binary' ? 1 / 32 : cfg.quantizationTier === 'scalar8' ? 0.25 : 1;
+      const gb = (k * 1000 * dims * 4 * tierF) / 1e9;
       return {
         primary: { value: formatMs(s.queryCostMs), label: 'query' },
         a: { value: formatPct(util), label: 'busy' },
         b: { value: formatRate(s.throughput), label: 'served' },
+        chips: [
+          { label: 'index', value: k >= 1000 ? `${Math.round((k / 1000) * 10) / 10}M` : `${k}k` },
+          { label: 'recall', value: `${Math.round((cfg.recallTarget ?? 0.9) * 100)}%` },
+          { label: 'memory', value: `${gb >= 10 ? Math.round(gb) : gb.toFixed(1)}GB` },
+        ],
         load: util,
         health: healthOfLoad(util),
         spark: s.queryCostMs ?? 0,
         sparkUnit: false,
         losing,
       };
+    }
 
     /* Strip kind: the partition strip carries the spread; `a` is the single
        cell beside the primary. Lag against retention is the meter, and a
@@ -1582,6 +1601,10 @@ export function readoutFor(
         primary: { value: formatRate(scored), label: 'scored' },
         a: { value: formatPct(sampled / 100), label: 'sampled' },
         b: { value: cost.toFixed(3), label: '$/s' },
+        chips: [
+          { label: 'tok/eval', value: formatCount(cfg.tokensPerEval ?? 1000) },
+          { label: 'judge', value: formatMs(cfg.judgeMsPerEval ?? 0) },
+        ],
         load: util,
         health: healthOfLoad(util),
         spark: scored,
@@ -1598,6 +1621,10 @@ export function readoutFor(
         primary: { value: formatRate(blocked), label: 'blocked' },
         a: { value: formatPct(fpr), label: 'FPR' },
         b: { value: formatRate(passed), label: 'passed' },
+        chips: [
+          { label: 'review/s', value: formatRate(s.reviewQueueRate ?? 0) },
+          { label: 'caught/s', value: formatRate(Math.max(0, blocked - (s.reviewQueueRate ?? 0))) },
+        ],
         load: fpr,
         health: fpr > 0.2 ? 'danger' : blocked > 0 ? 'warn' : 'ok',
         spark: blocked,
@@ -1614,6 +1641,7 @@ export function readoutFor(
         primary: { value: formatPct(leak), label: 'leak' },
         a: { value: formatRate(redacted), label: 'redacted' },
         b: { value: formatPct(over), label: 'over-redact' },
+        chips: [{ label: 'passed/s', value: formatRate(s.passedRate ?? 0) }],
         load: util,
         health: leak > 0.05 ? 'danger' : leak > 0 ? 'warn' : healthOfLoad(util),
         spark: leak,
@@ -1625,15 +1653,22 @@ export function readoutFor(
     case 'inference': {
       const tpot = s.tpotMeanMs ?? 0;
       const ttft = s.ttftMeanMs ?? 0;
-      const tok = (s.outTokRate ?? 0) + (s.inTokRate ?? 0);
       const kv = s.kvOccupancy ?? util;
       const stream = cfg.streamOutput === true;
+      const cost = s.costRateUsd ?? 0;
       return {
         primary: stream
           ? { value: formatMs(ttft), label: 'first token' }
           : { value: formatMs(tpot), label: 'TPOT' },
-        a: { value: formatMs(ttft), label: 'TTFT' },
-        b: { value: formatRate(tok), label: 'tok/s' },
+        a: stream
+          ? { value: formatMs(tpot), label: 'TPOT' }
+          : { value: formatMs(ttft), label: 'TTFT' },
+        b: { value: formatRate(s.outTokRate ?? 0), label: 'out tok/s' },
+        chips: [
+          { label: 'in tok/s', value: formatRate(s.inTokRate ?? 0) },
+          { label: '$/s', value: cost > 0 ? cost.toFixed(3) : '$0' },
+          { label: 'total', value: formatMs(s.totalMeanMs ?? 0) },
+        ],
         load: kv,
         health: s.fitsOnGpus === false ? 'danger' : healthOfLoad(kv),
         spark: tpot,
@@ -1650,6 +1685,10 @@ export function readoutFor(
         primary: { value: formatRate(embedded), label: 'embedded' },
         a: { value: formatRate(tok), label: 'tok/s' },
         b: { value: cost.toFixed(3), label: '$/s' },
+        chips: [
+          { label: 'dims', value: formatCount(cfg.dims ?? 1536) },
+          { label: 'tok/req', value: formatCount(cfg.tokensPerRequest ?? 500) },
+        ],
         load: util,
         health: healthOfLoad(util),
         spark: embedded,
@@ -1664,6 +1703,10 @@ export function readoutFor(
         primary: { value: formatPct(fail), label: 'fail est' },
         a: { value: formatRate(s.throughput), label: 'served' },
         b: { value: formatCount(s.queued), label: 'waiting' },
+        chips: [
+          { label: 'mode', value: cfg.retrieverMode === 'dense' ? 'dense' : 'hybrid' },
+          { label: 'ctx', value: cfg.contextualEmbeddings === false ? 'off' : 'on' },
+        ],
         load: util,
         health: healthOfLoad(util),
         spark: fail,
@@ -1677,6 +1720,10 @@ export function readoutFor(
         primary: { value: formatCount(backlog), label: 'waiting' },
         a: { value: formatRate(s.reviewedRate ?? s.throughput), label: 'reviewed' },
         b: { value: formatPct(util), label: 'busy' },
+        chips: [
+          { label: 'reviewers', value: formatCount((cfg.capacity ?? 5) * (s.instances ?? cfg.instances ?? 1)) },
+          { label: 'escalated/s', value: formatRate(s.escalatedRate ?? 0) },
+        ],
         load: util,
         health: healthOfLoad(util),
         spark: backlog,
@@ -1689,6 +1736,10 @@ export function readoutFor(
         primary: { value: formatCount(s.inFlight), label: 'jobs' },
         a: { value: `$${(s.costPerRunUsd ?? 0).toFixed(2)}`, label: 'run' },
         b: { value: formatRate(s.throughput * 3600), label: 'jobs/hr' },
+        chips: [
+          { label: 'epochs', value: formatCount(cfg.epochs ?? 3) },
+          { label: 'premium', value: `${cfg.inferencePremiumPct ?? 50}%` },
+        ],
         load: util,
         health: healthOfLoad(util),
         spark: s.inFlight,
@@ -1702,6 +1753,13 @@ export function readoutFor(
         primary: { value: formatMs(mean), label: 'ms/query' },
         a: { value: formatCount(cfg.candidates ?? 150), label: 'candidates' },
         b: { value: formatRate(s.throughput), label: 'scored' },
+        chips: [
+          {
+            label: '$/query',
+            value: s.throughput > 0 ? `$${((s.costRateUsd ?? 0) / s.throughput).toFixed(4)}` : '-',
+          },
+          { label: 'keep', value: formatCount(cfg.keepTopK ?? 20) },
+        ],
         load: util,
         health: healthOfLoad(util),
         spark: mean,
@@ -3597,7 +3655,8 @@ export const NodeView = memo(function NodeView({
   const full = detail === 2;
   const canExpand = full && readout !== null;
   const open = expanded && canExpand;
-  const bodyH = open ? NODE_H + DRAWER_H : NODE_H;
+  const drawerH = DRAWER_H + (readout?.chips?.length ? 28 : 0);
+  const bodyH = open ? NODE_H + drawerH : NODE_H;
   const toggleRef = useRef<SVGGElement>(null);
   const toggle = useCallback(() => {
     const hadFocus = document.activeElement === toggleRef.current;
@@ -3774,7 +3833,7 @@ export const NodeView = memo(function NodeView({
         </foreignObject>
       )}
       {foActive && open && readout && (
-        <foreignObject x={0} y={NODE_H} width={NODE_W} height={DRAWER_H} className="cv-node-fo" aria-hidden="true">
+        <foreignObject x={0} y={NODE_H} width={NODE_W} height={drawerH} className="cv-node-fo" aria-hidden="true">
           <div className="cv-drawer">
             <div className="cv-drawer-trend" />
             <div className="cv-card-secondary">
@@ -3789,6 +3848,16 @@ export const NodeView = memo(function NodeView({
                 <span className="cv-cap">{readout.b.label}</span>
               </span>
             </div>
+            {readout.chips && readout.chips.length > 0 && (
+              <div className="cv-card-chips">
+                {readout.chips.map((chip) => (
+                  <span className="cv-chip" key={chip.label}>
+                    <span className="cv-chip-val">{chip.value}</span>
+                    <span className="cv-chip-cap">{chip.label}</span>
+                  </span>
+                ))}
+              </div>
+            )}
             {stats && (
                   <div className="cv-card-foot">
                     <span className="cv-card-stat is-util">

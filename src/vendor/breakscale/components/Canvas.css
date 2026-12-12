@@ -831,6 +831,43 @@
   overflow: hidden;
 }
 
+/* Archflow patch: per-component stat chips (see Readout.chips). */
+.cv-card-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.cv-chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  padding: 2px 7px;
+  border: var(--bw) solid var(--border-strong);
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  white-space: nowrap;
+}
+
+.cv-chip-val {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-num);
+  line-height: 1.25;
+  color: var(--text);
+}
+
+.cv-chip-cap {
+  font-family: var(--sans);
+  font-size: var(--fs-label);
+  font-weight: var(--fw-med);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+
 .cv-card-stat {
   min-width: 0;
   display: grid;
