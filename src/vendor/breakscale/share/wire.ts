@@ -275,6 +275,19 @@ const FIELDS = [
   'inputPricePer1M',
   'outputPricePer1M',
   'gpuHourUsd',
+  'promptVersion',
+  'promptCacheTtlSec',
+  'promptFetchMs',
+  'modelVersionPin',
+  'streamOutput',
+  'pricingMode',
+  'deadlineHours',
+  'enforceSchema',
+  'prefixCacheHitPct',
+  'cacheTtlSec',
+  'cacheReadMultiplier',
+  'cacheWriteMultiplier',
+  'minCacheableTokens',
 ] as const satisfies readonly ConfigField[];
 
 /** Every field the wire can carry; exported so a test can prove it is complete. */
@@ -418,7 +431,7 @@ const SCHEMA: Record<NodeKind, readonly ConfigField[]> = {
   evals: ['sampleRate', 'tokensPerEval', 'judgeMsPerEval', 'judgePricePer1M', ...COMMON, ...CORRECTNESS],
   guardrail: ['attackShare', 'detection', 'falsePositive', ...COMMON],
   redactor: ['entitiesPerRequest', 'detectionRecall', 'overRedact', 'tokensApprox', 'msPerToken', 'vaultEnabled', ...COMMON, ...CORRECTNESS],
-  inference: ['inferenceMode', 'modelCard', 'precision', 'gpuTier', 'promptTokens', 'outputTokens', 'kvPoolGiB', 'maxBatchSeqs', 'mfuPct', 'speculativeDraft', 'hostedLatencyMs', 'inputPricePer1M', 'outputPricePer1M', 'gpuHourUsd', ...COMMON, ...CORRECTNESS],
+  inference: ['inferenceMode', 'modelCard', 'precision', 'gpuTier', 'promptTokens', 'outputTokens', 'kvPoolGiB', 'maxBatchSeqs', 'mfuPct', 'speculativeDraft', 'hostedLatencyMs', 'inputPricePer1M', 'outputPricePer1M', 'gpuHourUsd', 'promptVersion', 'promptCacheTtlSec', 'promptFetchMs', 'modelVersionPin', 'streamOutput', 'pricingMode', 'deadlineHours', 'enforceSchema', 'prefixCacheHitPct', 'cacheTtlSec', 'cacheReadMultiplier', 'cacheWriteMultiplier', 'minCacheableTokens', ...COMMON, ...CORRECTNESS],
 };
 
 /** Per-kind schema; exported for the size benchmark and its tests. */

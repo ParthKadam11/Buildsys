@@ -258,6 +258,19 @@ export function buildTopology(document: WorkspaceDocument, options: TopologyOpti
       if (typeof cfg.inputPricePer1M === "number") config.inputPricePer1M = cfg.inputPricePer1M;
       if (typeof cfg.outputPricePer1M === "number") config.outputPricePer1M = cfg.outputPricePer1M;
       if (typeof cfg.gpuHourUsd === "number") config.gpuHourUsd = cfg.gpuHourUsd;
+      if (typeof cfg.promptVersion === "string") config.promptVersion = cfg.promptVersion;
+      if (typeof cfg.promptCacheTtlSec === "number") config.promptCacheTtlSec = cfg.promptCacheTtlSec;
+      if (typeof cfg.promptFetchMs === "number") config.promptFetchMs = cfg.promptFetchMs;
+      if (typeof cfg.modelVersionPin === "string") config.modelVersionPin = cfg.modelVersionPin;
+      if (typeof cfg.streamOutput === "boolean") config.streamOutput = cfg.streamOutput;
+      if (cfg.pricingMode === "interactive" || cfg.pricingMode === "batch") config.pricingMode = cfg.pricingMode;
+      if (typeof cfg.deadlineHours === "number") config.deadlineHours = cfg.deadlineHours;
+      if (typeof cfg.enforceSchema === "boolean") config.enforceSchema = cfg.enforceSchema;
+      if (typeof cfg.prefixCacheHitPct === "number") config.prefixCacheHitPct = cfg.prefixCacheHitPct;
+      if (typeof cfg.cacheTtlSec === "number") config.cacheTtlSec = cfg.cacheTtlSec;
+      if (typeof cfg.cacheReadMultiplier === "number") config.cacheReadMultiplier = cfg.cacheReadMultiplier;
+      if (typeof cfg.cacheWriteMultiplier === "number") config.cacheWriteMultiplier = cfg.cacheWriteMultiplier;
+      if (typeof cfg.minCacheableTokens === "number") config.minCacheableTokens = cfg.minCacheableTokens;
       if (config.inferenceMode === "hosted") config.serviceMs = Math.max(0, config.hostedLatencyMs ?? 800);
       else config.serviceMs = 0;
     }

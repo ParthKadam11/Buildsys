@@ -1328,4 +1328,64 @@ describe("more reliability and pattern behaviours", () => {
     expect(snap.nodes.inf?.totalCompleted ?? 0).toBeGreaterThan(40);
     expect(snap.nodes.inf?.queued ?? 0).toBe(0);
   });
+
+  it("inference: prompt fetch surcharge only on a cache miss", () => {
+    const miss = liveSnap(
+      doc(
+        [node("client", "c"), withConfig(node("inference-service", "inf", 200), { promptTokens: 32, outputTokens: 0, promptFetchMs: 80, promptCacheTtlSec: 0, maxBatchSeqs: 1 })],
+        [["c", "inf"]],
+      ),
+      opts({ trafficRps: 4, durationSec: 6 }),
+    );
+    const hit = liveSnap(
+      doc(
+        [node("client", "c"), withConfig(node("inference-service", "inf", 200), { promptTokens: 32, outputTokens: 0, promptFetchMs: 0, promptCacheTtlSec: 3600, maxBatchSeqs: 1 })],
+        [["c", "inf"]],
+      ),
+      opts({ trafficRps: 4, durationSec: 6 }),
+    );
+    expect((miss.nodes.inf?.p50 ?? 0) - (hit.nodes.inf?.p50 ?? 0)).toBeGreaterThan(40);
+  });
+
+  it("inference: batch pricing is half of interactive for the same tokens", () => {
+    const mk = (mode: string) =>
+      liveSnap(
+        doc(
+          [node("client", "c"), withConfig(node("inference-service", "inf", 200), { pricingMode: mode, inputPricePer1M: 10, outputPricePer1M: 20, promptTokens: 100, outputTokens: 50 })],
+          [["c", "inf"]],
+        ),
+        opts({ trafficRps: 8, durationSec: 8 }),
+      ).nodes.inf?.costRateUsd ?? 0;
+    const interactive = mk("interactive");
+    const batch = mk("batch");
+    expect(interactive).toBeGreaterThan(0);
+    expect(batch / interactive).toBeGreaterThan(0.45);
+    expect(batch / interactive).toBeLessThan(0.55);
+  });
+
+  it("inference: stream on swaps the primary readout to TTFT", async () => {
+    const { readoutFor } = await import("../../vendor/breakscale/components/Canvas");
+    const { defaultConfig } = await import("../../vendor/breakscale/sim/presets");
+    const snap = liveSnap(
+      doc(
+        [node("client", "c"), withConfig(node("inference-service", "inf", 200), { streamOutput: true, promptTokens: 64, outputTokens: 8 })],
+        [["c", "inf"]],
+      ),
+      opts({ trafficRps: 4, durationSec: 6 }),
+    );
+    const cfg = { ...defaultConfig("inference"), streamOutput: true };
+    const out = readoutFor("inference", snap.nodes.inf!, cfg);
+    expect(out.primary.label).toBe("first token");
+  });
+
+  it("inference: prefix hit 100% zeros the prefill term", () => {
+    const snap = liveSnap(
+      doc(
+        [node("client", "c"), withConfig(node("inference-service", "inf", 200), { promptTokens: 4096, outputTokens: 0, prefixCacheHitPct: 100, promptFetchMs: 0, maxBatchSeqs: 1 })],
+        [["c", "inf"]],
+      ),
+      opts({ trafficRps: 4, durationSec: 6 }),
+    );
+    expect(snap.nodes.inf?.ttftMeanMs ?? 99).toBeLessThan(1);
+  });
 });

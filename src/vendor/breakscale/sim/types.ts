@@ -599,6 +599,19 @@ export interface NodeConfig {
   inputPricePer1M?: number;
   outputPricePer1M?: number;
   gpuHourUsd?: number;
+  promptVersion?: string;
+  promptCacheTtlSec?: number;
+  promptFetchMs?: number;
+  modelVersionPin?: string;
+  streamOutput?: boolean;
+  pricingMode?: 'interactive' | 'batch';
+  deadlineHours?: number;
+  enforceSchema?: boolean;
+  prefixCacheHitPct?: number;
+  cacheTtlSec?: number;
+  cacheReadMultiplier?: number;
+  cacheWriteMultiplier?: number;
+  minCacheableTokens?: number;
 
   /* ---- db: write lock contention ------------------------------------- *
    * Reads share the slot pool freely. Writes also contend with each other:
@@ -1447,6 +1460,8 @@ export interface NodeStats {
   inTokRate?: number;
   outTokRate?: number;
   kvOccupancy?: number;
+  totalMeanMs?: number;
+  staleServes?: number;
 }
 
 /** End-to-end results measured at the client. */

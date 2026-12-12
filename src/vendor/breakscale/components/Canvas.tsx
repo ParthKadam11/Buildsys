@@ -1627,8 +1627,11 @@ export function readoutFor(
       const ttft = s.ttftMeanMs ?? 0;
       const tok = (s.outTokRate ?? 0) + (s.inTokRate ?? 0);
       const kv = s.kvOccupancy ?? util;
+      const stream = cfg.streamOutput === true;
       return {
-        primary: { value: formatMs(tpot), label: 'TPOT' },
+        primary: stream
+          ? { value: formatMs(ttft), label: 'first token' }
+          : { value: formatMs(tpot), label: 'TPOT' },
         a: { value: formatMs(ttft), label: 'TTFT' },
         b: { value: formatRate(tok), label: 'tok/s' },
         load: kv,

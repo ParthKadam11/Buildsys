@@ -180,6 +180,8 @@ interface InfExt {
   head: number;
   activeKv: number;
   activeSeqs: number;
+  promptCachedAt: number;
+  promptVersionSeen: string;
 }
 
 function infExt(state: NodeStateLike): InfExt {
@@ -232,17 +234,37 @@ function startInf(
   ext.activeSeqs++;
   if (!hosted(state)) ext.activeKv += kvNeed(state);
 
-  const prompt = Math.max(0, num(state.config.promptTokens, 1000));
+    const prompt = Math.max(0, num(state.config.promptTokens, 1000));
   const outTok = Math.max(0, num(state.config.outputTokens, 500));
   const mfu = Math.max(0.01, num(state.config.mfuPct, 40) / 100);
+  const hitRoll = ctx.roll();
+  const missRoll = ctx.roll();
+  const hitPct = clamp01(num(state.config.prefixCacheHitPct, 0) / 100);
+  const cacheHit = hitRoll < hitPct;
+  const ttlMs = Math.max(0, num(state.config.promptCacheTtlSec, 60)) * 1000;
+  const version = String(state.config.promptVersion ?? '@latest');
+  const fetchMs = Math.max(0, num(state.config.promptFetchMs, 39));
+  const cachedFresh = ctx.now - ext.promptCachedAt <= ttlMs && ext.promptVersionSeen === version;
+  if (!cachedFresh && missRoll < 1) {
+    if (fetchMs > 0) ctx.addServiceDelay(req, fetchMs);
+    ext.promptCachedAt = ctx.now;
+    if (ext.promptVersionSeen && ext.promptVersionSeen !== version) {
+      ctx.countCustom(state, 'staleServes', 1);
+    }
+    ext.promptVersionSeen = version;
+  } else if (ext.promptVersionSeen && ext.promptVersionSeen !== version) {
+    ctx.countCustom(state, 'staleServes', 1);
+  }
   if (hosted(state)) {
     ctx.countCustom(state, 'ttftMs', Math.max(0, num(state.config.hostedLatencyMs, 800)));
     ctx.countCustom(state, 'tpotMs', 0);
+    ctx.countCustom(state, 'totalMs', Math.max(0, num(state.config.hostedLatencyMs, 800)));
   } else {
     const card = cardOf(state);
     const precision = precOf(state);
     const tier = tierOf(state);
-    const prefillMs = prefillSeconds(card, prompt, tier, precision, mfu) * 1000;
+    let prefillMs = prefillSeconds(card, prompt, tier, precision, mfu) * 1000;
+    prefillMs *= 1 - (cacheHit ? 1 : 0);
     const kv = kvBytesPerToken(card);
     const batch = Math.max(1, ext.activeSeqs);
     let tpotMs =
@@ -253,6 +275,7 @@ function startInf(
     ctx.addServiceDelay(req, prefillMs + outTok * tpotMs);
     ctx.countCustom(state, 'ttftMs', prefillMs);
     ctx.countCustom(state, 'tpotMs', tpotMs);
+    ctx.countCustom(state, 'totalMs', prefillMs + outTok * tpotMs);
   }
   ctx.countCustom(state, 'starts', 1);
   ctx.countCustom(state, 'inTokens', prompt);
@@ -294,7 +317,15 @@ const inference: ComponentBehaviour = {
   pump: 'none',
   creditsJoinCompletion: true,
 
-  initState: (): InfExt => ({ busy: 0, queue: [], head: 0, activeKv: 0, activeSeqs: 0 }),
+  initState: (): InfExt => ({
+    busy: 0,
+    queue: [],
+    head: 0,
+    activeKv: 0,
+    activeSeqs: 0,
+    promptCachedAt: -1e12,
+    promptVersionSeen: '',
+  }),
 
   onDiscard(ctx, state) {
     const ext = infExt(state);
@@ -348,8 +379,22 @@ const inference: ComponentBehaviour = {
     stats.outTokRate = ctx.counterRate(state, 'outTokens');
     const inn = stats.inTokRate ?? 0;
     const out = stats.outTokRate ?? 0;
-    stats.costRateUsd =
+    let cost =
       (inn * num(state.config.inputPricePer1M, 0) + out * num(state.config.outputPricePer1M, 0)) / 1e6;
+    if (!hosted(state) && num(state.config.prefixCacheHitPct, 0) > 0) {
+      const hit = clamp01(num(state.config.prefixCacheHitPct, 0) / 100);
+      const readM = num(state.config.cacheReadMultiplier, 0.1);
+      const writeM = num(state.config.cacheWriteMultiplier, 1.25);
+      const inPrice = num(state.config.inputPricePer1M, 0);
+      cost =
+        (inn * inPrice * (hit * readM + (1 - hit) * writeM) +
+          out * num(state.config.outputPricePer1M, 0)) /
+        1e6;
+    }
+    if (state.config.pricingMode === 'batch') cost *= 0.5;
+    stats.costRateUsd = cost;
+    stats.totalMeanMs = started > 0 ? ctx.counterRate(state, 'totalMs') / started : 0;
+    stats.staleServes = ctx.counterRate(state, 'staleServes');
     stats.kvOccupancy = hosted(state) ? 0 : ext.activeKv / Math.max(1, kvCap(ctx, state));
   },
 };

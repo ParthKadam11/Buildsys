@@ -1627,6 +1627,16 @@ function ConfigFields({ schemaKey, config, onChange, kind }: { schemaKey: string
         {numField("inputPricePer1M", "Input price", "$/1M", 0, 1000, 0, "0 = unpriced.")}
         {numField("outputPricePer1M", "Output price", "$/1M", 0, 1000, 0, "0 = unpriced.")}
         {numField("gpuHourUsd", "GPU hour", "$", 0, 100, 0, "0 = unpriced. Snapshots live in learning, not as defaults.")}
+        {numField("promptFetchMs", "Prompt fetch", "ms", 0, 5000, 39, "Measured Langfuse uncached fetch mean 39 ms / p99 69 ms.")}
+        {numField("promptCacheTtlSec", "Prompt cache TTL", "s", 0, 3600, 60, "Langfuse vendor-stated default 60 s.")}
+        {numField("prefixCacheHitPct", "Prefix cache hit", "%", 0, 100, 0, "Prefill term × (1 − hit). Provider-named list mechanics.")}
+        {numField("cacheReadMultiplier", "Cache read ×", undefined, 0, 2, 0.1, "Anthropic list: cached read 0.1×.")}
+        {numField("cacheWriteMultiplier", "Cache write ×", undefined, 0, 3, 1.25, "Anthropic list: 5-min write 1.25×.")}
+        {numField("minCacheableTokens", "Min cacheable", "tok", 0, 100000, 0, "Provider minimum, unmeasured here.")}
+        <SelectField label="Pricing" value={str("pricingMode", "interactive")} options={[{ label: "Interactive", value: "interactive" }, { label: "Batch ×0.5", value: "batch" }]} onValueChange={(v) => onChange("pricingMode", v)} hint="Batch multiplies cost counters ×0.5 (OpenAI + Anthropic docs)." />
+        {numField("deadlineHours", "Batch deadline", "h", 1, 72, 24, "Measured 24 h expiry.")}
+        <SelectField label="Stream output" value={config.streamOutput === true ? "on" : "off"} options={[{ label: "Off", value: "off" }, { label: "On", value: "on" }]} onValueChange={(v) => onChange("streamOutput", v === "on")} hint="On: card primary becomes TTFT. Overhead 0, unmeasured." />
+        <SelectField label="Enforce schema" value={config.enforceSchema === true ? "on" : "off"} options={[{ label: "Off", value: "off" }, { label: "On", value: "on" }]} onValueChange={(v) => onChange("enforceSchema", v === "on")} hint="Zero duration delta — compile latency unmeasured. Citations + schema can 400 at Anthropic." />
         {capacityFields(true)}
         {queueField()}
       </div>

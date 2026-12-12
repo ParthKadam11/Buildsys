@@ -701,6 +701,19 @@ function baseConfig(kind: NodeKind): Omit<NodeConfig, keyof typeof EXTRA_DEFAULT
         inputPricePer1M: 0,
         outputPricePer1M: 0,
         gpuHourUsd: 0,
+        promptVersion: '@latest',
+        promptCacheTtlSec: 60,
+        promptFetchMs: 39,
+        modelVersionPin: '@champion',
+        streamOutput: false,
+        pricingMode: 'interactive',
+        deadlineHours: 24,
+        enforceSchema: false,
+        prefixCacheHitPct: 0,
+        cacheTtlSec: 300,
+        cacheReadMultiplier: 0.1,
+        cacheWriteMultiplier: 1.25,
+        minCacheableTokens: 0,
       };
     default:
       return {
