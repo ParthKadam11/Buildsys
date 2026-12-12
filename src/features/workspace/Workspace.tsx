@@ -914,13 +914,13 @@ export default function Workspace() {
                         <span className="transport-label">Goodput</span>
                         <strong className="code-value">{simMetrics ? <>{Math.round(simMetrics.goodputRps)}<span className="transport-unit">/s</span></> : "-"}</strong>
                       </span>
-                      <span className="transport-metric" title="Share of requests that fail or time out">
+                      <span className="transport-metric" title="Share of requests failing or timing out right now. Amber over 1%, red over 5% - some designs run 1-2% errors by design.">
                         <span className="transport-label">Failing</span>
-                        <strong className="code-value" data-alert={!!simMetrics && simMetrics.errorRate > 0.01}>{simMetrics ? `${(simMetrics.errorRate * 100).toFixed(1)}%` : "-"}</strong>
+                        <strong className="code-value" data-alert={simMetrics ? (simMetrics.errorRate > 0.05 ? "true" : simMetrics.errorRate > 0.01 ? "warn" : undefined) : undefined}>{simMetrics ? `${(simMetrics.errorRate * 100).toFixed(1)}%` : "-"}</strong>
                       </span>
-                      <span className="transport-metric" title="Requests lost per second">
+                      <span className="transport-metric" title="Requests lost per second right now (offered minus goodput, windowed - it clears when the run recovers)">
                         <span className="transport-label">Lost</span>
-                        <strong className="code-value" data-alert={!!simMetrics && simMetrics.totalFailed > 0}>{simMetrics ? <>{Math.round(simMetrics.totalFailed / Math.max(0.1, simMetrics.timeMs / 1000))}<span className="transport-unit">/s</span></> : "-"}</strong>
+                        <strong className="code-value" data-alert={simMetrics ? (simMetrics.errorRate > 0.05 ? "true" : simMetrics.errorRate > 0.01 ? "warn" : undefined) : undefined}>{simMetrics ? <>{Math.round(simMetrics.lostRps)}<span className="transport-unit">/s</span></> : "-"}</strong>
                       </span>
                       <span className="transport-metric" title="Simulation elapsed time">
                         <span className="transport-label">Time</span>
@@ -1105,7 +1105,7 @@ export default function Workspace() {
                         <TabsTab value="simulation">Simulation</TabsTab>
                         <TabsTab value="what-happened">
                           What happened
-                          {whatHappened.unseen ? <span className="wh2-badge" aria-hidden="true" /> : null}
+                          {whatHappened.unseen ? <span className="wh2-badge" data-level={whatHappened.level ?? undefined} aria-hidden="true" /> : null}
                           {whatHappened.unseen ? <span className="sr-only">, new lines</span> : null}
                         </TabsTab>
                         <TabsIndicator />

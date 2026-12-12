@@ -33,6 +33,9 @@ export interface SimMetrics {
   timeMs: number;
   p95: number;
   goodputRps: number;
+  offeredRps: number;
+  /** Windowed lost rate (offered − goodput), not a lifetime average. */
+  lostRps: number;
   errorRate: number;
   totalRequests: number;
   totalFailed: number;
@@ -116,6 +119,8 @@ export const SimAdapter = forwardRef<SimHandle, AdapterProps>(function SimAdapte
       timeMs: next.system.timeMs,
       p95: next.system.p95,
       goodputRps: next.system.goodputRps,
+      offeredRps: next.system.offeredRps,
+      lostRps: Math.max(0, next.system.offeredRps - next.system.goodputRps),
       errorRate: next.system.errorRate,
       totalRequests: next.system.totalRequests,
       totalFailed: next.system.totalFailed,

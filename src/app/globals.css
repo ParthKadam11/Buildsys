@@ -1819,7 +1819,7 @@ kbd,
 .fp-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--color-text-secondary); }
 .fp-dot[data-kind="problem"] { background: var(--color-danger); }
 .fp-dot[data-kind="healthy"] { background: var(--color-success); }
-.fp-dot[data-kind="on-purpose"] { background: var(--color-warning); }
+/* on-purpose and idle stay neutral: working as designed is not an alarm. */
 .fp-text { margin-block-start: 6px; }
 .fp-lead { margin: 0; font-size: 0.8125rem; line-height: 1.45; color: var(--color-text-primary); font-variant-numeric: tabular-nums; }
 .fp-more { margin: 4px 0 0; font-size: 0.8125rem; line-height: 1.45; color: var(--color-text-secondary); font-variant-numeric: tabular-nums; }
@@ -1836,8 +1836,11 @@ kbd,
   margin-inline-start: 7px;
   vertical-align: 2px;
   border-radius: 50%;
-  background: var(--color-danger);
+  /* Amber for unseen causes (things done to the system, often on purpose);
+     red only when requests are actually failing loudly. */
+  background: var(--color-warning);
 }
+.wh2-badge[data-level="loud"] { background: var(--color-danger); }
 .wh2-earlier { margin: 0 0 var(--space-2); font-size: 0.75rem; line-height: 1.45; color: var(--color-text-secondary); }
 .wh2-list { display: grid; margin: 0; padding: 0; list-style: none; }
 .wh2-row {
@@ -2006,6 +2009,7 @@ kbd,
 .transport-metric { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; white-space: nowrap; }
 .transport-metric strong { display: inline-block; min-width: 6ch; font-size: 0.9375rem; font-weight: 600; line-height: 1.25; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .transport-metric strong[data-alert="true"] { color: var(--color-danger); }
+.transport-metric strong[data-alert="warn"] { color: var(--color-warning); }
 .transport-unit { margin-inline-start: 2px; color: var(--color-text-secondary); font-size: 0.6875rem; font-weight: 500; }
 
 .transport-controls { display: flex; flex: 0 0 auto; align-items: center; gap: 6px; }

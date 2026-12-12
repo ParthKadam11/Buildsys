@@ -3,6 +3,8 @@ import { Engine } from "../../vendor/sim/sim/engine";
 import { defaultConfig } from "../../vendor/sim/sim/presets";
 import type { Topology } from "../../vendor/sim/sim/types";
 import { findBottleneck } from "../../vendor/sim/learn/bottleneck";
+import { firstLoud, unseenLevel } from "./useWhatHappened";
+import type { TimelineEvent } from "../../vendor/sim/learn/timeline";
 import { Timeline, firstAttention } from "../../vendor/sim/learn/timeline";
 
 /**
@@ -40,6 +42,28 @@ function run(topology: Topology, seconds: number, inject?: (engine: Engine) => v
   }
   return { engine, snapshot, timeline };
 }
+
+describe("unseen severity (badge colour and dock surfacing)", () => {
+  const line = (id: number, tone: TimelineEvent["tone"], loud = false): TimelineEvent =>
+    ({ id, atMs: id * 1000, text: `line ${id}`, tone, loud });
+  const lines = [line(1, "change"), line(2, "cause"), line(3, "better")];
+
+  it("a deliberate fault is a cause, not an emergency", () => {
+    expect(unseenLevel(lines, 1)).toBe("cause");
+    expect(firstLoud(lines, 1)).toBeNull();
+  });
+
+  it("loud trouble outranks causes and surfaces the tab", () => {
+    const withLoud = [...lines, line(4, "trouble", true)];
+    expect(unseenLevel(withLoud, 1)).toBe("loud");
+    expect(firstLoud(withLoud, 1)?.id).toBe(4);
+  });
+
+  it("seen lines are neither", () => {
+    expect(unseenLevel(lines, 3)).toBeNull();
+    expect(firstLoud(lines, 3)).toBeNull();
+  });
+});
 
 describe("what happened + find the problem backends", () => {
   it("narrates overload and names the holding-back part", () => {

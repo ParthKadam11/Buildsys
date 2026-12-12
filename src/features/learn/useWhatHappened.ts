@@ -19,8 +19,31 @@ export interface WhatHappenedFeed {
   readonly dropped: number;
   /** Attention-worthy lines not yet seen while this tab was showing. */
   readonly unseen: boolean;
+  /**
+   * How bad the unseen lines are: "loud" when requests are failing,
+   * refusing or giving up right now (red badge, dock surfaces itself);
+   * "cause" for things done to the system - faults and cuts, often
+   * deliberate experiments (amber badge, no dock switch).
+   */
+  readonly level: "loud" | "cause" | null;
   /** Newest attention line, for the always-mounted status announcer. */
   readonly announcement: { readonly key: number; readonly text: string } | null;
+}
+
+/** Severity of the lines after `seenId`: loud trouble outranks causes. */
+export function unseenLevel(lines: readonly TimelineEvent[], seenId: number): "loud" | "cause" | null {
+  let level: "loud" | "cause" | null = null;
+  for (const e of lines) {
+    if (e.id <= seenId) continue;
+    if (e.tone === "trouble" && e.loud) return "loud";
+    if (e.tone === "cause" || e.tone === "trouble") level = "cause";
+  }
+  return level;
+}
+
+/** The first unseen loud line - the one that surfaces the dock tab. */
+export function firstLoud(lines: readonly TimelineEvent[], seenId: number): TimelineEvent | null {
+  return lines.find((e) => e.id > seenId && e.tone === "trouble" && e.loud) ?? null;
 }
 
 export interface UseWhatHappenedOptions {
@@ -61,14 +84,17 @@ export function useWhatHappened({ active, suppressed = false, onAttention }: Use
 
   const alert = firstAttention(lines, seenId);
   const unseen = alert !== null;
+  const level = unseenLevel(lines, seenId);
+  const loud = firstLoud(lines, seenId);
 
-  // Surface the tab once per new attention line (not on every render).
+  // Surface the tab once per new LOUD line (not on every render, and not
+  // for deliberate fault injections, which are causes, not emergencies).
   useEffect(() => {
-    if (!alert || active || suppressed) return;
-    if (notifiedFor.current === alert.id) return;
-    notifiedFor.current = alert.id;
+    if (!loud || active || suppressed) return;
+    if (notifiedFor.current === loud.id) return;
+    notifiedFor.current = loud.id;
     onAttentionRef.current?.();
-  }, [alert, active, suppressed]);
+  }, [loud, active, suppressed]);
 
   const latest = alert ? lines.reduce((a, e) => (e.id > a.id ? e : a), alert) : null;
 
@@ -76,6 +102,7 @@ export function useWhatHappened({ active, suppressed = false, onAttention }: Use
     lines,
     dropped,
     unseen,
+    level,
     announcement: latest ? { key: latest.id, text: latest.text } : null,
   };
 }
