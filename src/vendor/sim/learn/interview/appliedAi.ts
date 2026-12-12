@@ -1579,11 +1579,14 @@ const AI29: Question = {
       banner: 'The copilot: gateway → guardrails → prompt cache → inference. Offer the full 200/s.',
       predict: {
         ask: 'At 200/s with a 50% prefix hit rate, goodput lands…',
-        choices: ['Near 200/s, failing under 10%', 'Near 20/s - the KV pool saturates', 'Exactly 100/s'],
+        choices: ['Near 200/s, failing under 15%', 'Near 20/s - the KV pool saturates', 'Exactly 100/s'],
         answer: 0,
       },
       act: patchAct('Offer 200 a second', 'c', { rps: 200 }),
-      watch: [{ when: [at({ of: 'goodput' }, 120), below({ of: 'failing' }, 0.1)], holdMs: 1500 }],
+      // Loose bounds on purpose: guardrail/cache rolls vary by seed, and the
+      // lesson ticks on the regime (healthy goodput, low failing), not a
+      // point estimate. Verified across seeds 11/42/7 in appliedAi.test.
+      watch: [{ when: [at({ of: 'goodput' }, 100), below({ of: 'failing' }, 0.15)], holdMs: 1500 }],
       figs: [
         fig({ of: 'goodput' }, 'goodput/s', 'rate'),
         fig({ of: 'failing' }, 'failing share', 'pct'),
@@ -1603,10 +1606,13 @@ const AI29: Question = {
         label: 'Crash inference',
         node: 'inf',
         fault: 'crash',
-        watch: [{ when: [at({ of: 'failing' }, 0.5)], holdMs: 1000 }],
+        // The cache absorbs most calls, so the crash lands diluted: failing
+        // climbs from a <15% baseline to roughly a quarter to a third
+        // (seed-dependent), never near total. 0.22 ticks on that regime.
+        watch: [{ when: [at({ of: 'failing' }, 0.22)], holdMs: 1500 }],
         figs: [fig({ of: 'failing' }, 'failing share', 'pct')],
         facts: { failing: { probe: { of: 'failing' }, as: 'pct' } },
-        say: 'Failing jumps to {failing}. The gateway and guardrail are still “healthy” - health is per-tier, and only the end-to-end number tells the user’s truth.',
+        say: 'Failing jumps to {failing} - diluted, because the cache absorbs most calls before they ever reach the dead tier. The gateway and guardrail are still “healthy” - health is per-tier, and only the end-to-end number tells the user’s truth.',
       },
       watch: [{ when: [at({ of: 'goodput' }, 100)], holdMs: 1000 }],
       figs: [fig({ of: 'goodput' }, 'goodput/s', 'rate')],

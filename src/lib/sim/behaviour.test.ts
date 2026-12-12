@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { Engine } from "../../vendor/sim/sim/engine";
 import { createNodeFromRegistry } from "../workspace-actions";
 import { simulateArchitecture, type SimulateOptions } from "./engine";
-import { buildTopology } from "./topology";
+import { buildTopology, documentFromTopology } from "./topology";
 import type { WorkspaceDocument } from "../domain";
 
 /**
@@ -650,6 +650,29 @@ describe("upstream defaults and config mapping", () => {
     expect(topoConfig("load-balancer")?.instances ?? 1).toBe(1);
     expect(topoConfig("worker")?.instances ?? 1).toBe(1);
     expect(topoConfig("server")?.instances ?? 1).toBe(1);
+  });
+
+  it("carried lesson config (bsConfig) survives, and inspector edits win over it", () => {
+    const lessonNode = (patch: Record<string, unknown>) => {
+      const n = node("inference-service", "inf", 200);
+      n.data.config = { bsConfig: { inferenceMode: "selfHosted", precision: "fp8", promptTokens: 2000, outputTokens: 150 }, ...patch };
+      return buildTopology(doc([node("client", "c"), n], [["c", "inf"]]), { trafficRps: 100 }).nodes.find((x) => x.id === "inf")?.config;
+    };
+    // No inspector fields touched: the engine runs the lesson's own values.
+    expect(lessonNode({})).toMatchObject({ precision: "fp8", promptTokens: 2000, outputTokens: 150 });
+    // An inspector edit lands on top instead of being stomped by bsConfig.
+    expect(lessonNode({ precision: "int4", promptTokens: 4000 })).toMatchObject({ precision: "int4", promptTokens: 4000 });
+  });
+
+  it("lesson topology round-trips its fault schedule and canonical kinds", () => {
+    const topo = buildTopology(doc([node("client", "c"), node("cache", "k", 200)], [["c", "k"]]), { trafficRps: 100 });
+    topo.faults = [{ atMs: 5000, action: "inject", nodeId: "k", kind: "slow", opts: { factor: 6 } }];
+    const document = documentFromTopology(topo, "Lesson design");
+    // Plain cache maps back to "cache", not the later-shared "semantic-cache".
+    expect(document.nodes.find((n) => n.id === "k")?.data.registryType).toBe("cache");
+    expect(document.faults).toHaveLength(1);
+    const rebuilt = buildTopology(document, { trafficRps: 100 });
+    expect(rebuilt.faults).toEqual([{ atMs: 5000, action: "inject", nodeId: "k", kind: "slow", opts: { factor: 6 } }]);
   });
 
   it("cache hit-rate % maps 1:1 onto the vendor hitRate", () => {

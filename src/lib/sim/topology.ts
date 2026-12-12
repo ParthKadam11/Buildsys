@@ -60,9 +60,14 @@ export const OUR_TO_THEIRS: Record<string, NodeKind> = {
   "tool-executor": "worker",
 };
 
-const THEIRS_TO_OURS: Record<string, string> = Object.fromEntries(
-  Object.entries(OUR_TO_THEIRS).map(([ours, theirs]) => [theirs, ours]),
-);
+// First entry wins: several Archflow types share one vendor kind
+// (cache + semantic-cache, lb + kv-router, ...). The canonical type listed
+// first in OUR_TO_THEIRS is the reverse mapping, so a lesson's plain cache
+// node comes back as "cache", not "semantic-cache".
+const THEIRS_TO_OURS: Record<string, string> = {};
+for (const [ours, theirs] of Object.entries(OUR_TO_THEIRS)) {
+  if (!(theirs in THEIRS_TO_OURS)) THEIRS_TO_OURS[theirs] = ours;
+}
 
 export function theirKindFor(ourType: string): NodeKind | undefined {
   return OUR_TO_THEIRS[ourType];
@@ -77,9 +82,9 @@ const LESSON_X_STRETCH = 1.12;
 const LESSON_Y_STRETCH = 1.9;
 
 /**
- * A the vendored engine topology as an Archflow document, lossless for the engine:
+ * A vendored-engine topology as an Archflow document, lossless for the engine:
  * each node keeps its exact vendor config in `config.bsConfig`, which
- * buildTopology applies last.
+ * buildTopology applies before the inspector mappings so user edits win.
  */
 export function documentFromTopology(t: Topology, name: string): WorkspaceDocument {
   return {
@@ -106,6 +111,11 @@ export function documentFromTopology(t: Topology, name: string): WorkspaceDocume
       type: "archflow",
       data: { protocol: "HTTP", ...(e.weight !== 1 ? { weight: e.weight } : {}) },
     })),
+    // The lesson's scheduled faults ride along so buildTopology can replay
+    // them into the engine exactly as the vendored host would.
+    ...(t.faults && t.faults.length > 0
+      ? { faults: t.faults.map((f) => ({ ...f })) as unknown as WorkspaceDocument["faults"] }
+      : {}),
     snapToGrid: true,
     selectedNodeId: null,
     onboardingDismissed: true,
@@ -127,7 +137,7 @@ export interface TopologyOptions {
  * cost owned by the vendor behaviour, and queueing delay comes from backlog,
  * not ack time - overriding it serialised the example pipeline at 40/s.
  */
-const LATENCY_KINDS = new Set<NodeKind>([
+export const LATENCY_KINDS = new Set<NodeKind>([
   "apigateway", "lb", "service", "worker", "lambda", "db", "replica",
   "cache", "objectstore", "cdn",
 ]);
@@ -170,6 +180,11 @@ export function buildTopology(document: WorkspaceDocument, options: TopologyOpti
     const kind = OUR_TO_THEIRS[node.data.registryType] ?? "service";
     const config = { ...defaultConfig(kind) };
     const cfg = node.data.config as Record<string, unknown>;
+    // Carried vendor config (lesson-installed nodes): applied FIRST so every
+    // inspector mapping below wins over it. It previously applied last,
+    // which silently stomped inspector edits on lesson nodes.
+    const bs = (cfg.bsConfig && typeof cfg.bsConfig === "object" ? cfg.bsConfig : {}) as Record<string, unknown>;
+    Object.assign(config, bs);
 
     // Direct vendor knobs from the inspector (upstream FIELDS_BY_KIND sets).
     // Applied before the Resources latency override below, which wins for
@@ -235,8 +250,9 @@ export function buildTopology(document: WorkspaceDocument, options: TopologyOpti
         config.hitRate = cfg.hitRatePct / 100;
       }
       if (typeof cfg.cacheKeys === "number") {
+        // An explicit 0 clears a carried value back to the probabilistic model.
         const keys = Math.round(cfg.cacheKeys);
-        if (keys >= 1) config.cacheKeys = Math.min(64, keys);
+        config.cacheKeys = keys >= 1 ? Math.min(64, keys) : 0;
       }
       if (typeof cfg.cacheTtlSec === "number" && cfg.cacheTtlSec >= 0) {
         config.cacheTtlMs = Math.min(60000, Math.round(cfg.cacheTtlSec * 1000));
@@ -274,8 +290,8 @@ export function buildTopology(document: WorkspaceDocument, options: TopologyOpti
       config.serviceCv = 0;
     }
     if (kind === "reviewqueue") {
-      const reviewSec = typeof cfg.reviewSec === "number" ? cfg.reviewSec : 120;
-      const escalate = typeof cfg.escalateAfterSec === "number" ? cfg.escalateAfterSec : 0;
+      const reviewSec = typeof cfg.reviewSec === "number" ? cfg.reviewSec : (config.reviewSec ?? 120);
+      const escalate = typeof cfg.escalateAfterSec === "number" ? cfg.escalateAfterSec : (config.escalateAfterSec ?? 0);
       config.reviewSec = reviewSec;
       config.escalateAfterSec = escalate;
       if (typeof cfg.accuracyPct === "number") config.accuracyPct = cfg.accuracyPct;
@@ -390,21 +406,22 @@ export function buildTopology(document: WorkspaceDocument, options: TopologyOpti
     }
 
     if (kind === "client") {
-      config.rps = perClientRps;
+      if (typeof bs.rps !== "number") config.rps = perClientRps;
       if (typeof cfg.traffic === "string" && TRAFFIC_PATTERNS.has(cfg.traffic)) {
         config.traffic = cfg.traffic as NodeConfig["traffic"];
       }
       if (typeof cfg.trafficPeriodS === "number" && cfg.trafficPeriodS > 0) config.trafficPeriodS = cfg.trafficPeriodS;
       if (typeof cfg.burstSize === "number" && cfg.burstSize >= 1) config.burstSize = Math.round(cfg.burstSize);
     }
-    // Per-node knobs (upstream Inspector) win over the global run options.
+    // Per-node knobs (upstream Inspector) win over the global run options;
+    // both lose to an explicit inspector value, and the global fallback
+    // never stomps a carried vendor value.
     if (typeof cfg.timeoutMs === "number" && cfg.timeoutMs >= 0) config.timeoutMs = Math.round(cfg.timeoutMs);
-    else if (timeoutMs > 0 && kind !== "client") config.timeoutMs = timeoutMs;
+    else if (timeoutMs > 0 && kind !== "client" && typeof bs.timeoutMs !== "number") config.timeoutMs = timeoutMs;
     if (typeof cfg.retries === "number" && cfg.retries >= 0) config.retries = Math.round(cfg.retries);
-    else if (retries > 0 && kind !== "client") config.retries = retries;
-    // Exact vendor settings carried by a design that came from a the vendored engine
-    // topology (a lesson, an example task). They win over every mapped field.
-    if (cfg.bsConfig && typeof cfg.bsConfig === "object") Object.assign(config, cfg.bsConfig);
+    else if (retries > 0 && kind !== "client" && typeof bs.retries !== "number") config.retries = retries;
+    // (bsConfig was applied at the top of this mapping, before every
+    // inspector field above — see the precedence note there.)
     const sizeW =
       typeof node.width === "number" && Number.isFinite(node.width)
         ? Math.min(420, Math.max(192, Math.round(node.width)))
@@ -432,6 +449,11 @@ export function buildTopology(document: WorkspaceDocument, options: TopologyOpti
       .map((e) => ({ id: e.id, from: e.source, to: e.target, weight: e.data?.weight ?? 1 })),
   };
   if (seed !== undefined) topology.seed = seed >>> 0;
-  if (faults && faults.length > 0) topology.faults = faultEvents(faults);
+  // Document-carried schedule (lesson faults) plus any run-option faults.
+  const schedule: FaultEvent[] = [
+    ...(((document.faults ?? []) as unknown) as FaultEvent[]),
+    ...(faults && faults.length > 0 ? faultEvents(faults) : []),
+  ];
+  if (schedule.length > 0) topology.faults = schedule;
   return topology;
 }

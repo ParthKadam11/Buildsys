@@ -19,6 +19,9 @@ import { Engine } from "../../vendor/sim/sim/engine";
 import { SpeedMeter, advanceAtSpeed, shortfall, type Speed } from "../../vendor/sim/speed";
 import type { FailureKind, FailureOpts, NodeKind, RouteStats, SimSnapshot } from "../../vendor/sim/sim/types";
 import { publishLiveFeed } from "./liveFeed";
+import { setDoubleChargeReader, setOldReadReader } from "../../vendor/sim/learn/exampleTask";
+import { doubleChargesAt } from "../../vendor/sim/learn/interview/doubleCharges";
+import { oldReadsAt } from "../../vendor/sim/learn/interview/oldReads";
 import type { WorkspaceDocument } from "../../lib/domain";
 import { buildTopology } from "../../lib/sim/topology";
 import { setPreference } from "../../vendor/sim/content/preferences";
@@ -154,6 +157,7 @@ export const SimAdapter = forwardRef<SimHandle, AdapterProps>(function SimAdapte
     if (!engineRef.current) {
       const engine = new Engine(engineTopology);
       engine.setEdgeOutcomes(true);
+      engine.startOpLog();
       engineRef.current = engine;
     } else if (prevStructureRef.current === structureKey) {
       // Config-only difference (e.g. the traffic slider): patch configs in
@@ -216,10 +220,29 @@ export const SimAdapter = forwardRef<SimHandle, AdapterProps>(function SimAdapte
   }, [topology, snap]);
 
   const runKey = props.runKey ?? 0;
+  // Lesson probes for double charges / old reads read the engine's op log;
+  // register the host readers once (they follow engineRef, so hot-swaps and
+  // fresh engines are picked up without re-registering).
+  useEffect(() => {
+    setDoubleChargeReader((snap) => {
+      const engine = engineRef.current;
+      return engine ? doubleChargesAt(engine, snap.system.timeMs) : null;
+    });
+    setOldReadReader((snap) => {
+      const engine = engineRef.current;
+      return engine ? oldReadsAt(engine, snap.system.timeMs) : null;
+    });
+    return () => {
+      setDoubleChargeReader(null);
+      setOldReadReader(null);
+    };
+  }, []);
+
   useEffect(() => {
     if (resetKey === 0 && runKey === 0) return;
     const engine = new Engine(topologyRef.current);
     engine.setEdgeOutcomes(true);
+    engine.startOpLog();
     engineRef.current = engine;
     injectedRef.current.clear();
     prevStructureRef.current = null;

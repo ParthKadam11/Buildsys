@@ -711,6 +711,9 @@ const retriever: ComponentBehaviour = {
   },
 };
 
+// Cumulative rerank served totals, keyed by node state (one run's lifetime).
+const rerankTotals = new WeakMap<object, { n: number; ms: number }>();
+
 const reranker: ComponentBehaviour = {
   kind: 'reranker',
   blocksOnDownstream: false,
@@ -732,15 +735,24 @@ const reranker: ComponentBehaviour = {
     return 'serve';
   },
 
-  onServiceComplete(ctx, state, req) {
-    ctx.countCustom(state, 'served', 1);
-    ctx.countCustom(state, 'servedMs', req.ownMs);
+  onServiceComplete(_ctx, state, req) {
+    // Cumulative totals for meanMs (see rerankTotals below): a windowed
+    // rate ratio reads 0 between completion cohorts when services are
+    // longer than the 1s rate window, flickering the stat and starving
+    // any hold watched on it.
+    let t = rerankTotals.get(state as object);
+    if (!t) {
+      t = { n: 0, ms: 0 };
+      rerankTotals.set(state as object, t);
+    }
+    t.n += 1;
+    t.ms += req.ownMs;
     return 'downstream';
   },
 
-  decorateStats(ctx, state, stats: NodeStats): void {
-    const served = ctx.counterRate(state, 'served');
-    stats.meanMs = served > 0 ? ctx.counterRate(state, 'servedMs') / served : 0;
+  decorateStats(_ctx, state, stats: NodeStats): void {
+    const t = rerankTotals.get(state as object);
+    stats.meanMs = t && t.n > 0 ? t.ms / t.n : 0;
     const cand = Math.max(0, num(state.config.candidates, 150));
     const tok = Math.max(0, num(state.config.tokensPerPair, 500));
     stats.costRateUsd = (stats.throughput * cand * tok * num(state.config.pricePer1M, 0.05)) / 1e6;

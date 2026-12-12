@@ -112,6 +112,19 @@ export const workspaceEdgeSchema = z.object({
 
 export type ArchflowEdge = z.infer<typeof workspaceEdgeSchema>;
 
+// Lesson-installed documents carry the lesson topology's scheduled fault
+// events (slow provider at 5s, ledger restarts, ...). Without them the
+// hosted lessons lose the very conditions their steps teach.
+export const faultEventSchema = z.object({
+  atMs: z.number(),
+  action: z.string().min(1),
+  nodeId: z.string().optional(),
+  edgeId: z.string().optional(),
+  kind: z.string().optional(),
+  rate: z.number().optional(),
+  opts: z.record(z.string(), z.unknown()).optional(),
+});
+
 export const workspaceDocumentSchema = z.object({
   version: z.literal(1),
   name: z.string().trim().min(1).max(160),
@@ -120,6 +133,7 @@ export const workspaceDocumentSchema = z.object({
   snapToGrid: z.boolean(),
   selectedNodeId: z.string().nullable(),
   onboardingDismissed: z.boolean(),
+  faults: z.array(faultEventSchema).max(500).optional(),
   updatedAt: z.string().datetime({ offset: true }).optional(),
 });
 

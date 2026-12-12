@@ -380,6 +380,17 @@ and inventoried here so upgrades can re-apply them deliberately:
 | `components/glance.ts` | Distributed two-line layout with meter anchor |
 | `components/Minimap.css`, `TrafficDots.tsx`, `nodeVisuals.ts` | Neutral minimap marks; smaller traffic dots; larger instance-stack step |
 | `speed.ts` | Copied verbatim from upstream (not a patch - a previously missing file) |
+| `learn/interview/session.ts` | Predict-only steps (no act button) auto-advance to watch once a guess is picked; without it the card strands in `do` forever |
+| `sim/behaviour-ai.ts` (reranker) | `meanMs` is a cumulative mean over completed jobs, not a 1s-window rate ratio (which reads 0 between completion cohorts and starves lesson holds) |
+| `learn/interview/appliedAi.test.ts` | Plays every lesson (AI + Foundations) through the real session functions on a fresh engine per step - the browser path, not a probe caricature |
+
+Host duties outside the vendor tree that lessons depend on:
+`SimAdapter` starts the engine op log per engine and registers the
+double-charge / old-read readers; lesson installs pin the workspace seed
+to 42 (restored on exit) so thresholds match the verified seeds; and
+lesson documents carry the topology fault schedule (`document.faults` in
+`src/lib/domain.ts`, re-emitted by `buildTopology`) so scheduled faults
+(slow provider, restarts) fire exactly as upstream hosting would fire them.
 
 `src/features/canvas/SimAdapter.tsx` is the only seam between Archflow
 and the vendor canvas: topology building inputs, engine ownership/driving,

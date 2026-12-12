@@ -19,7 +19,7 @@ import { SimAdapter, ourTypeForTheirKind, theirKindFor, type SimHandle, type Sim
 import { defaultConfig } from "../../vendor/sim/sim/presets";
 import { formatElapsed } from "../../vendor/sim/components/format";
 import type { LearnHost } from "../../vendor/sim/learn/interview/useLearn";
-import { documentFromTopology } from "../../lib/sim/topology";
+import { LATENCY_KINDS, documentFromTopology } from "../../lib/sim/topology";
 import { LessonLayer } from "../learn/LessonLayer";
 import type { NodeKind } from "../../vendor/sim/sim/types";
 import {
@@ -155,6 +155,14 @@ export default function Workspace() {
   const loadCancelRef = useRef(false);
   const [simDuration, setSimDuration] = useState(30);
   const [simSeed, setSimSeed] = useState(42);
+  const simSeedRef = useRef(42);
+  useEffect(() => {
+    simSeedRef.current = simSeed;
+  }, [simSeed]);
+  // Lessons are verified against fixed seeds (appliedAi.test runs 11/42/7);
+  // the workspace seed the user picked for batch runs must not silently
+  // change lesson thresholds, so installs pin the seed and exit restores it.
+  const lessonSeedStash = useRef<number | null>(null);
   const [simTimeoutMs, setSimTimeoutMs] = useState(0);
   const [simRetries, setSimRetries] = useState(0);
   const [faultNodeId, setFaultNodeId] = useState("");
@@ -463,6 +471,8 @@ export default function Workspace() {
     install: (t) => {
       const store = useWorkspaceStore.getState();
       if (!lessonDocStash.current) lessonDocStash.current = store.document;
+      if (lessonSeedStash.current === null) lessonSeedStash.current = simSeedRef.current;
+      if (simSeedRef.current !== 42) setSimSeed(42);
       store.replaceDocument(documentFromTopology(t, "Lesson design"));
       // Keep the transport slider honest with the lesson's own offered load
       // (bsConfig still wins per-node in buildTopology; this only makes the
@@ -494,6 +504,10 @@ export default function Workspace() {
 
   useEffect(() => {
     if (lessonActive) return;
+    if (lessonSeedStash.current !== null) {
+      setSimSeed(lessonSeedStash.current);
+      lessonSeedStash.current = null;
+    }
     const stash = lessonDocStash.current;
     if (!stash) return;
     lessonDocStash.current = null;
@@ -1461,7 +1475,7 @@ function Inspector(props: {
         <AccordionSection title="Resources">
           <div className="inspector-fields">
             <TextField label="Capacity" hint="A short note used by later simulation work." value={node.data.resources.capacity} placeholder="e.g. 4k requests per second" onChange={(e) => setResource("capacity", e.currentTarget.value)} />
-            <NumberField label="Typical latency" suffix="ms" value={node.data.resources.latencyMs} min={0} max={100000} onChange={(e) => { const v = Number(e.currentTarget.value); if (Number.isFinite(v)) setResource("latencyMs", Math.round(v)); }} />
+            <NumberField label="Typical latency" suffix="ms" value={node.data.resources.latencyMs} min={0} max={100000} disabled={!(theirKindFor(node.data.registryType) && LATENCY_KINDS.has(theirKindFor(node.data.registryType)!))} hint={theirKindFor(node.data.registryType) && LATENCY_KINDS.has(theirKindFor(node.data.registryType)!) ? undefined : "Not used by this component - its timing comes from Configuration above."} onChange={(e) => { const v = Number(e.currentTarget.value); if (Number.isFinite(v)) setResource("latencyMs", Math.round(v)); }} />
             <NumberField label="Replicas" value={node.data.resources.replicas} min={1} max={100} onChange={(e) => { const v = Number(e.currentTarget.value); if (Number.isFinite(v)) setResource("replicas", Math.max(1, Math.round(v))); }} />
           </div>
         </AccordionSection>
@@ -1488,8 +1502,31 @@ function Inspector(props: {
 }
 
 function ConfigFields({ schemaKey, config, onChange, kind }: { schemaKey: string; config: Record<string, unknown>; onChange: (key: string, value: unknown) => void; kind?: NodeKind }) {
-  const num = (key: string, fallback: number) => (typeof config[key] === "number" ? (config[key] as number) : fallback);
-  const str = (key: string, fallback: string) => (typeof config[key] === "string" ? (config[key] as string) : fallback);
+  // Effective values: inspector cfg wins, then carried vendor config
+  // (lesson-installed nodes have no cfg fields — without this the panel
+  // would display defaults that are not what the engine is running).
+  const bs = (config.bsConfig && typeof config.bsConfig === "object" ? config.bsConfig : {}) as Record<string, unknown>;
+  // Percent/seconds inspector fields map to fraction/ms vendor keys, so a
+  // lesson node's carried value must be read back scaled (hitRatePct shows
+  // bs.hitRate x100, cacheTtlSec shows bs.cacheTtlMs /1000). Without this the
+  // panel displays the fallback while the engine runs something else.
+  const num = (key: string, fallback: number) => {
+    if (typeof config[key] === "number") return config[key] as number;
+    if (typeof bs[key] === "number") return bs[key] as number;
+    if (key.endsWith("Pct")) {
+      const v = bs[key.slice(0, -3)];
+      if (typeof v === "number") return v * 100;
+    }
+    if (key.endsWith("Sec")) {
+      const v = bs[`${key.slice(0, -3)}Ms`];
+      if (typeof v === "number") return v / 1000;
+    }
+    if (key === "cooldownSec" && typeof bs.openMs === "number") return bs.openMs / 1000;
+    return fallback;
+  };
+  const str = (key: string, fallback: string) =>
+    typeof config[key] === "string" ? (config[key] as string) : typeof bs[key] === "string" ? (bs[key] as string) : fallback;
+  const boolOf = (key: string) => (typeof config[key] === "boolean" ? (config[key] as boolean) : typeof bs[key] === "boolean" ? (bs[key] as boolean) : undefined);
   const preset = kind ? defaultConfig(kind) : undefined;
   const fb = (key: string, fallback: number) => {
     const v = preset?.[key as keyof typeof preset];
@@ -1678,7 +1715,7 @@ function ConfigFields({ schemaKey, config, onChange, kind }: { schemaKey: string
     return (
       <div className="inspector-fields">
         <SelectField label="Mode" value={str("retrieverMode", "hybrid")} options={[{ label: "Dense", value: "dense" }, { label: "Hybrid", value: "hybrid" }]} onValueChange={(v) => onChange("retrieverMode", v)} />
-        <SelectField label="Contextual embeddings" value={config.contextualEmbeddings === false ? "off" : "on"} options={[{ label: "On", value: "on" }, { label: "Off", value: "off" }]} onValueChange={(v) => onChange("contextualEmbeddings", v === "on")} />
+        <SelectField label="Contextual embeddings" value={boolOf("contextualEmbeddings") === false ? "off" : "on"} options={[{ label: "On", value: "on" }, { label: "Off", value: "off" }]} onValueChange={(v) => onChange("contextualEmbeddings", v === "on")} />
         {numField("baseFailurePct", "Base failure", "%", 0, 100, 5.7, "Anthropic setup measured baseline.")}
         {numField("denseQueryMs", "Dense query", "ms", 0, 5000, 50, "Derived from vectordb preset at 1M / 0.9.")}
         {numField("bm25QueryMs", "BM25 query", "ms", 0, 5000, 5, "Assumption.")}
@@ -1742,7 +1779,7 @@ function ConfigFields({ schemaKey, config, onChange, kind }: { schemaKey: string
         <SelectField label="Scheduler" value={str("stepScheduler", "steps")} options={[{ label: "Steps", value: "steps" }, { label: "Formula", value: "formula" }]} onValueChange={(v) => onChange("stepScheduler", v)} hint="Steps wake each decode step. Formula is the Phase A duration." />
         {numField("chunkedPrefillTokens", "Prefill chunk", "tok", 0, 200000, 0, "0 = whole prompt in one step. Chunked-prefill gains are unmeasured.")}
         {numField("fanoutCount", "Fan-out copies", undefined, 0, 32, 0, "0 = no detached copies. Parent result stays independent of the copies.")}
-        <SelectField label="Self-RAG" value={config.selfRag === true ? "on" : "off"} options={[{ label: "Off", value: "off" }, { label: "On", value: "on" }]} onValueChange={(v) => onChange("selfRag", v === "on")} hint="Adds a branch surcharge only. Threshold 0.2 and top-k 5 are Self-RAG config labels, not measured gains." />
+        <SelectField label="Self-RAG" value={boolOf("selfRag") === true ? "on" : "off"} options={[{ label: "Off", value: "off" }, { label: "On", value: "on" }]} onValueChange={(v) => onChange("selfRag", v === "on")} hint="Adds a branch surcharge only. Threshold 0.2 and top-k 5 are Self-RAG config labels, not measured gains." />
         {numField("selfRagMs", "Self-RAG branch", "ms", 0, 5000, 25, "Unmeasured surcharge for the retrieve-or-not branch.")}
         {numField("selfRagThreshold", "Retrieve threshold", undefined, 0, 1, 0.2, "Self-RAG measured config value, not a result.")}
         {numField("selfRagTopK", "Self-RAG top K", undefined, 1, 50, 5, "Self-RAG measured config value.")}
@@ -1760,8 +1797,8 @@ function ConfigFields({ schemaKey, config, onChange, kind }: { schemaKey: string
         {numField("ttsUsdPer1MChars", "TTS price", "$/1M", 0, 100, 0, "Measured list. 0 = unpriced.")}
         <SelectField label="Pricing" value={str("pricingMode", "interactive")} options={[{ label: "Interactive", value: "interactive" }, { label: "Batch ×0.5", value: "batch" }]} onValueChange={(v) => onChange("pricingMode", v)} hint="Batch multiplies cost counters ×0.5 (OpenAI + Anthropic docs)." />
         {numField("deadlineHours", "Batch deadline", "h", 1, 72, 24, "Measured 24 h expiry.")}
-        <SelectField label="Stream output" value={config.streamOutput === true ? "on" : "off"} options={[{ label: "Off", value: "off" }, { label: "On", value: "on" }]} onValueChange={(v) => onChange("streamOutput", v === "on")} hint="On: card primary becomes TTFT. Overhead 0, unmeasured." />
-        <SelectField label="Enforce schema" value={config.enforceSchema === true ? "on" : "off"} options={[{ label: "Off", value: "off" }, { label: "On", value: "on" }]} onValueChange={(v) => onChange("enforceSchema", v === "on")} hint="Zero duration delta - compile latency unmeasured. Citations + schema can 400 at Anthropic." />
+        <SelectField label="Stream output" value={boolOf("streamOutput") === true ? "on" : "off"} options={[{ label: "Off", value: "off" }, { label: "On", value: "on" }]} onValueChange={(v) => onChange("streamOutput", v === "on")} hint="On: card primary becomes TTFT. Overhead 0, unmeasured." />
+        <SelectField label="Enforce schema" value={boolOf("enforceSchema") === true ? "on" : "off"} options={[{ label: "Off", value: "off" }, { label: "On", value: "on" }]} onValueChange={(v) => onChange("enforceSchema", v === "on")} hint="Zero duration delta - compile latency unmeasured. Citations + schema can 400 at Anthropic." />
         {capacityFields(true)}
         {queueField()}
       </div>
@@ -1775,7 +1812,7 @@ function ConfigFields({ schemaKey, config, onChange, kind }: { schemaKey: string
         {numField("overRedactPct", "Over-redact", "%", 0, 100, 5, "Assumption - benign tokens masked by mistake.")}
         {numField("tokensApprox", "Tokens", undefined, 0, 100000, 500, "Tokens the redactor scans per request.")}
         {numField("msPerToken", "Time per token", "ms", 0, 10, 0.01, "Unmeasured - set from your redactor.")}
-        <SelectField label="Vault" value={str("vaultEnabled", "off")} options={[{ label: "Off (mask)", value: "off" }, { label: "On (pseudonym)", value: "on" }]} onValueChange={(v) => onChange("vaultEnabled", v)} hint="On stores a reversible token; off masks. Learning only - no latency change." />
+        <SelectField label="Vault" value={boolOf("vaultEnabled") === true || str("vaultEnabled", "off") === "on" ? "on" : "off"} options={[{ label: "Off (mask)", value: "off" }, { label: "On (pseudonym)", value: "on" }]} onValueChange={(v) => onChange("vaultEnabled", v)} hint="On stores a reversible token; off masks. Learning only - no latency change." />
         {capacityFields(true)}
         {queueField()}
       </div>

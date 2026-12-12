@@ -1,65 +1,97 @@
 import { describe, expect, it } from 'vitest';
 import { Engine } from '../../sim/engine';
 import type { Topology } from '../../sim/types';
-import { probeValue } from '../exampleTask';
 import { AI_QUESTIONS } from './appliedAi';
-import type { LearnStep } from './types';
+import { doubleChargesAt } from './doubleCharges';
+import { oldReadsAt } from './oldReads';
+import { setDoubleChargeReader, setOldReadReader } from '../exampleTask';
+import { QUESTIONS } from './questions';
+import { acted, advanceSession, applyChange, asked, choose, designAt, enter, type Session } from './session';
+import type { Question } from './types';
 
 /* ------------------------------------------------------------------ *
- * Every applied-AI lesson, played headlessly: apply the step's setup and
- * act change exactly as the session does, then advance the engine until
- * the step's watch stages hold (each for its holdMs of simulated time).
- * A lesson whose thresholds never tick fails here, not in a user's face.
+ * Every lesson, played the way the browser plays it: the real session
+ * functions (enter -> choose -> act -> advanceSession until the step
+ * says its why), a fresh engine per step exactly as install() does
+ * (designAt includes earlier steps' setups and acts), snapshots at
+ * 100ms of sim time as the live view publishes them. What-ifs run too.
+ * A lesson whose thresholds never tick - or whose phase machine can
+ * never reach 'watch' - fails here, not in a user's face.
  * ------------------------------------------------------------------ */
 
 const STEP_CAP_MS = 120_000;
 const CHUNK_MS = 100;
 
-function applyAct(topology: Topology, engine: Engine, step: LearnStep): Topology {
-  const act = step.act;
-  if (!act) return topology;
-  if (act.change.kind === 'config') {
-    const nodeId = act.change.node;
-    const target = topology.nodes.find((n) => n.id === nodeId);
-    if (!target) return topology;
-    target.config = { ...target.config, ...act.change.patch };
-    engine.updateNodeConfig(nodeId, target.config);
-    return topology;
-  }
-  const next = act.change.build(topology);
-  engine.setTopology(next);
-  return next;
+// The host duties the browser adapter performs: the op-log readers follow
+// whichever engine is currently playing the lesson.
+let activeEngine: Engine | null = null;
+setDoubleChargeReader((snap) => (activeEngine ? doubleChargesAt(activeEngine, snap.system.timeMs) : null));
+setOldReadReader((snap) => (activeEngine ? oldReadsAt(activeEngine, snap.system.timeMs) : null));
+
+function freshEngine(topology: Topology): Engine {
+  const engine = new Engine(topology);
+  engine.setEdgeOutcomes(true);
+  engine.startOpLog();
+  activeEngine = engine;
+  return engine;
 }
 
-function playStep(topology: Topology, engine: Engine, step: LearnStep): boolean {
-  let stage = 0;
-  let heldFor = 0;
+function playUntil(
+  engine: Engine,
+  session: Session,
+  q: Question,
+  stepIndex: number,
+  topology: Topology,
+  target: 'why' | 'asked',
+): Session | null {
+  const step = q.steps[stepIndex]!;
   let simMs = 0;
   while (simMs < STEP_CAP_MS) {
     engine.advance(CHUNK_MS);
     simMs += CHUNK_MS;
-    const snap = engine.snapshot();
-    const current = step.watch[stage];
-    if (!current) return true;
-    const holds = current.when.every((c) => {
-      const v = probeValue(c.probe, topology, snap);
-      if (v === null) return false;
-      if (c.atLeast !== undefined && v < c.atLeast) return false;
-      if (c.below !== undefined && v >= c.below) return false;
-      return true;
-    });
-    if (holds) {
-      heldFor += CHUNK_MS;
-      if (heldFor >= (current.holdMs ?? 0)) {
-        stage += 1;
-        heldFor = 0;
-        if (stage >= step.watch.length) return true;
+    session = advanceSession(session, step, topology, engine.snapshot());
+    if (session.phase === target) return session;
+  }
+  return null;
+}
+
+function playQuestion(q: Question, seed: number): void {
+  for (let i = 0; i < q.steps.length; i++) {
+    const step = q.steps[i]!;
+    // Opening a step installs designAt(q, i) on a fresh engine (runKey bump).
+    let topology: Topology = { ...designAt(q, i), seed };
+    let engine = freshEngine(topology);
+    let session = enter(q, i);
+    if (step.predict) session = choose(session, step.predict.answer);
+    if (step.act) {
+      const c = step.act.change;
+      topology = applyChange(topology, c);
+      if (c.kind === 'config') {
+        const node = topology.nodes.find((n) => n.id === c.node);
+        if (node) engine.updateNodeConfig(c.node, node.config);
+      } else {
+        // A build act reinstalls the whole design on a fresh engine.
+        engine = freshEngine(topology);
       }
-    } else {
-      heldFor = 0;
+      session = acted(session);
+    }
+    const done = playUntil(engine, session, q, i, topology, 'why');
+    expect(done, `${q.id}/${step.id} should reach why within ${STEP_CAP_MS}ms (stuck in ${session.phase})`).not.toBeNull();
+    session = done!;
+    if (step.whatIf) {
+      const w = step.whatIf;
+      session = asked(session);
+      if (w.patch) {
+        topology = applyChange(topology, { kind: 'config', node: w.node, patch: w.patch });
+        const node = topology.nodes.find((n) => n.id === w.node);
+        if (node) engine.updateNodeConfig(w.node, node.config);
+      } else if (w.fault) {
+        engine.injectFailure(w.node, w.fault, w.opts);
+      }
+      const askedDone = playUntil(engine, session, q, i, topology, 'asked');
+      expect(askedDone, `${q.id}/${step.id} what-if should reach asked within ${STEP_CAP_MS}ms (stuck in ${session.phase})`).not.toBeNull();
     }
   }
-  return false;
 }
 
 describe('applied AI learning path', () => {
@@ -77,20 +109,21 @@ describe('applied AI learning path', () => {
     }
   });
 
+  // The browser pins lessons to the workspace seed 42 (Workspace learnHost),
+  // but 11 and 7 guard against threshold luck if that ever changes.
   for (const q of AI_QUESTIONS) {
-    it(`ticks every step: ${q.id} ${q.name}`, () => {
-      let topology = q.start();
-      const engine = new Engine(topology);
-      engine.setEdgeOutcomes(true);
-      for (const step of q.steps) {
-        if (step.setup) {
-          topology = step.setup(topology);
-          engine.setTopology(topology);
-        }
-        topology = applyAct(topology, engine, step);
-        const passed = playStep(topology, engine, step);
-        expect(passed, `${q.id}/${step.id} watch stages should tick within ${STEP_CAP_MS}ms`).toBe(true);
-      }
-    }, 180_000);
+    for (const seed of [11, 42, 7]) {
+      it(`ticks every step: ${q.id} ${q.name} [seed ${seed}]`, () => {
+        playQuestion(q, seed);
+      }, 600_000);
+    }
+  }
+});
+
+describe('foundations learning path', () => {
+  for (const q of QUESTIONS.filter((x) => !x.id.startsWith('ai-'))) {
+    it(`ticks every step: ${q.id} ${q.name} [seed 42]`, () => {
+      playQuestion(q, 42);
+    }, 600_000);
   }
 });

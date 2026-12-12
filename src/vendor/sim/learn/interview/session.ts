@@ -244,7 +244,12 @@ export function advanceSession(
 ): Session {
   if (s.phase === 'predict' || s.phase === 'do') {
     const lead = withPeaks(step.facts, s.lead, topology, snapshot, 'before');
-    return lead === s.lead ? s : { ...s, lead };
+    const withLead = lead === s.lead ? s : { ...s, lead };
+    // Archflow patch: a predict-only step has no act button to press, so once
+    // the student has picked (phase 'do') there is nothing left to wait for -
+    // start watching instead of stranding the card in 'do' forever.
+    if (withLead.phase === 'do' && !step.act) return acted(withLead);
+    return withLead;
   }
   if (s.phase !== 'watch' && s.phase !== 'ask') return s;
   const watching = s.phase === 'watch';
