@@ -1119,7 +1119,7 @@ export default function Workspace() {
                                 <div className="sim-stat"><span>Success</span><strong className="code-value">{((1 - bsMetrics.errorRate) * 100).toFixed(1)}%</strong></div>
                                 <div className="sim-stat"><span>p95</span><strong className="code-value">{Math.round(bsMetrics.p95)}ms</strong></div>
                               </div>
-                              {bsMetrics.achievedSpeed !== null ? <p className="sim-live-status">Running at {bsMetrics.achievedSpeed.toFixed(1)}× — this machine cannot sustain {liveSpeed}×</p> : null}
+                              {bsMetrics.achievedSpeed != null ? <p className="sim-live-status">Running at {bsMetrics.achievedSpeed.toFixed(1)}× — this machine cannot sustain {liveSpeed}×</p> : null}
                               <div className="sim-live-nodes">
                                 {documentState.nodes.filter((n) => n.data.registryType !== "client").map((n) => {
                                   const st = bsMetrics.nodes[n.id];
