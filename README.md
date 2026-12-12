@@ -7,8 +7,9 @@ components from the library onto an infinite canvas, wire them together,
 tune typed configuration in the inspector, and watch a real simulation
 engine answer with measured numbers - latency percentiles, queues,
 throughput, failures - instead of opinions. Every component carries
-short learning notes, and 25 guided lessons (10 classic system-design
-questions plus 15 applied-AI experiments) teach by making you predict,
+short learning notes, and 30 guided lessons (10 classic system-design
+questions, 15 applied-AI experiments and 5 whole-product applied-AI
+builds) teach by making you predict,
 break, and measure.
 
 ## Run
@@ -64,9 +65,11 @@ pnpm build
   through `POST /api/simulate` with tally-exact totals and a named
   bottleneck - the numbers the live view approximates, measured.
 - **Follow the lessons.** The Lessons button opens one ordered path:
-  Foundations chapter (classic system-design questions), then the
-  Applied AI chapter (predict - break - measure experiments). Nothing
-  is locked; jump anywhere.
+  Foundations chapter (classic product builds), then the Applied AI
+  chapter (predict - break - measure experiments), then Applied AI
+  products (whole-product builds: doc Q&A, coding assistant,
+  moderation, search indexing, support agent). Nothing is locked;
+  jump anywhere.
 - **Make it yours.** Dark/light themes, synthesized interface sound
   (mutable), resizable/collapsible panels with persisted layout, and a
   versioned workspace document saved to localStorage with a real save

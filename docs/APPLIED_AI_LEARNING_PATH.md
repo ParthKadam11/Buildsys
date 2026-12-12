@@ -1,11 +1,15 @@
 # Applied AI learning path - draft for review
 
-> **Status: REVISED and implemented (15 lessons).** The 29-lesson draft
-> below was cut to 15 interactive lessons (calculation-quiz lessons
-> dropped or merged into the lesson that makes them tangible; see the
-> merged compositions in `appliedAi.ts`). Lessons live in the single
-> unified Learn list after the Foundations chapter - no separate tab.
-> This document remains the design record; `appliedAi.ts` is canonical.
+> **Status: REVISED and implemented (20 lessons).** The 29-lesson draft
+> below was cut to 15 interactive mechanics lessons (calculation-quiz
+> lessons dropped or merged into the lesson that makes them tangible;
+> see the merged compositions in `appliedAi.ts`), then extended with
+> 5 whole-product exercises (doc Q&A copilot, coding assistant,
+> moderation pipeline, search index, support agent) in a third picker
+> chapter, "Applied AI products" - the applied-AI counterparts of the
+> ten Foundations product builds. Lessons live in the single unified
+> Learn list after the Foundations chapter - no separate tab. This
+> document remains the design record; `appliedAi.ts` is canonical.
 
 ## 1. Why not the vendored engine’s path
 

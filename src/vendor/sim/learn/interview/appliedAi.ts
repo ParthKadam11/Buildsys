@@ -1811,6 +1811,239 @@ const M12: Question = {
   ],
 };
 
+/* ------------------------------------------------------------------ *
+ * Product exercises: whole applied-AI products designed end to end,
+ * in the manner of the Foundations questions (1-10). Each assembles
+ * proven steps from the mechanics lessons above into one product
+ * pipeline, then breaks it. Thresholds are the mechanics lessons'
+ * own, verified across seeds by appliedAi.test.ts.
+ * ------------------------------------------------------------------ */
+
+const P1: Question = {
+  id: 'ai-p1',
+  name: 'Design a doc Q&A copilot',
+  blurb: 'Answers grounded in your documents: retrieval quality first, then serving - and a crash to prove which stage the customer actually depends on.',
+  start: AI16.start,
+  steps: [
+    step({
+      id: 'retrieve-first',
+      name: 'Retrieve first',
+      banner: 'The copilot answers from your docs, not from memory. Insert a dense-only retriever in front of the answer service.',
+      predict: {
+        ask: 'Estimated retrieval failure, dense-only ≈',
+        choices: ['0.6%', '5.7%', '57%'],
+        answer: 1,
+      },
+      ring: 'rr',
+      act: {
+        label: 'Insert the retriever',
+        change: {
+          kind: 'build',
+          build: (t) =>
+            insertBetween(
+              t,
+              'c',
+              'svc',
+              node('rr', 'retriever', 'Retriever', { retrieverMode: 'dense', contextualEmbeddings: false }),
+            ),
+        },
+      },
+      watch: [{ when: [at(stat('rr', 'modelledFailurePct'), 5.5), below(stat('rr', 'modelledFailurePct'), 6)], holdMs: 800 }],
+      figs: [fig(stat('rr', 'modelledFailurePct'), 'est. failure %', 'count')],
+      facts: { fail: { probe: stat('rr', 'modelledFailurePct'), as: 'count' } },
+      why: 'Modelled failure {fail}% - about one answer in eighteen is grounded in the wrong chunk, before the model says a word. Dense embeddings also blur exact strings, so codes and IDs are where this quietly fails.',
+    }),
+    step({
+      id: 'contextual-chunks',
+      name: 'Contextual chunks',
+      banner: 'Embed each chunk with its surrounding document context: the same chunk next to its neighbours retrieves better.',
+      act: patchAct('Contextual embeddings on', 'rr', { contextualEmbeddings: true }),
+      watch: [{ when: [below(stat('rr', 'modelledFailurePct'), 4)], holdMs: 800 }],
+      figs: [fig(stat('rr', 'modelledFailurePct'), 'est. failure %', 'count')],
+      facts: { fail: { probe: stat('rr', 'modelledFailurePct'), as: 'count' } },
+      why: 'Failure drops to {fail}%. The cost is paid once, at ingestion - this stage just collects it. Product implication: your indexing pipeline is a quality lever, not plumbing.',
+    }),
+    step({
+      id: 'hybrid-search',
+      name: 'Hybrid search',
+      banner: 'Fuse keyword (BM25) search with dense vectors: exact-match questions get their own path.',
+      act: patchAct('Hybrid fusion on', 'rr', { retrieverMode: 'hybrid' }),
+      watch: [{ when: [below(stat('rr', 'modelledFailurePct'), 3.1)], holdMs: 800 }],
+      figs: [fig(stat('rr', 'modelledFailurePct'), 'est. failure %', 'count')],
+      facts: { fail: { probe: stat('rr', 'modelledFailurePct'), as: 'count' } },
+      why: '{fail}% now. Two imperfect retrievers fused beat either alone. The ladder is measured on one production setup - treat the decimals as that setup\u2019s and the ordering as the lesson.',
+    }),
+    step({
+      id: 'rerank-scope',
+      name: 'Rerank the shortlist',
+      banner: 'Score the shortlist properly: insert a reranker between retrieval and the answer service.',
+      predict: {
+        ask: 'Modelled failure after reranking ≈',
+        choices: ['Still 2.9%', 'About 1.9%', 'Zero'],
+        answer: 1,
+      },
+      ring: 'rk',
+      act: {
+        label: 'Insert the reranker',
+        change: {
+          kind: 'build',
+          build: (t) =>
+            insertBetween(
+              t,
+              'rr',
+              'svc',
+              node('rk', 'reranker', 'Reranker', { candidates: 150, keepTopK: 20, tokensPerPair: 500, msPerToken: 0.002 }),
+            ),
+        },
+      },
+      watch: [{ when: [below(stat('rk', 'modelledFailurePct'), 2.2)], holdMs: 1000 }],
+      figs: [
+        fig(stat('rk', 'modelledFailurePct'), 'est. failure %', 'count'),
+        fig(stat('rk', 'costRateUsd'), 'rerank $/s', 'rate'),
+      ],
+      facts: { fail: { probe: stat('rk', 'modelledFailurePct'), as: 'count' } },
+      why: 'Failure falls to {fail}% - the cheapest quality point in the pipeline, bought per candidate token. Retrieval decides what the product can know; the reranker decides which of it the user actually gets.',
+      whatIf: {
+        label: 'Crash the retriever',
+        node: 'rr',
+        fault: 'crash',
+        watch: [{ when: [at({ of: 'failing' }, 0.5)], holdMs: 1000 }],
+        figs: [fig({ of: 'failing' }, 'failing share', 'pct')],
+        facts: { failing: { probe: { of: 'failing' }, as: 'pct' } },
+        say: 'Failing jumps to {failing}. The reranker and answer service are healthy and idle - every question dies at the first stage it touches, before ranking or answering can even start.',
+      },
+    }),
+  ],
+};
+
+const P2: Question = {
+  id: 'ai-p2',
+  name: 'Design a coding assistant',
+  blurb: 'A long system prompt and repo prefix on every call: survive first-token latency with prefix caching behind one gateway front door.',
+  start: AI17.start,
+  steps: [
+    ...AI17.steps,
+    step({
+      id: 'gateway-front-door',
+      name: 'One front door',
+      banner: 'Put the AI gateway in front of inference: auth and the rate limit happen before a single token is spent.',
+      predict: {
+        ask: 'At 10 completions/s against a 1000/s limit, admitted ≈',
+        choices: ['All 10/s', 'Half', 'None'],
+        answer: 0,
+      },
+      ring: 'gw',
+      act: {
+        label: 'Insert the AI gateway',
+        change: {
+          kind: 'build',
+          build: (t) =>
+            insertBetween(
+              t,
+              'c',
+              'inf',
+              node('gw', 'apigateway', 'AI Gateway', { rateLimitRps: 1000, burst: 1000, authFailRate: 0 }),
+            ),
+        },
+      },
+      watch: [{ when: [at(stat('gw', 'admittedRate'), 8)], holdMs: 1500 }],
+      figs: [fig(stat('gw', 'admittedRate'), 'admitted/s', 'rate')],
+      facts: { admitted: { probe: stat('gw', 'admittedRate'), as: 'rate' } },
+      why: '{admitted}/s admitted at the front door. The cache made each call cheap; the gateway is where abuse, auth and spend are stopped before they become someone else\u2019s inference bill.',
+      whatIf: {
+        label: 'Crash inference',
+        node: 'inf',
+        fault: 'crash',
+        watch: [{ when: [at({ of: 'failing' }, 0.5)], holdMs: 1000 }],
+        figs: [fig({ of: 'failing' }, 'failing share', 'pct')],
+        facts: { failing: { probe: { of: 'failing' }, as: 'pct' } },
+        say: 'Failing jumps to {failing}. The gateway is healthy and still admitting - health is per tier, and only the end-to-end number tells the user\u2019s truth.',
+      },
+    }),
+  ],
+};
+
+const P3: Question = {
+  id: 'ai-p3',
+  name: 'Design a moderation pipeline',
+  blurb: 'Screen everything, staff the false positives the screen creates, and audit the decisions with sampled evals.',
+  start: AI10.start,
+  steps: [
+    ...M05.steps,
+    step({
+      id: 'audit-decisions',
+      name: 'Audit the decisions',
+      banner: 'Tap 10% of what passes the guardrail for judged evals, so moderation quality is measured continuously, not assumed.',
+      predict: AI19.steps[0].predict,
+      ring: 'ev',
+      act: {
+        label: 'Insert evals tap',
+        change: {
+          kind: 'build',
+          build: (t) =>
+            insertBetween(
+              t,
+              'gr',
+              'inf',
+              node('ev', 'evals', 'Evals', { sampleRate: 0.1, tokensPerEval: 1000, judgeMsPerEval: 25, judgePricePer1M: 8 }),
+            ),
+        },
+      },
+      watch: AI19.steps[0].watch,
+      figs: AI19.steps[0].figs,
+      facts: AI19.steps[0].facts,
+      why: 'The tap judges a sample of live decisions for a few cents a second. A moderation product without this loop is flying blind on its own false-positive rate - the dial that sizes the human queue upstream.',
+    }),
+  ],
+};
+
+const P4: Question = {
+  id: 'ai-p4',
+  name: 'Design the search index',
+  blurb: 'Freshness is an ingestion budget: chunk workers gate everything downstream answers from, before any query runs.',
+  start: AI12.start,
+  steps: [
+    AI12.steps[0],
+    {
+      ...AI12.steps[1],
+      whatIf: {
+        label: 'Crash the chunk workers',
+        node: 'w',
+        fault: 'crash',
+        watch: [{ when: [at(stat('w', 'errorRate'), 0.9)], holdMs: 1000 }],
+        figs: [fig(stat('w', 'errorRate'), 'chunk error rate', 'pct')],
+        facts: { err: { probe: stat('w', 'errorRate'), as: 'pct' } },
+        say: 'Chunk error rate hits {err} - every job the workers touch now fails, and dead jobs drain the queue so it looks calm. The index silently stops learning while search keeps answering from yesterday\u2019s documents.',
+      },
+    },
+  ],
+};
+
+const P5: Question = {
+  id: 'ai-p5',
+  name: 'Design a support agent',
+  blurb: 'A five-step workflow compounds its errors; rebuild it as an orchestrator fanning out to tool sandboxes, then crash the orchestrator to see what the customer feels.',
+  start: AI21.start,
+  steps: [
+    ...M12.steps.slice(0, 3),
+    {
+      ...M12.steps[3],
+      whatIf: {
+        label: 'Crash the orchestrator',
+        node: 'inf',
+        fault: 'crash',
+        watch: [{ when: [at({ of: 'failing' }, 0.5)], holdMs: 1000 }],
+        figs: [fig({ of: 'failing' }, 'failing share', 'pct')],
+        facts: { failing: { probe: { of: 'failing' }, as: 'pct' } },
+        say: 'Failing jumps to {failing}. The sandbox fleet is idle and healthy - without the orchestrator there is no workflow left to protect.',
+      },
+    },
+  ],
+};
+
+/** Product exercises: whole applied-AI products, after the mechanics path. */
+export const PRODUCT_QUESTIONS: readonly Question[] = [P1, P2, P3, P4, P5];
+
 /** The applied-AI path: 15 interactive lessons, in course order. */
 export const AI_QUESTIONS: readonly Question[] = [
   M01,

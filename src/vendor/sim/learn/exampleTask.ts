@@ -175,7 +175,10 @@ export type StatField =
   | 'driftScore'
   | 'fitsOnGpus'
   | 'inFlight'
-  | 'queued';
+  | 'queued'
+  // Archflow patch: per-node error share (the generic NodeStats field),
+  // for product-exercise what-ifs that watch a stage start failing.
+  | 'errorRate';
 
 /** A probe's value compared to a bound. Both bounds may be given. */
 export interface Cond {

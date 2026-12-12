@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Engine } from '../../sim/engine';
 import type { Topology } from '../../sim/types';
-import { AI_QUESTIONS } from './appliedAi';
+import { AI_QUESTIONS, PRODUCT_QUESTIONS } from './appliedAi';
 import { doubleChargesAt } from './doubleCharges';
 import { oldReadsAt } from './oldReads';
 import { setDoubleChargeReader, setOldReadReader } from '../exampleTask';
@@ -111,7 +111,7 @@ describe('applied AI learning path', () => {
 
   // The browser pins lessons to the workspace seed 42 (Workspace learnHost),
   // but 11 and 7 guard against threshold luck if that ever changes.
-  for (const q of AI_QUESTIONS) {
+  for (const q of [...AI_QUESTIONS, ...PRODUCT_QUESTIONS]) {
     for (const seed of [11, 42, 7]) {
       it(`ticks every step: ${q.id} ${q.name} [seed ${seed}]`, () => {
         playQuestion(q, seed);
