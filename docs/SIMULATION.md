@@ -4,7 +4,9 @@ Archflow's simulation is the **vendored BreakScale engine**
 (`src/vendor/breakscale/sim/`, MIT — workersio/breakscale), driven through one
 shared seam for both the live canvas and the server batch API. The vendored
 `sim/` files are identical to upstream except inventoried Archflow patches: load-balancer health-check routing in
-`sim/engine.ts`, and the Archflow-added `sim/behaviour-ai.ts` module
+`sim/engine.ts`, the API-gateway spend-cap and abuse-band patch in
+`sim/behaviour-messaging.ts` (`observesOutcome`, dollar bucket, uniform abuse
+score), and the Archflow-added `sim/behaviour-ai.ts` module
 (registered in `behaviour.ts`) for applied-AI kinds. There is no second, home-grown engine:
 an earlier Archflow implementation was deleted when batch moved onto the vendor
 engine so live and batch numbers cannot drift apart.

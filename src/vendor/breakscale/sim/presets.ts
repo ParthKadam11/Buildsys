@@ -443,6 +443,13 @@ function baseConfig(kind: NodeKind): Omit<NodeConfig, keyof typeof EXTRA_DEFAULT
         rateLimitRps: 300,
         burst: 300,
         authFailRate: 0.01,
+        budgetUsdPerWindow: 0,
+        budgetWindowSec: 3600,
+        flushIntervalSec: 60,
+        requestCostUsd: 0,
+        abuseBlockAbovePct: 90,
+        abuseChallengeAbovePct: 50,
+        challengeMs: 0,
       };
     case 'sidecar':
       // The proxy tax: 2ms on every request, in exchange for 2 retries, a

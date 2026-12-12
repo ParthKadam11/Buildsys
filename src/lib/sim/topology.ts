@@ -51,6 +51,9 @@ export const OUR_TO_THEIRS: Record<string, NodeKind> = {
   "embedding-model": "embedding",
   retriever: "retriever",
   reranker: "reranker",
+  "ai-gateway": "apigateway",
+  orchestrator: "service",
+  "tool-executor": "worker",
 };
 
 const THEIRS_TO_OURS: Record<string, string> = Object.fromEntries(
@@ -238,6 +241,13 @@ export function buildTopology(document: WorkspaceDocument, options: TopologyOpti
     if (kind === "apigateway") {
       if (typeof cfg.rateLimitRps === "number" && cfg.rateLimitRps >= 0) config.rateLimitRps = cfg.rateLimitRps;
       if (typeof cfg.burst === "number" && cfg.burst >= 0) config.burst = Math.round(cfg.burst);
+      if (typeof cfg.budgetUsdPerWindow === "number") config.budgetUsdPerWindow = cfg.budgetUsdPerWindow;
+      if (typeof cfg.budgetWindowSec === "number") config.budgetWindowSec = cfg.budgetWindowSec;
+      if (typeof cfg.flushIntervalSec === "number") config.flushIntervalSec = cfg.flushIntervalSec;
+      if (typeof cfg.requestCostUsd === "number") config.requestCostUsd = cfg.requestCostUsd;
+      if (typeof cfg.abuseBlockAbovePct === "number") config.abuseBlockAbovePct = cfg.abuseBlockAbovePct;
+      if (typeof cfg.abuseChallengeAbovePct === "number") config.abuseChallengeAbovePct = cfg.abuseChallengeAbovePct;
+      if (typeof cfg.challengeMs === "number") config.challengeMs = cfg.challengeMs;
     }
 
     if (kind === "observability") {

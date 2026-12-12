@@ -310,6 +310,13 @@ const FIELDS = [
   'tokensPerPair',
   'inputFailurePct',
   'rerankFactor',
+  'budgetUsdPerWindow',
+  'budgetWindowSec',
+  'flushIntervalSec',
+  'requestCostUsd',
+  'abuseBlockAbovePct',
+  'abuseChallengeAbovePct',
+  'challengeMs',
 ] as const satisfies readonly ConfigField[];
 
 /** Every field the wire can carry; exported so a test can prove it is complete. */
@@ -425,7 +432,7 @@ const SCHEMA: Record<NodeKind, readonly ConfigField[]> = {
   streambroker: ['partitions', ...COMMON, ...CORRECTNESS],
   pubsub: [...COMMON, ...CORRECTNESS],
   websocket: ['connectionMs', ...COMMON, ...CORRECTNESS],
-  apigateway: ['rateLimitRps', 'burst', 'authFailRate', ...COMMON, ...CORRECTNESS],
+  apigateway: ['rateLimitRps', 'burst', 'authFailRate', 'budgetUsdPerWindow', 'budgetWindowSec', 'flushIntervalSec', 'requestCostUsd', 'abuseBlockAbovePct', 'abuseChallengeAbovePct', 'challengeMs', ...COMMON, ...CORRECTNESS],
   sidecar: ['outlierAfter', 'openMs', ...COMMON, ...CORRECTNESS],
   lambda: ['coldStartMs', 'keepWarmMs', 'maxConcurrency', ...COMMON, ...CORRECTNESS],
   cron: ['intervalMs', 'batchSize', ...COMMON, ...CORRECTNESS],

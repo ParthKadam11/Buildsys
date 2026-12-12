@@ -6,7 +6,7 @@ import {
   Ellipsis, GraduationCap, ListEnd, Loader2, Magnet, Monitor, Moon, Network, PackageOpen, PanelBottom,
   PanelLeft, PanelRight, Pause, Play, Plus, Redo2, RotateCcw, Search, Server, ShieldAlert, Sun, Trash2, Undo2, Volume2, VolumeX, Waypoints,
   Workflow, X, Zap, Scaling, Earth, Grid3x3, Share2, Snowflake, Sparkles, Radio, Cable, Container,
-  Clock, Columns3, RotateCw, Film, Cloud, PenLine, TrendingDown, Fingerprint, BrainCircuit, Binary, ListOrdered, type LucideIcon,
+  Clock, Columns3, RotateCw, Film, Cloud, PenLine, TrendingDown, Fingerprint, BrainCircuit, Binary, ListOrdered, Route, type LucideIcon,
 } from "lucide-react";
 import type { ArchflowEdge, ArchflowNode, ComponentDefinition, WorkspaceDocument } from "../../lib/domain";
 import { componentCategories } from "../../lib/domain";
@@ -62,7 +62,7 @@ const ICONS: Record<string, LucideIcon> = {
   Monitor, Network, Waypoints, Server, Cog, Zap, Database, Copy, Gauge,
   ListEnd, Workflow, PackageOpen, Globe2, GaugeCircle, ShieldAlert, Box,
   Scaling, Earth, Grid3x3, Activity, Share2, Snowflake, Sparkles, Radio, Cable, Container,
-  Clock, Columns3, RotateCw, Film, Cloud, PenLine, TrendingDown, Search, Fingerprint, BrainCircuit, Binary, ListOrdered,
+  Clock, Columns3, RotateCw, Film, Cloud, PenLine, TrendingDown, Search, Fingerprint, BrainCircuit, Binary, ListOrdered, Route,
 };
 
 export function componentIcon(type: string): LucideIcon {
@@ -1751,6 +1751,13 @@ function ConfigFields({ schemaKey, config, onChange, kind }: { schemaKey: string
         <NumberField label="Allowed rate" suffix="rps" value={num("rateLimitRps", fb("rateLimitRps", 300))} min={1} max={1000000} onChange={(e) => { const v = Number(e.currentTarget.value); if (Number.isFinite(v)) onChange("rateLimitRps", Math.round(v)); }} hint="The gateway's own token bucket, in front of every route." />
         <NumberField label="Burst allowance" value={num("burst", fb("burst", 300))} min={1} max={100000} onChange={(e) => { const v = Number(e.currentTarget.value); if (Number.isFinite(v)) onChange("burst", Math.round(v)); }} />
         {numField("authFailRatePct", "Bad auth", "%", 0, 100, Math.round(fb("authFailRate", 0.01) * 100), "Share of requests rejected for failed authentication.")}
+        {numField("budgetUsdPerWindow", "Spend cap", "$", 0, 1e9, fb("budgetUsdPerWindow", 0), "0 = off. Inert when request cost is 0.")}
+        {numField("budgetWindowSec", "Budget window", "s", 1, 86400, fb("budgetWindowSec", 3600))}
+        {numField("flushIntervalSec", "Flush interval", "s", 1, 3600, fb("flushIntervalSec", 60), "LiteLLM vendor-stated 60 s. Overshoot ≈ rps × flush × $/request.")}
+        {numField("requestCostUsd", "Cost per request", "$", 0, 100, fb("requestCostUsd", 0), "0 = unpriced. Deducted once per request.")}
+        {numField("abuseBlockAbovePct", "Block above", "score", 0, 100, fb("abuseBlockAbovePct", 90), "reCAPTCHA-shaped bands; score roll is uniform (unmeasured).")}
+        {numField("abuseChallengeAbovePct", "Challenge above", "score", 0, 100, fb("abuseChallengeAbovePct", 50), "reCAPTCHA default threshold 0.5 vendor-stated.")}
+        {numField("challengeMs", "Challenge delay", "ms", 0, 10000, fb("challengeMs", 0), "Unmeasured.")}
         {capacityFields(false)}
         {queueField()}
       </div>

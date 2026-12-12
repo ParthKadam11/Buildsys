@@ -111,7 +111,8 @@ describe("component behaviour in composition", () => {
     const unauthorized = r.summary.failureReasons["unauthorized"] ?? 0;
     expect(unauthorized).toBeGreaterThan(r.summary.offered * 0.003);
     expect(unauthorized).toBeLessThan(r.summary.offered * 0.03);
-    expect(r.summary.successRate).toBeGreaterThan(0.95);
+    // Default abuse block band (~score ≥ 90) also sheds about a tenth of traffic.
+    expect(r.summary.successRate).toBeGreaterThan(0.8);
   });
 
   it("database saturates at its slot ceiling and sheds the excess", () => {
@@ -745,7 +746,8 @@ describe("system designs end to end", () => {
     const direct = simulateArchitecture(build(false), opts({ trafficRps: 200, durationSec: 10 }));
     // Same workload: the database tier only sees cache misses (~20%).
     expect(byId(cached, "db")?.processed ?? 99999).toBeLessThan((byId(direct, "db")?.processed ?? 0) * 0.45);
-    expect(cached.summary.successRate).toBeGreaterThan(0.95);
+    // API gateway default abuse block band sheds ~10% before the cache.
+    expect(cached.summary.successRate).toBeGreaterThan(0.85);
   });
 
   it("two cache layers multiply: CDN + cache leave the database almost idle", () => {
@@ -778,7 +780,7 @@ describe("system designs end to end", () => {
       opts({ trafficRps: 200, durationSec: 10 }),
     );
     // Uploads ack at enqueue; processing completes in the background.
-    expect(r.summary.successRate).toBeGreaterThan(0.95);
+    expect(r.summary.successRate).toBeGreaterThan(0.85);
     expect(r.summary.acceptedAsync).toBeGreaterThan(1200);
     expect(r.summary.jobsCompleted).toBeGreaterThan(300);
     expect(byId(r, "store")?.processed ?? 0).toBeGreaterThan(300);
@@ -1078,7 +1080,7 @@ describe("more reliability and pattern behaviours", () => {
       if (n.type === "client") continue;
       expect(n.processed, `${n.label} should process work`).toBeGreaterThan(0);
     }
-    expect(r.summary.successRate).toBeGreaterThan(0.9);
+    expect(r.summary.successRate).toBeGreaterThan(0.8);
   });
 
   it("observability: overhead 0 at 100% sample leaves downstream throughput within 2%", () => {
@@ -1525,5 +1527,67 @@ describe("more reliability and pattern behaviours", () => {
     expect(thru).toBeGreaterThan(1);
     expect(cost / thru).toBeGreaterThan(0.00375 * 0.95);
     expect(cost / thru).toBeLessThan(0.00375 * 1.05);
+  });
+
+  it("gateway: 80/20 edge weights split downstream throughput ±10%", () => {
+    const document = {
+      ...doc(
+        [node("client", "c"), withConfig(node("ai-gateway", "gw", 200), { authFailRatePct: 0, abuseBlockAbovePct: 100, abuseChallengeAbovePct: 100 }), node("server", "a", 400), node("server", "b", 400, 200)],
+        [["c", "gw"], ["gw", "a"], ["gw", "b"]],
+      ),
+    };
+    document.edges = document.edges.map((e) =>
+      e.target === "a" ? { ...e, data: { protocol: "HTTP", weight: 80 } } : e.target === "b" ? { ...e, data: { protocol: "HTTP", weight: 20 } } : e,
+    );
+    const r = simulateArchitecture(document, opts({ trafficRps: 40, durationSec: 10 }));
+    const a = byId(r, "a")?.processed ?? 0;
+    const b = byId(r, "b")?.processed ?? 0;
+    const tot = a + b;
+    expect(tot).toBeGreaterThan(200);
+    expect(a / tot).toBeGreaterThan(0.7);
+    expect(a / tot).toBeLessThan(0.9);
+  });
+
+  it("gateway: spend cap rejects and downstream arrivals go to 0", () => {
+    const snap = liveSnap(
+      doc(
+        [node("client", "c"), withConfig(node("ai-gateway", "gw", 200), { authFailRatePct: 0, abuseBlockAbovePct: 100, budgetUsdPerWindow: 0.05, requestCostUsd: 0.01, budgetWindowSec: 3600 }), node("server", "s", 400)],
+        [["c", "gw"], ["gw", "s"]],
+      ),
+      opts({ trafficRps: 40, durationSec: 6 }),
+    );
+    expect(snap.nodes.gw?.budgetRejectRate ?? 0).toBeGreaterThan(0);
+    // Pre-check sees spend only after deduct, so in-flight work can overshoot the cap.
+    expect(snap.nodes.s?.totalCompleted ?? 0).toBeLessThan(40);
+  });
+
+  it("gateway: retrying failure deducts exactly once", () => {
+    const snap = liveSnap(
+      doc(
+        [
+          node("client", "c"),
+          withConfig(node("ai-gateway", "gw", 200), { authFailRatePct: 0, abuseBlockAbovePct: 100, requestCostUsd: 1, budgetUsdPerWindow: 0, retries: 2 }),
+          withConfig(node("server", "s", 400), { errorRatePct: 100 }),
+        ],
+        [["c", "gw"], ["gw", "s"]],
+      ),
+      opts({ trafficRps: 10, durationSec: 4, maxRetries: 2 }),
+    );
+    const arrived = (snap.nodes.gw?.totalCompleted ?? 0) + (snap.nodes.gw?.totalFailed ?? 0);
+    const spent = snap.nodes.gw?.spentUsd ?? 0;
+    expect(arrived).toBeGreaterThan(10);
+    expect(spent).toBeGreaterThan(arrived * 0.8);
+    expect(spent).toBeLessThan(arrived * 1.2);
+  });
+
+  it("gateway: block band rejects before downstream", () => {
+    const r = simulateArchitecture(
+      doc(
+        [node("client", "c"), withConfig(node("ai-gateway", "gw", 200), { authFailRatePct: 0, abuseBlockAbovePct: 0, abuseChallengeAbovePct: 0 }), node("server", "s", 400)],
+        [["c", "gw"], ["gw", "s"]],
+      ),
+      opts({ trafficRps: 40, durationSec: 6 }),
+    );
+    expect(byId(r, "s")?.processed ?? 1).toBe(0);
   });
 });

@@ -631,6 +631,13 @@ export interface NodeConfig {
   tokensPerPair?: number;
   inputFailurePct?: number;
   rerankFactor?: number;
+  budgetUsdPerWindow?: number;
+  budgetWindowSec?: number;
+  flushIntervalSec?: number;
+  requestCostUsd?: number;
+  abuseBlockAbovePct?: number;
+  abuseChallengeAbovePct?: number;
+  challengeMs?: number;
 
   /* ---- db: write lock contention ------------------------------------- *
    * Reads share the slot pool freely. Writes also contend with each other:
@@ -1484,6 +1491,9 @@ export interface NodeStats {
   tokenRate?: number;
   modelledFailurePct?: number;
   meanMs?: number;
+  budgetRejectRate?: number;
+  abuseBlockRate?: number;
+  spentUsd?: number;
 }
 
 /** End-to-end results measured at the client. */
