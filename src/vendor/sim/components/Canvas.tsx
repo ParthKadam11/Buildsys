@@ -1093,7 +1093,12 @@ export function readoutFor(
         a: p99Cell(s),
         b: { value: formatCount(s.queued), label: 'waiting' },
         load: held,
-        health: healthOfLoad(held),
+        /* Archflow patch: saturation alone caps at warn. A server at 95%
+           busy with a queue absorbing load and zero failures is working
+           as designed, not failing - danger red (dot and meter) is
+           reserved for actual user impact (errors), which healthOfErr
+           still raises to danger at 10%+. */
+        health: worstHealth(held >= 0.7 ? 'warn' : 'ok', healthOfErr(s.errorRate)),
         spark: util,
         sparkUnit: true,
         losing,
@@ -1718,7 +1723,10 @@ export function readoutFor(
           ...(hostedMode ? [] : [{ label: 'total', value: formatMs(s.totalMeanMs ?? 0) }]),
         ],
         load: kv,
-        health: s.fitsOnGpus === false ? 'danger' : healthOfLoad(kv),
+        /* Archflow patch: a full KV pool queues admissions by design; it
+           is not failing. Danger stays for a model that cannot fit, or
+           for actual errors - saturation alone caps at warn. */
+        health: s.fitsOnGpus === false ? 'danger' : worstHealth(kv >= 0.7 ? 'warn' : 'ok', healthOfErr(s.errorRate)),
         spark: tpot,
         sparkUnit: true,
         losing,

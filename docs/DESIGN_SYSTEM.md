@@ -183,6 +183,12 @@ waiting-line bar is no longer drawn on the card. Below 70% zoom the card is
 one centred, screen-sized block (name with health mark, value, 3px meter)
 that scales as a unit.
 
+Health colour follows user impact for compute servers: Server saturation
+and self-hosted Inference KV occupancy cap at warn, even when the queue or
+pool is effectively full. Their meter still reports the real load, but the
+danger mark is reserved for an error share at or above 10%, an active fault
+mark, or an Inference model that cannot fit on the selected GPUs.
+
 The anatomy below predates the compact card; row sizes now live in
 `Canvas.css` (`.cv-card`, `.cv-drawer`).
 
@@ -362,7 +368,8 @@ WorkspaceDocument ──buildTopology──▶ vendor Topology ──▶ vendor 
 
 Full model/API reference: [`SIMULATION.md`](./SIMULATION.md). Behaviour
 contract (per-component and whole-system scenarios, all seeded):
-`src/lib/sim/behaviour.test.ts`.
+`src/lib/sim/behaviour.test.ts`; readout health classification:
+`src/lib/sim/readoutHealth.test.ts`.
 
 ## Vendor seam and Archflow patches
 
@@ -375,7 +382,7 @@ and inventoried here so upgrades can re-apply them deliberately:
 | `tokens.css` | Dark block scoped to `:root:not([data-theme="light"])` so the vendor light theme serves light mode; traffic-dot flow colors remapped to green/yellow/red mark tokens |
 | `learn/interview/LearnPicker.tsx`, `learn/interview/questions.ts`, `learn/exampleTask.ts` | Applied AI lessons merged into the single ordered path (chapter headings, no tabs); generic `stat` probe for AI readout fields |
 | `sim/engine.ts` | Edge selection excludes crashed/restarting backends when a live alternative exists (health-check routing; falls back to the dead target when all are down, so failures still read `crashed`) |
-| `components/Canvas.tsx` | `zoomLeadingActions` slot (Undo/Redo in the zoom cluster); idle hint line removed; HTML card (foreignObject) replacing SVG text; glance tiers with chip + kind; per-kind card widths (`cardWidthFor`) and per-component drawer stat chips (`Readout.chips`) |
+| `components/Canvas.tsx` | `zoomLeadingActions` slot (Undo/Redo in the zoom cluster); idle hint line removed; HTML card (foreignObject) replacing SVG text; glance tiers with chip + kind; per-kind card widths (`cardWidthFor`) and per-component drawer stat chips (`Readout.chips`); Server and Inference saturation capped at warn so danger red requires errors or a non-fitting model |
 | `components/Canvas.css` | Neutral `[data-kind]` mapping (no per-kind color); card-component styles; sparkline area/endpoint; port centre dots |
 | `components/glance.ts` | Distributed two-line layout with meter anchor |
 | `components/Minimap.css`, `TrafficDots.tsx`, `nodeVisuals.ts` | Neutral minimap marks; smaller traffic dots; larger instance-stack step |
