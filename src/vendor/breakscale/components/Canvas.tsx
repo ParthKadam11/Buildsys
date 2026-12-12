@@ -183,7 +183,11 @@ export function cardWidthFor(kind: NodeKind): number {
 }
 
 export function nodeWOf(n: SimNode): number {
-  return cardWidthFor(n.kind);
+  return n.w ?? cardWidthFor(n.kind);
+}
+
+export function nodeHOf(n: SimNode): number {
+  return n.h ?? NODE_H;
 }
 /** Radii come from the design scale (3/4/6). The node body is the 6. */
 const NODE_R = 10;
@@ -444,6 +448,11 @@ export interface CanvasProps {
   onSelectionChange: (ids: ReadonlySet<string>) => void;
   onMoveNode: (id: string, x: number, y: number) => void;
   /**
+   * Archflow patch: commit a corner-drag resize on release. Absent = cards
+   * keep their kind-default (or persisted) size and no handle is offered.
+   */
+  onResizeNode?: (id: string, w: number, h: number) => void;
+  /**
    * Explicit gesture boundaries around a node drag, for the shell's undo
    * history. onMoveStart fires once at drag promotion, BEFORE the promotion
    * selects the grabbed node, so a history baseline captured in it holds the
@@ -687,10 +696,10 @@ export interface CanvasProps {
 const snap = (v: number) => Math.round(v / GRID) * GRID;
 const clamp = (v: number, lo: number, hi: number) => (v < lo ? lo : v > hi ? hi : v);
 
-const outPort = (n: SimNode) => ({ x: n.x + cardWidthFor(n.kind), y: n.y + PORT_CY });
+const outPort = (n: SimNode) => ({ x: n.x + nodeWOf(n), y: n.y + nodeHOf(n) / 2 });
 
 /** A node's box in the router's terms. */
-const nodeRect = (n: SimNode) => ({ x: n.x, y: n.y, w: cardWidthFor(n.kind), h: NODE_H });
+const nodeRect = (n: SimNode) => ({ x: n.x, y: n.y, w: nodeWOf(n), h: NODE_H });
 
 const EMPTY_SELECTION: ReadonlySet<string> = new Set<string>();
 
@@ -1897,9 +1906,11 @@ interface SparkProps {
   unit: boolean;
   /** Archflow patch: inner width for per-kind card widths. */
   width?: number;
+  /** Archflow patch: absolute Y for resized card heights. */
+  y?: number;
 }
 
-const Spark = memo(function Spark({ data, unit, width }: SparkProps) {
+const Spark = memo(function Spark({ data, unit, width, y }: SparkProps) {
   const sparkW = width ?? SPARK_W;
   const { line, area, lastX, lastY } = useMemo(() => {
     const empty = { line: '', area: '', lastX: 0, lastY: 0 };
@@ -1951,7 +1962,7 @@ const Spark = memo(function Spark({ data, unit, width }: SparkProps) {
   }, [data, unit, sparkW]);
 
   return (
-    <g transform={`translate(${SPARK_X},${SPARK_Y})`}>
+    <g transform={`translate(${SPARK_X},${y ?? SPARK_Y})`}>
       <line
         className="cv-spark-base"
         x1={0}
@@ -2916,7 +2927,7 @@ function contentPan(
   for (const n of nodes) {
     minX = Math.min(minX, n.x);
     minY = Math.min(minY, n.y);
-    maxX = Math.max(maxX, n.x + cardWidthFor(n.kind));
+    maxX = Math.max(maxX, n.x + nodeWOf(n));
     maxY = Math.max(maxY, n.y + NODE_H);
   }
   const nodeBox = toBox(minX, minY, maxX, maxY);
@@ -2947,7 +2958,7 @@ function nodeBounds(nodes: readonly SimNode[]) {
   for (const n of nodes) {
     minX = Math.min(minX, n.x);
     minY = Math.min(minY, n.y);
-    maxX = Math.max(maxX, n.x + cardWidthFor(n.kind));
+    maxX = Math.max(maxX, n.x + nodeWOf(n));
     maxY = Math.max(maxY, n.y + NODE_H);
   }
   return { minX, minY, maxX, maxY };
@@ -3538,6 +3549,8 @@ interface NodeViewProps {
    * Non-zero only below DETAIL_ZOOM.
    */
   glance: number;
+  /** Archflow patch: show the corner resize handle (host supplied onResizeNode). */
+  resizable?: boolean;
   onActivate: (id: string, additive: boolean) => void;
   onNudge: (id: string, dx: number, dy: number) => void;
   /**
@@ -3589,6 +3602,7 @@ export const NodeView = memo(function NodeView({
   route,
   settledHealth,
   glance,
+  resizable,
   onActivate,
   onNudge,
   entering,
@@ -3697,7 +3711,10 @@ export const NodeView = memo(function NodeView({
   // A working node must never render an empty meter: 2px minimum whenever
   // load is non-zero. This is the geometric twin of the never-print-zero rule.
   const load = readout ? clamp(readout.load, 0, 1) : 0;
-  const W = cardWidthFor(node.kind);
+  const W = node.w ?? cardWidthFor(node.kind);
+  const H = node.h ?? NODE_H;
+  const meterY = H - 18;
+  const portCy = H / 2;
   const meterW = load > 0 ? Math.max(2, load * (W - PAD_X * 2)) : 0;
 
   // Fractional metrics pin the sparkline domain to 0..1 so a utilization
@@ -3710,7 +3727,7 @@ export const NodeView = memo(function NodeView({
   const canExpand = full && readout !== null;
   const open = expanded && canExpand;
   const drawerH = DRAWER_H + (readout?.chips?.length ? 28 : 0);
-  const bodyH = open ? NODE_H + drawerH : NODE_H;
+  const bodyH = open ? H + drawerH : H;
   const toggleRef = useRef<SVGGElement>(null);
   const toggle = useCallback(() => {
     const hadFocus = document.activeElement === toggleRef.current;
@@ -3720,9 +3737,9 @@ export const NodeView = memo(function NodeView({
   }, [node.id, onToggleExpand]);
   // The glance line takes the header's room: the icon and the 14px name
   // are both unreadable at the zooms it is drawn at.
-  const gl = glance > 0 && !full ? glanceLayout(glance) : null;
+  const gl = glance > 0 && !full ? glanceLayout(glance, H) : null;
   const showHeader = detail >= 1 && !gl;
-  const hitPad = gl ? nodeHitPad(glance, NODE_H) : 0;
+  const hitPad = gl ? nodeHitPad(glance, H) : 0;
   // The status mark survives the glance line, counter-scaled to the same
   // screen size and level with its name: it is the shape channel for health,
   // and a phone at fit zoom must not lose it. The unit badge does not, since
@@ -3851,7 +3868,7 @@ export const NodeView = memo(function NodeView({
           SVG at fixed bands around it. Pointer-transparent: the surface
           router hit-tests by coordinates, not by these nodes. */}
       {foActive && (
-        <foreignObject x={0} y={0} width={W} height={NODE_H} className="cv-node-fo" aria-hidden="true">
+        <foreignObject x={0} y={0} width={W} height={H} className="cv-node-fo" aria-hidden="true">
           <div className={`cv-card${selected ? ' is-selected' : ''}${structure === 'strip' ? ' has-strip' : ''}`}>
             <div className="cv-card-head">
               <span className="cv-card-chip">
@@ -3888,7 +3905,7 @@ export const NodeView = memo(function NodeView({
         </foreignObject>
       )}
       {foActive && open && readout && (
-        <foreignObject x={0} y={NODE_H} width={W} height={drawerH} className="cv-node-fo" aria-hidden="true">
+        <foreignObject x={0} y={H} width={W} height={drawerH} className="cv-node-fo" aria-hidden="true">
           <div className="cv-drawer">
             <div className="cv-drawer-trend" />
             <div className="cv-card-secondary">
@@ -4211,7 +4228,7 @@ export const NodeView = memo(function NodeView({
               /* Sits in the band between the secondary readout (baseline 70)
                  and the meter (80): a 10px strip at y=58 clears the primary
                  text above it and the meter below without either moving. */
-              y={STRIP_Y}
+              y={H + 22}
               width={W - PAD_X * 2}
               height={STRIP_H}
               // A replica set is [primary, ...replicas]: index 0 is a
@@ -4226,12 +4243,12 @@ export const NodeView = memo(function NodeView({
               limit={stats.queueLimit}
               shedding={stats.shedRate > 0}
               x={SPARK_X}
-              y={SPARK_Y + SPARK_H - 10}
+              y={H + 32}
               width={W - PAD_X * 2}
               height={10}
             />
           ) : (
-            <Spark data={spark} unit={sparkUnit} width={W - PAD_X * 2} />
+            <Spark data={spark} unit={sparkUnit} width={W - PAD_X * 2} y={H + 14} />
           )}
 
           {/*
@@ -4260,7 +4277,7 @@ export const NodeView = memo(function NodeView({
       <rect
         className="cv-meter-track"
         x={PAD_X}
-        y={gl ? gl.meterY : METER_Y}
+        y={gl ? gl.meterY : meterY}
         width={W - PAD_X * 2}
         height={gl ? gl.meterH : METER_H}
         rx={gl ? gl.meterH / 2 : METER_H / 2}
@@ -4269,7 +4286,7 @@ export const NodeView = memo(function NodeView({
         <rect
           className="cv-meter-fill"
           x={PAD_X}
-          y={gl ? gl.meterY : METER_Y}
+          y={gl ? gl.meterY : meterY}
           width={meterW}
           height={gl ? gl.meterH : METER_H}
           rx={gl ? gl.meterH / 2 : METER_H / 2}
@@ -4281,7 +4298,7 @@ export const NodeView = memo(function NodeView({
       <rect
         className="cv-meter-tick"
         x={PAD_X + (W - PAD_X * 2) * WARN_AT}
-        y={gl ? gl.meterY - cs : METER_Y - 1}
+        y={gl ? gl.meterY - cs : meterY - 1}
         width={cs}
         height={gl ? gl.meterH + 2 * cs : METER_H + 2}
       />
@@ -4298,24 +4315,34 @@ export const NodeView = memo(function NodeView({
       <circle
         className="cv-port-hit"
         cx={0}
-        cy={PORT_CY}
+        cy={portCy}
         r={PORT_HIT_R}
         data-hit="port-in"
         data-id={node.id}
       />
-      <circle className="cv-port cv-port-in" cx={0} cy={PORT_CY} r={PORT_R} />
-      <circle className="cv-port-dot" cx={0} cy={PORT_CY} r={1.7} />
+      <circle className="cv-port cv-port-in" cx={0} cy={portCy} r={PORT_R} />
+      <circle className="cv-port-dot" cx={0} cy={portCy} r={1.7} />
 
       <circle
         className="cv-port-hit"
         cx={W}
-        cy={PORT_CY}
+        cy={portCy}
         r={PORT_HIT_R}
         data-hit="port-out"
         data-id={node.id}
       />
-      <circle className="cv-port cv-port-out" cx={W} cy={PORT_CY} r={PORT_R} />
-      <circle className="cv-port-dot" cx={W} cy={PORT_CY} r={1.7} />
+      <circle className="cv-port cv-port-out" cx={W} cy={portCy} r={PORT_R} />
+      <circle className="cv-port-dot" cx={W} cy={portCy} r={1.7} />
+
+      {/* Archflow patch: corner resize grip. The hit circle claims the press
+          in the surface router (data-resize); the grip path is the visible
+          affordance, revealed on hover/focus/selection via CSS. */}
+      {resizable && (
+        <>
+          <circle className="cv-resize-hit" cx={W - 2} cy={H - 2} r={11} data-resize={node.id} />
+          <path className="cv-resize-grip" d={`M${W - 11},${H - 2} H${W - 2} V${H - 11}`} />
+        </>
+      )}
     </g>
   );
 });
@@ -4522,6 +4549,7 @@ export default function Canvas({
   selectedIds,
   onSelectionChange,
   onMoveNode,
+  onResizeNode,
   onMoveStart,
   onMoveEnd,
   onConnect,
@@ -4566,6 +4594,26 @@ export default function Canvas({
   const hostRef = useRef<HTMLDivElement | null>(null);
   const surfaceRef = useRef<HTMLDivElement | null>(null);
   const pendingRef = useRef<Pending | null>(null);
+  /**
+   * Archflow patch: corner-resize session + live size overrides. Overrides
+   * render instantly during the drag (augmented node objects); the commit
+   * on release goes through onResizeNode and the shell persists w/h.
+   */
+  const resizeRef = useRef<{
+    pointerId: number;
+    id: string;
+    startWx: number;
+    startWy: number;
+    startW: number;
+    startH: number;
+    w: number;
+    h: number;
+  } | null>(null);
+  const [sizeOverrides, setSizeOverrides] = useState<ReadonlyMap<string, { w: number; h: number }>>(new Map());
+  const sizeOfNode = useCallback(
+    (n: SimNode) => sizeOverrides.get(n.id) ?? { w: n.w ?? nodeWOf(n), h: n.h ?? NODE_H },
+    [sizeOverrides],
+  );
   const spaceRef = useRef(false);
   /**
    * Last pointer position over the surface, in CLIENT coords, or null when
@@ -4813,7 +4861,7 @@ export default function Canvas({
       for (const n of nodes) {
         if (n.x < minX) minX = n.x;
         if (n.y < minY) minY = n.y;
-        if (n.x + cardWidthFor(n.kind) > maxX) maxX = n.x + cardWidthFor(n.kind);
+        if (n.x + nodeWOf(n) > maxX) maxX = n.x + nodeWOf(n);
         if (n.y + NODE_H > maxY) maxY = n.y + NODE_H;
       }
       // Annotations sit outside the node bounds by design, so a frame drawn
@@ -5054,7 +5102,7 @@ export default function Canvas({
     const nodes = topoRef.current.nodes;
     for (let i = nodes.length - 1; i >= 0; i--) {
       const n = nodes[i]!;
-      if (wx >= n.x && wx <= n.x + cardWidthFor(n.kind) && wy >= n.y && wy <= n.y + NODE_H) {
+      if (wx >= n.x && wx <= n.x + nodeWOf(n) && wy >= n.y && wy <= n.y + NODE_H) {
         return n.id;
       }
     }
@@ -5215,6 +5263,36 @@ export default function Canvas({
       if (e.pointerType === 'pen') {
         penDownRef.current = true;
         watchPenLift();
+      }
+
+      // Archflow patch: corner resize handle wins over drag/pan routing.
+      if (action !== 'pan' && onResizeNode) {
+        const resizeId = el?.closest?.('[data-resize]')?.getAttribute('data-resize');
+        if (resizeId) {
+          const target = topoRef.current.nodes.find((n) => n.id === resizeId);
+          if (target) {
+            if (pendingRef.current) cancelGesture();
+            const w0 = toWorld(e.clientX, e.clientY);
+            const start = sizeOfNode(target);
+            resizeRef.current = {
+              pointerId: e.pointerId,
+              id: resizeId,
+              startWx: w0.x,
+              startWy: w0.y,
+              startW: start.w,
+              startH: start.h,
+              w: start.w,
+              h: start.h,
+            };
+            try {
+              e.currentTarget.setPointerCapture?.(e.pointerId);
+            } catch {
+              // Inactive/synthetic pointer: capture is best-effort only.
+            }
+            e.preventDefault();
+            return;
+          }
+        }
       }
 
       if (e.pointerType === 'touch') {
@@ -5497,7 +5575,7 @@ export default function Canvas({
                 const inside =
                   n.x >= ann.x &&
                   n.y >= ann.y &&
-                  n.x + cardWidthFor(n.kind) <= ann.x + ann.width &&
+                  n.x + nodeWOf(n) <= ann.x + ann.width &&
                   n.y + NODE_H <= ann.y + ann.height;
                 if (inside) {
                   p.groupIds.push(n.id);
@@ -5615,6 +5693,24 @@ export default function Canvas({
       // not world: the viewport can pan and zoom between this move and the
       // paste, and converting at paste time stays honest through both.
       lastClientRef.current = { x: e.clientX, y: e.clientY };
+
+      // Archflow patch: live corner resize (1:1 with the pointer, clamped,
+      // snapped to the grid; committed on release in onSurfaceUp).
+      const rz = resizeRef.current;
+      if (rz && rz.pointerId === e.pointerId) {
+        const wNow = toWorld(e.clientX, e.clientY);
+        const rawW = rz.startW + (wNow.x - rz.startWx);
+        const rawH = rz.startH + (wNow.y - rz.startWy);
+        rz.w = Math.round(Math.min(420, Math.max(192, rawW)) / GRID) * GRID;
+        rz.h = Math.round(Math.min(280, Math.max(88, rawH)) / GRID) * GRID;
+        const { id, w, h } = rz;
+        setSizeOverrides((m) => {
+          const next = new Map(m);
+          next.set(id, { w, h });
+          return next;
+        });
+        return;
+      }
 
       // A pen moving with no button held is hovering, so it is not in
       // contact, whatever became of its lift. Fingers count again.
@@ -5893,6 +5989,16 @@ export default function Canvas({
         );
       }
 
+      // Archflow patch: release commits the resize (single history step in
+      // the shell); the override stays mapped so the committed size renders
+      // identically to the live drag preview.
+      const rzUp = resizeRef.current;
+      if (rzUp && rzUp.pointerId === e.pointerId) {
+        resizeRef.current = null;
+        onResizeNode?.(rzUp.id, rzUp.w, rzUp.h);
+        return;
+      }
+
       const p = pendingRef.current;
       if (!p || p.pointerId !== e.pointerId) return;
 
@@ -6070,7 +6176,7 @@ export default function Canvas({
         // Containment forces a user to lasso generously around big nodes.
         const next = new Set<string>(p.shift || p.ctrl ? selRef.current : []);
         for (const n of topoRef.current.nodes) {
-          if (n.x <= x1 && n.x + cardWidthFor(n.kind) >= x0 && n.y <= y1 && n.y + NODE_H >= y0) {
+          if (n.x <= x1 && n.x + nodeWOf(n) >= x0 && n.y <= y1 && n.y + NODE_H >= y0) {
             next.add(n.id);
           }
         }
@@ -6155,6 +6261,18 @@ export default function Canvas({
           pinchRef.current,
           e.pointerId,
         );
+      }
+      // Archflow patch: a cancelled resize reverts to the persisted size.
+      const rzCancel = resizeRef.current;
+      if (rzCancel && rzCancel.pointerId === e.pointerId) {
+        resizeRef.current = null;
+        const cancelId = rzCancel.id;
+        setSizeOverrides((m) => {
+          const next = new Map(m);
+          next.delete(cancelId);
+          return next;
+        });
+        return;
       }
       const p = pendingRef.current;
       if (p && p.pointerId === e.pointerId) cancelGesture();
@@ -6879,7 +6997,7 @@ export default function Canvas({
       for (const n of nodes) {
         if (n.x < minX) minX = n.x;
         if (n.y < minY) minY = n.y;
-        if (n.x + cardWidthFor(n.kind) > maxX) maxX = n.x + cardWidthFor(n.kind);
+        if (n.x + nodeWOf(n) > maxX) maxX = n.x + nodeWOf(n);
         if (n.y + NODE_H > maxY) maxY = n.y + NODE_H;
       }
       /* The whole diagram takes its sections, label tab included, and its
@@ -7330,7 +7448,7 @@ export default function Canvas({
     // The ring and the label above it, in screen px.
     const pad = RING_GAP * 3;
     const left = surface.left + (n.x - pad) * v.k + v.x;
-    const right = surface.left + (n.x + cardWidthFor(n.kind) + pad) * v.k + v.x;
+    const right = surface.left + (n.x + nodeWOf(n) + pad) * v.k + v.x;
     const top = surface.top + (n.y - pad - VIOLATION_LABEL_H) * v.k + v.y;
     const bottom = surface.top + (n.y + NODE_H + pad) * v.k + v.y;
     if (
@@ -7367,7 +7485,7 @@ export default function Canvas({
         ? {
             left: surface.left + (n.x - SPOT_PAD) * at.k + at.x,
             top: surface.top + (n.y - SPOT_PAD - SPOT_TAG_H - 4) * at.k + at.y,
-            right: surface.left + (n.x + cardWidthFor(n.kind) + SPOT_PAD) * at.k + at.x,
+            right: surface.left + (n.x + nodeWOf(n) + SPOT_PAD) * at.k + at.x,
             bottom: surface.top + (n.y + NODE_H + SPOT_PAD) * at.k + at.y,
           }
         : null;
@@ -7530,7 +7648,7 @@ export default function Canvas({
         boxes.push({
           left: surface.left + n.x * v.k + v.x,
           top: surface.top + n.y * v.k + v.y,
-          right: surface.left + (n.x + cardWidthFor(n.kind)) * v.k + v.x,
+          right: surface.left + (n.x + nodeWOf(n)) * v.k + v.x,
           bottom: surface.top + (n.y + NODE_H) * v.k + v.y,
         });
       }
@@ -7966,8 +8084,8 @@ export default function Canvas({
                     ay={a.y}
                     bx={b.x}
                     by={b.y}
-                    aw={cardWidthFor(a.kind)}
-                    bw={cardWidthFor(b.kind)}
+                    aw={sizeOfNode(a).w}
+                    bw={sizeOfNode(b).w}
                     lane={laneById.get(ed.id) ?? 0}
                     flow={snapshot?.edgeFlow[ed.id] ?? 0}
                     state={snapshot?.edgeState[ed.id] ?? 'idle'}
@@ -8005,10 +8123,13 @@ export default function Canvas({
               {[
                 ...topology.nodes.filter((n) => collapsedIds.has(n.id)),
                 ...topology.nodes.filter((n) => !collapsedIds.has(n.id)),
-              ].map((n) => (
+              ].map((n) => {
+                const ov = sizeOverrides.get(n.id);
+                return (
                 <NodeView
                   key={n.id}
-                  node={n}
+                  node={ov ? { ...n, w: ov.w, h: ov.h } : n}
+                  resizable={!!onResizeNode}
                   expanded={!collapsedIds.has(n.id)}
                   onToggleExpand={onToggleExpand}
                   stats={snapshot?.nodes[n.id] ?? null}
@@ -8030,7 +8151,8 @@ export default function Canvas({
                   violationMark={violationMarks?.get(n.id)}
                   line={lineById.get(n.id)}
                 />
-              ))}
+                );
+              })}
             </g>
 
             {spotNode && (
@@ -8039,8 +8161,8 @@ export default function Canvas({
                   className="cv-spotlight-ring"
                   x={spotNode.x - SPOT_PAD}
                   y={spotNode.y - SPOT_PAD}
-                  width={cardWidthFor(spotNode.kind) + SPOT_PAD * 2}
-                  height={NODE_H + SPOT_PAD * 2}
+                  width={nodeWOf(spotNode) + SPOT_PAD * 2}
+                  height={nodeHOf(spotNode) + SPOT_PAD * 2}
                   rx={NODE_R + SPOT_PAD}
                 />
                 {/* Sized in screen px on a fitted diagram, where the
