@@ -29,9 +29,15 @@ export interface LessonLayerProps {
   heightHandle: ReactNode;
   /** Separator on the leading edge; resizes the whole right column. */
   widthHandle: ReactNode;
+  /**
+   * The inspector takes this panel's place in the right column. The
+   * lesson session keeps running underneath (hooks stay mounted); only
+   * the card is hidden, so swapping back lands on the current step.
+   */
+  hidden?: boolean;
 }
 
-export function LessonLayer({ host, pickerSignal, onActiveChange, alone, heightHandle, widthHandle }: LessonLayerProps) {
+export function LessonLayer({ host, pickerSignal, onActiveChange, alone, heightHandle, widthHandle, hidden = false }: LessonLayerProps) {
   const { topology, snapshot } = useLiveFeed();
   const learn = useLearn(host, topology, snapshot, false);
   const isActive = Boolean(learn.active);
@@ -50,7 +56,14 @@ export function LessonLayer({ host, pickerSignal, onActiveChange, alone, heightH
   return (
     <>
       {learn.active ? (
-        <section className="lesson-layer lesson-panel" aria-label="Lesson" data-alone={alone || undefined}>
+        <section
+          className="lesson-layer lesson-panel"
+          aria-label="Lesson"
+          data-alone={alone || undefined}
+          aria-hidden={hidden || undefined}
+          inert={hidden || undefined}
+          style={hidden ? { display: "none" } : undefined}
+        >
           {alone ? null : heightHandle}
           {widthHandle}
           <div className="panel-heading"><SurfaceLabel>Lesson</SurfaceLabel></div>

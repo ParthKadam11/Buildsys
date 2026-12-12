@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import {
-  Activity, Box, Cog, Copy, Database, Download, Gauge, GaugeCircle, Globe2, Keyboard,
+  Activity, ArrowLeftRight, Box, Cog, Copy, Database, Download, Gauge, GaugeCircle, Globe2, Keyboard,
   Ellipsis, GraduationCap, ListEnd, Loader2, Magnet, Monitor, Moon, Network, PackageOpen, PanelBottom,
   PanelLeft, PanelRight, Pause, Play, Plus, Redo2, RotateCcw, Search, Server, ShieldAlert, Sun, Trash2, Undo2, Volume2, VolumeX, Waypoints,
   Workflow, X, Zap, Scaling, Earth, Grid3x3, Share2, Snowflake, Sparkles, Radio, Cable, Container,
@@ -468,6 +468,15 @@ export default function Workspace() {
   const [runKey, setRunKey] = useState(0);
   const [lessonPickerSignal, setLessonPickerSignal] = useState(0);
   const [lessonActive, setLessonActive] = useState(false);
+  /** Inspector takes the lesson panel's place in the right column (menu swap). */
+  const [inspectorInPlaceOfLesson, setInspectorInPlaceOfLesson] = useState(false);
+  // A new lesson always starts in the lesson's own place (render-phase reset).
+  const [prevLessonActive, setPrevLessonActive] = useState(lessonActive);
+  if (lessonActive !== prevLessonActive) {
+    setPrevLessonActive(lessonActive);
+    if (!lessonActive) setInspectorInPlaceOfLesson(false);
+  }
+  const effectiveInspectorHidden = inspectorInPlaceOfLesson ? false : inspectorHidden;
   /** "Find the problem" answer, read once per press from the live snapshot. */
   const [finding, setFinding] = useState<Finding | null>(null);
   // "What happened" dock tab: loud lines surface the tab by themselves
@@ -763,7 +772,7 @@ export default function Workspace() {
 
   return (
     <TooltipProvider delay={500} closeDelay={0}>
-      <div ref={shellRef} className="workspace-shell" style={{ "--lib-w": libraryCollapsed ? "0px" : `${panelSizes.library}px`, "--insp-w": inspectorHidden && !lessonActive ? "0px" : `${panelSizes.inspector}px`, "--insp-size": `${panelSizes.inspector}px`, "--lesson-size": `${panelSizes.lesson}px`, "--lesson-h": lessonActive ? "calc(min(var(--lesson-size), 100% - 244px) + 8px)" : "0px", "--dock-h": bottomCollapsed ? "52px" : `${panelSizes.dock + 12}px` } as CSSProperties}>
+      <div ref={shellRef} className="workspace-shell" style={{ "--lib-w": libraryCollapsed ? "0px" : `${panelSizes.library}px`, "--insp-w": inspectorHidden && !lessonActive ? "0px" : `${panelSizes.inspector}px`, "--insp-size": `${panelSizes.inspector}px`, "--lesson-size": `${panelSizes.lesson}px`, "--lesson-h": lessonActive && !inspectorInPlaceOfLesson ? "calc(min(var(--lesson-size), 100% - 244px) + 8px)" : "0px", "--dock-h": bottomCollapsed ? "52px" : `${panelSizes.dock + 12}px` } as CSSProperties}>
         <a className="skip-link" href="#canvas-region">Skip to canvas</a>
 
 
@@ -817,7 +826,7 @@ export default function Workspace() {
                     )}
                   />
                   </CanvasErrorBoundary>
-                  <LessonLayer host={learnHost} pickerSignal={lessonPickerSignal} onActiveChange={setLessonActive} alone={inspectorHidden} heightHandle={panelHandle("lesson", "panel-resize-embedded-h", "Resize split between inspector and lesson", "horizontal")} widthHandle={panelHandle("inspector", "panel-resize-embedded-v panel-resize-at-start", "Resize right panels", "vertical")} />
+                  <LessonLayer host={learnHost} pickerSignal={lessonPickerSignal} onActiveChange={setLessonActive} alone={effectiveInspectorHidden} hidden={inspectorInPlaceOfLesson} heightHandle={panelHandle("lesson", "panel-resize-embedded-h", "Resize split between inspector and lesson", "horizontal")} widthHandle={panelHandle("inspector", "panel-resize-embedded-v panel-resize-at-start", "Resize right panels", "vertical")} />
                   <WhatHappenedStatus announcement={whatHappened.announcement} />
                   <div className="canvas-topbar">
                     <div className="canvas-topbar-group brand-group">
@@ -953,6 +962,7 @@ export default function Workspace() {
                   <MenuPopup>
                     <MenuItem data-sound="toggle" onClick={() => setLibraryCollapsed((v) => !v)}><PanelLeft size={16} aria-hidden="true" /> {libraryCollapsed ? "Show component library" : "Hide component library"}</MenuItem>
                     <MenuItem data-sound="toggle" onClick={() => setInspectorCollapsed((v) => !v)}><PanelRight size={16} aria-hidden="true" /> {inspectorCollapsed ? "Show inspector" : "Hide inspector"}</MenuItem>
+                    <MenuItem data-sound="toggle" onClick={() => (lessonActive ? setInspectorInPlaceOfLesson((v) => !v) : setLessonPickerSignal((n) => n + 1))}><ArrowLeftRight size={16} aria-hidden="true" /> {lessonActive ? (inspectorInPlaceOfLesson ? "Show lesson in place of inspector" : "Show inspector in place of lesson") : "Open lessons"}</MenuItem>
                     <MenuItem data-sound="toggle" onClick={() => setBottomCollapsed((v) => !v)}><PanelBottom size={16} aria-hidden="true" /> {bottomCollapsed ? "Show activity panel" : "Hide activity panel"}</MenuItem>
                     <MenuItem data-sound="toggle" onClick={() => toggleTheme()}>{theme === "light" ? <Moon size={16} aria-hidden="true" /> : <Sun size={16} aria-hidden="true" />} {theme === "light" ? "Switch to dark mode" : "Switch to light mode"}</MenuItem>
                     <MenuItem data-sound="toggle" onClick={() => setSoundEnabled(!soundEnabled)}>{soundEnabled ? <Volume2 size={16} aria-hidden="true" /> : <VolumeX size={16} aria-hidden="true" />} {soundEnabled ? "Turn sound off" : "Turn sound on"}</MenuItem>
@@ -1068,8 +1078,8 @@ export default function Workspace() {
               </div>
             </aside>
 
-        <div className={`floating-card inspector-card${inspectorHidden ? " is-collapsed" : ""}`} aria-hidden={inspectorHidden || undefined} inert={inspectorHidden || undefined}>
-          {!inspectorHidden ? panelHandle("inspector", "panel-resize-embedded-v panel-resize-at-start", "Resize inspector", "vertical") : null}
+        <div className={`floating-card inspector-card${effectiveInspectorHidden ? " is-collapsed" : ""}`} aria-hidden={effectiveInspectorHidden || undefined} inert={effectiveInspectorHidden || undefined}>
+          {!effectiveInspectorHidden ? panelHandle("inspector", "panel-resize-embedded-v panel-resize-at-start", "Resize inspector", "vertical") : null}
           <Inspector
               node={selectedNode}
               edge={selectedEdge}

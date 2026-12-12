@@ -412,7 +412,11 @@ double-charge / old-read readers; `SimAdapter` also forwards the
 `WhatHappened.tsx` host the vendored bottleneck judge and Timeline
 tracker on first-party UI (topbar button whose card drops from the top
 bar clear of the inspector; a bottom-dock tab that surfaces itself on
-loud lines; both stepping aside during lessons). Every danger-painted
+loud lines; both stepping aside during lessons). The overflow menu also
+swaps the inspector and lesson cards in place in the right column: the
+inspector takes the lesson's slot (full height) while the lesson session
+keeps running underneath, and swapping back lands on the current step.
+Every danger-painted
 card is tied to that narration and answer by the shared diagnosis in
 `src/features/learn/diagnose.ts`: it names the defined problem from the
 same signals the readout health uses (faults, error/impact shares, hard
