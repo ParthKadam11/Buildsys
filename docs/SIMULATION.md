@@ -7,7 +7,12 @@ shared seam for both the live canvas and the server batch API. The vendored
 `sim/engine.ts`, the API-gateway spend-cap and abuse-band patch in
 `sim/behaviour-messaging.ts` (`observesOutcome`, dollar bucket, uniform abuse
 score), and the Archflow-added `sim/behaviour-ai.ts` module
-(registered in `behaviour.ts`) for applied-AI kinds. There is no second, home-grown engine:
+(registered in `behaviour.ts`) for applied-AI kinds: observability, evals,
+guardrail, redactor, inference (step scheduler, fan-out, Self-RAG, tensor fit,
+vision/speech), embedding, retriever, reranker, reviewqueue, and finetune.
+Snapshot stats added there include `ttftMeanMs`, `tpotMeanMs`, `kvOccupancy`,
+`fitsOnGpus`, `budgetRejectRate`, `abuseBlockRate`, `spentUsd`, `leakRate`,
+`scoredRate`, `costPerRunUsd`, and `driftScore`. No F21 engine patch shipped. There is no second, home-grown engine:
 an earlier Archflow implementation was deleted when batch moved onto the vendor
 engine so live and batch numbers cannot drift apart.
 

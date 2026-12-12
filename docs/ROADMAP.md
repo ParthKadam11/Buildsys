@@ -41,11 +41,12 @@ just by being listed.
 - **Backend persistence & collaboration:** replace the localStorage adapter
   only after document identity, conflict semantics, and offline behavior are
   decided.
-- **Applied AI infrastructure:** typed first-class AI registry entries
-  (inference, routing, retrieval, vector stores, orchestration, tools, GPU
-  capacity, usage/cost, observability) with latency/cost/reliability
-  trade-offs explained. AI-assisted building only after explicit user
-  control, provenance, and safe edit previews are designed.
+- **Applied AI infrastructure:** shipped as registry kinds and aliases —
+  inference, embedding, retriever, reranker, evals, guardrails, redaction,
+  observability, AI gateway, review queue, fine-tuning, plus KV-router and
+  semantic-cache aliases. Unmeasured knobs stay labelled. Not shipped:
+  shadow traffic, KV residency scoring, GraphRAG-global, and AI-assisted
+  canvas edits.
 - **Larger-document performance:** profiling of canvas rendering and engine
   stepping at preset scale (upstream ships 20+ node examples; Archflow’s
   example has 8).

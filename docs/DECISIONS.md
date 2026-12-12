@@ -53,6 +53,11 @@ New applied-AI kinds are behaviour objects in the Archflow-added vendor file
 The event loop stays kind-agnostic. Every vendor-side change is commented
 `Archflow patch` and listed in `docs/SIMULATION.md`.
 
+The API gateway spend cap and abuse bands are an inventoried patch on the
+existing `apigateway` behaviour in `behaviour-messaging.ts`. Palette `stage`
+(`core` | `later` | `advanced`) marks advanced aliases and fine-tuning.
+Shadow traffic, the KV-router scorer, and a GraphRAG-global kind stay blocked.
+
 ## 7. Vendor seam with inventoried patches
 
 `src/features/canvas/BreakscaleAdapter.tsx` is the only seam between Archflow

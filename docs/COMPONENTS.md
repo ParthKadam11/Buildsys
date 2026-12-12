@@ -773,6 +773,8 @@ database, attempt-bounding vs an unguarded retrying caller.
 This section is the build-ready spec for the applied-AI component family,
 derived from [`reports/Applied AI components and learning.md`](../reports/Applied%20AI%20components%20and%20learning.md)
 (full research notes in `research_notes/Applied AI components and learning/`).
+Implemented 2026-12-12: the §16 kinds, aliases, inference knobs, review queue, fine-tuning, fan-out helper, and preset documents in `src/lib/ai-presets.ts` are in the tree. Shadow traffic, KV-router scoring, and GraphRAG-global remain blocked (§16.18.4).
+
 Where §1–15 describe shipped behavior, this section says exactly what to add,
 in code, in what order — registry entries, vendor kinds, config fields,
 formulas, readouts, and acceptance tests. The sequenced, copy-paste task

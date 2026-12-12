@@ -74,7 +74,7 @@ from `learn/shared.css`, scoped to the lesson surfaces.
 - **Persistence:** swap the storage adapter; document, canvas, and inspector
   code do not change.
 - **Vendor upgrades:** copy upstream files over `src/vendor/breakscale/`, then
-  re-apply the inventoried Archflow patches listed in `docs/DESIGN_SYSTEM.md`
+  re-apply the inventoried Archflow patches listed in `docs/SIMULATION.md`
   (“Vendor seam and Archflow patches”) and re-run the simulation suites.
 
 ## Workspace sizing

@@ -56,8 +56,10 @@ to the component you selected, not a course platform.
 ## Explicit non-goals (current build)
 
 No auth or cloud sync (documents live in browser localStorage), no AI
-components or assistant, no guided challenges/challenge checking, and no
-shareable run links. UI language must not suggest those systems are operational.
+assistant, no guided challenges/challenge checking, and no shareable run
+links. Applied-AI canvas components simulate through the vendored engine.
+Shadow traffic, KV residency scoring, and GraphRAG-global are not shipped.
+UI language must not suggest an assistant is operational.
 
 ## Quality bar
 
