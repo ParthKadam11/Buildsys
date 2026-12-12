@@ -1702,6 +1702,7 @@ function ConfigFields({ schemaKey, config, onChange, kind }: { schemaKey: string
         {numField("minCacheableTokens", "Min cacheable", "tok", 0, 100000, 0, "Provider minimum, unmeasured here.")}
         <SelectField label="Scheduler" value={str("stepScheduler", "steps")} options={[{ label: "Steps", value: "steps" }, { label: "Formula", value: "formula" }]} onValueChange={(v) => onChange("stepScheduler", v)} hint="Steps wake each decode step. Formula is the Phase A duration." />
         {numField("chunkedPrefillTokens", "Prefill chunk", "tok", 0, 200000, 0, "0 = whole prompt in one step. Chunked-prefill gains are unmeasured.")}
+        {numField("fanoutCount", "Fan-out copies", undefined, 0, 32, 0, "0 = no detached copies. Parent result stays independent of the copies.")}
         <SelectField label="Pricing" value={str("pricingMode", "interactive")} options={[{ label: "Interactive", value: "interactive" }, { label: "Batch ×0.5", value: "batch" }]} onValueChange={(v) => onChange("pricingMode", v)} hint="Batch multiplies cost counters ×0.5 (OpenAI + Anthropic docs)." />
         {numField("deadlineHours", "Batch deadline", "h", 1, 72, 24, "Measured 24 h expiry.")}
         <SelectField label="Stream output" value={config.streamOutput === true ? "on" : "off"} options={[{ label: "Off", value: "off" }, { label: "On", value: "on" }]} onValueChange={(v) => onChange("streamOutput", v === "on")} hint="On: card primary becomes TTFT. Overhead 0, unmeasured." />

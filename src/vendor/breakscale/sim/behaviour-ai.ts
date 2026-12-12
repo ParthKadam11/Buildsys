@@ -506,6 +506,13 @@ const inference: ComponentBehaviour = {
     return 'handled';
   },
 
+  onServiceComplete(ctx, state, req) {
+    const fanout = Math.max(0, Math.floor(num(state.config.fanoutCount, 0)));
+    if (fanout <= 0) return 'downstream';
+    fanoutDetached(ctx, state, req, fanout);
+    return 'complete';
+  },
+
   onTick(ctx, state) {
     const ext = infExt(state);
     const cap = Math.max(1, hosted(state) ? seqCap(ctx, state) : kvCap(ctx, state));
@@ -663,6 +670,24 @@ const reranker: ComponentBehaviour = {
     stats.modelledFailurePct = num(state.config.inputFailurePct, 2.9) * num(state.config.rerankFactor, 0.655);
   },
 };
+
+export function fanoutDetached(
+  ctx: BehaviourCtx,
+  state: NodeStateLike,
+  req: ReqLike,
+  count: number,
+): number {
+  const n = Math.max(0, Math.floor(count));
+  if (n <= 0 || state.out.length === 0) return 0;
+  let sent = 0;
+  for (let i = 0; i < n; i++) {
+    const edge = state.out[i % state.out.length];
+    if (!ctx.emitDetached(state, edge, req.key, req)) break;
+    sent++;
+    ctx.countCustom(state, 'fanout', 1);
+  }
+  return sent;
+}
 
 const reviewqueue: ComponentBehaviour = {
   kind: 'reviewqueue',

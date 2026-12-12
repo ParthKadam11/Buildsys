@@ -329,6 +329,7 @@ export function buildTopology(document: WorkspaceDocument, options: TopologyOpti
       if (typeof cfg.minCacheableTokens === "number") config.minCacheableTokens = cfg.minCacheableTokens;
       if (cfg.stepScheduler === "formula" || cfg.stepScheduler === "steps") config.stepScheduler = cfg.stepScheduler;
       if (typeof cfg.chunkedPrefillTokens === "number") config.chunkedPrefillTokens = cfg.chunkedPrefillTokens;
+      if (typeof cfg.fanoutCount === "number") config.fanoutCount = cfg.fanoutCount;
       if (config.inferenceMode === "hosted") config.serviceMs = Math.max(0, config.hostedLatencyMs ?? 800);
       else config.serviceMs = 0;
     }

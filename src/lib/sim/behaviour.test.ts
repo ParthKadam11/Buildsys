@@ -1525,6 +1525,49 @@ describe("more reliability and pattern behaviours", () => {
     expect(b / a).toBeLessThan(2.2);
   });
 
+  it("fan-out multiplies retriever arrivals", () => {
+    const mk = (fanoutCount: number) =>
+      simulateArchitecture(
+        doc(
+          [node("client", "c"), withConfig(node("inference-service", "inf", 200), { fanoutCount, promptTokens: 32, outputTokens: 4, inferenceMode: "hosted", hostedLatencyMs: 5 }), node("retriever", "rr", 400)],
+          [["c", "inf"], ["inf", "rr"]],
+        ),
+        opts({ trafficRps: 20, durationSec: 6 }),
+      );
+    const one = byId(mk(1), "rr")?.processed ?? 0;
+    const three = byId(mk(3), "rr")?.processed ?? 0;
+    expect(one).toBeGreaterThan(20);
+    expect(three / one).toBeGreaterThan(2.7);
+    expect(three / one).toBeLessThan(3.3);
+  });
+
+  it("fan-out parent succeeds when one child fails", () => {
+    const r = simulateArchitecture(
+      doc(
+        [
+          node("client", "c"),
+          withConfig(node("inference-service", "inf", 200), { fanoutCount: 2, promptTokens: 16, outputTokens: 2, inferenceMode: "hosted", hostedLatencyMs: 5 }),
+          withConfig(node("server", "bad", 400), { errorRatePct: 100 }),
+          node("server", "ok", 400, 200),
+        ],
+        [["c", "inf"], ["inf", "bad"], ["inf", "ok"]],
+      ),
+      opts({ trafficRps: 10, durationSec: 6 }),
+    );
+    expect(r.summary.successRate).toBeGreaterThan(0.95);
+    expect(byId(r, "bad")?.failed ?? 0).toBeGreaterThan(0);
+  });
+
+  it("rewrite presets build and run", async () => {
+    const { createQueryRewritePreset, createParentChildPreset } = await import("../ai-presets");
+    for (const make of [createQueryRewritePreset, createParentChildPreset]) {
+      const document = make();
+      expect(document.nodes.length).toBeGreaterThan(2);
+      const r = simulateArchitecture(document, opts({ trafficRps: 8, durationSec: 4 }));
+      expect(r.summary.offered).toBeGreaterThan(0);
+    }
+  });
+
   it("review: one reviewer backlog grows past 10", () => {
     const snap = liveSnap(
       doc(

@@ -619,6 +619,7 @@ export interface NodeConfig {
   minCacheableTokens?: number;
   stepScheduler?: 'formula' | 'steps';
   chunkedPrefillTokens?: number;
+  fanoutCount?: number;
   tokensPerRequest?: number;
   dims?: number;
   pricePer1M?: number;
