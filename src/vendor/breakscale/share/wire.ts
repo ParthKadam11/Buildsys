@@ -109,6 +109,7 @@ const KINDS = [
   'edgecompute',
   'writebehind',
   'loadshedder',
+  'observability',
 ] as const satisfies readonly NodeKind[];
 
 /** Every kind the wire can name; exported so a test can prove it is complete. */
@@ -155,6 +156,7 @@ const LABELS: Readonly<Record<NodeKind, string>> = {
   edgecompute: 'Edge Compute',
   writebehind: 'Write-Behind Cache',
   loadshedder: 'Load Shedder',
+  observability: 'Observability',
 };
 
 type ConfigField = keyof NodeConfig;
@@ -237,6 +239,8 @@ const FIELDS = [
   'herdSpreadMs',
   'cacheKeys',
   'cacheTtlMs',
+  'sampleRate',
+  'overheadMs',
 ] as const satisfies readonly ConfigField[];
 
 /** Every field the wire can carry; exported so a test can prove it is complete. */
@@ -376,6 +380,7 @@ const SCHEMA: Record<NodeKind, readonly ConfigField[]> = {
     ...COMMON,
     ...CORRECTNESS,
   ],
+  observability: ['sampleRate', 'overheadMs', ...COMMON, ...CORRECTNESS],
 };
 
 /** Per-kind schema; exported for the size benchmark and its tests. */

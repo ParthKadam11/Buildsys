@@ -133,6 +133,10 @@ export const componentRegistry: readonly ComponentDefinition[] = [
     type: "load-shedder", name: "Load Shedder", category: "Reliability", icon: "TrendingDown", description: "Drops excess requests to protect the system.", configSchema: "generic", defaultConfig: {},
     learning: { what: "Drops extra requests when the system is full.", why: "Keeps the system up for the requests it does accept.", behavior: "Rejects work above a set limit.", useCases: ["Traffic spikes", "Protecting databases", "Priority traffic"], pros: ["Prevents collapse", "Fast rejection"], cons: ["Some users see errors"], performance: "Some users get errors so others get fast answers.", failureScenarios: ["Shedding too early", "Dropping important traffic"], realExamples: ["Rejecting low-priority API calls during a spike"] },
   },
+  {
+    type: "observability", name: "Observability", category: "Observability", icon: "Activity", description: "Samples traces and metrics from live traffic.", configSchema: "generic", defaultConfig: { sampleRatePct: 100, overheadMs: 0 },
+    learning: { what: "A tap that records what happened on each request.", why: "You cannot debug or judge a system you cannot see.", behavior: "Samples a share of requests and adds a small recording delay. OpenTelemetry GenAI attributes live in the pipeline, not in this tap.", useCases: ["Request traces", "Latency dashboards", "Error budgets"], pros: ["Independent of the app code", "Sampling keeps cost down"], cons: ["Unsampled requests leave no trace", "Overhead is pipeline-specific"], performance: "At 100% sample and 0 ms overhead, downstream throughput matches an unwired path.", failureScenarios: ["Sampling too low to catch rare faults", "Trace export saturating the tap"], realExamples: ["An OpenTelemetry collector in front of a model gateway"] },
+  },
 ];
 
 export function getComponentDefinition(type: string): ComponentDefinition | undefined {

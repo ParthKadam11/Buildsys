@@ -1557,6 +1557,22 @@ export function readoutFor(
         losing: lowShed + highShed > 0,
       };
     }
+
+    case 'observability': {
+      const traces = s.traceRate ?? 0;
+      const overhead = s.overheadMeanMs ?? 0;
+      const sampled = (cfg.sampleRate ?? 1) * 100;
+      return {
+        primary: { value: formatRate(traces), label: 'traces' },
+        a: { value: formatMs(overhead), label: 'overhead' },
+        b: { value: formatPct(sampled / 100), label: 'sampled' },
+        load: util,
+        health: healthOfLoad(util),
+        spark: traces,
+        sparkUnit: false,
+        losing,
+      };
+    }
   }
 
   /* Compile-time exhaustiveness: if a NodeKind is ever added without a case

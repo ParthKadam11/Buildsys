@@ -33,6 +33,7 @@ import { CONTROL_BEHAVIOURS } from './behaviour-control';
 import { STORE_BEHAVIOURS } from './behaviour-store';
 import { MESSAGING_BEHAVIOURS } from './behaviour-messaging';
 import { RESILIENCE_BEHAVIOURS } from './behaviour-resilience';
+import { AI_BEHAVIOURS } from './behaviour-ai';
 
 /**
  * What a node does with a request offered to it.
@@ -519,6 +520,8 @@ ALL.push(...MESSAGING_BEHAVIOURS);
 // Resilience and delivery kinds (bulkhead, retryqueue, transcoder,
 // edgecompute, writebehind, loadshedder): the failure-handling tier.
 ALL.push(...RESILIENCE_BEHAVIOURS);
+// Applied-AI kinds (observability, …): Archflow-added, registered here.
+ALL.push(...AI_BEHAVIOURS);
 
 const BY_KIND = new Map<NodeKind, ComponentBehaviour>();
 for (const b of ALL) BY_KIND.set(b.kind, b);

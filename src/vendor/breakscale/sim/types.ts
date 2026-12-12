@@ -31,7 +31,8 @@ export type NodeKind =
   | 'transcoder'
   | 'edgecompute'
   | 'writebehind'
-  | 'loadshedder';
+  | 'loadshedder'
+  | 'observability';
 
 /** Tunable knobs per node kind. Not every field applies to every kind. */
 export interface NodeConfig {
@@ -561,6 +562,13 @@ export interface NodeConfig {
    * high-priority traffic keeps being admitted. Defaults to 0.3.
    */
   priorityReserve?: number;
+
+  /* ---- applied-AI kinds (Archflow) ------------------------------------ */
+
+  /** Observability / evals: fraction of requests sampled, 0..1. */
+  sampleRate?: number;
+  /** Observability: extra ms booked when a request is sampled. */
+  overheadMs?: number;
 
   /* ---- db: write lock contention ------------------------------------- *
    * Reads share the slot pool freely. Writes also contend with each other:
@@ -1388,6 +1396,13 @@ export interface NodeStats {
    * ceiling is what separates an edge runtime from a real server.
    */
   cpuExceededRate?: number;
+
+  /* ---- applied-AI readouts (Archflow) ---------------------------------- */
+
+  /** Observability: traces booked per second. */
+  traceRate?: number;
+  /** Observability: mean surcharge ms among sampled requests. */
+  overheadMeanMs?: number;
 }
 
 /** End-to-end results measured at the client. */

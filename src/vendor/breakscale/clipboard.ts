@@ -53,6 +53,7 @@ export const NODE_KINDS: readonly NodeKind[] = [
   'edgecompute',
   'writebehind',
   'loadshedder',
+  'observability',
 ];
 
 /**

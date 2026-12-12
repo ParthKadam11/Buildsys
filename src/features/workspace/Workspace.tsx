@@ -1610,6 +1610,16 @@ function ConfigFields({ schemaKey, config, onChange, kind }: { schemaKey: string
       </div>
     );
   }
+  if (kind === "observability") {
+    return (
+      <div className="inspector-fields">
+        {numField("sampleRatePct", "Sample rate", "%", 0, 100, 100, "Share of requests that book a trace.")}
+        {numField("overheadMs", "Trace overhead", "ms", 0, 10000, 0, "Unmeasured — set from your trace pipeline. LiteLLM logging-callback overhead was ≈0 on a mock backend.")}
+        {capacityFields(false)}
+        {queueField()}
+      </div>
+    );
+  }
   if (kind === "apigateway") {
     return (
       <div className="inspector-fields">

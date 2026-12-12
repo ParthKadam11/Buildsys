@@ -74,6 +74,7 @@ import {
   Blocks as icSidecar,
   SquareSplitHorizontal as icBulkhead,
   FunnelX as icLoadshedder,
+  Activity as icObservability,
 } from 'lucide';
 
 /**
@@ -219,6 +220,7 @@ export const KIND_ICON: Record<NodeKind, IconNode> = {
   /* TRIAGE: the limiter's funnel with the discard cross; some traffic is
      deliberately turned away so the rest survives. */
   loadshedder: icLoadshedder,
+  observability: icObservability,
 };
 
 /**
@@ -270,6 +272,7 @@ export const KIND_NAME: Record<NodeKind, string> = {
   edgecompute: 'Edge compute',
   writebehind: 'Write-behind cache',
   loadshedder: 'Load shedder',
+  observability: 'Observability',
 };
 
 /**
@@ -336,6 +339,7 @@ export const KIND_TERM: Record<NodeKind, string> = {
   edgecompute: 'edgecompute',
   writebehind: 'writebehind',
   loadshedder: 'loadshedder',
+  observability: 'observability',
 };
 
 /* ================================================================== *
@@ -550,6 +554,11 @@ export const KIND_GROUPS: KindGroup[] = [
       'apigateway',
       'sidecar',
     ],
+  },
+  {
+    id: 'observe',
+    title: 'Observe',
+    kinds: ['observability'],
   },
 ];
 

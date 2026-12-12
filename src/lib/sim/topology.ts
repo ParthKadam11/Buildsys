@@ -43,6 +43,7 @@ export const OUR_TO_THEIRS: Record<string, NodeKind> = {
   "edge-compute": "edgecompute",
   "write-behind-cache": "writebehind",
   "load-shedder": "loadshedder",
+  observability: "observability",
 };
 
 const THEIRS_TO_OURS: Record<string, string> = Object.fromEntries(
@@ -230,6 +231,11 @@ export function buildTopology(document: WorkspaceDocument, options: TopologyOpti
     if (kind === "apigateway") {
       if (typeof cfg.rateLimitRps === "number" && cfg.rateLimitRps >= 0) config.rateLimitRps = cfg.rateLimitRps;
       if (typeof cfg.burst === "number" && cfg.burst >= 0) config.burst = Math.round(cfg.burst);
+    }
+
+    if (kind === "observability") {
+      if (typeof cfg.sampleRatePct === "number") config.sampleRate = clamp01(cfg.sampleRatePct / 100);
+      if (typeof cfg.overheadMs === "number" && cfg.overheadMs >= 0) config.overheadMs = cfg.overheadMs;
     }
 
     if (kind === "client") {

@@ -1,0 +1,50 @@
+/**
+ * Applied-AI component behaviours.
+ *
+ * Archflow-added vendor file: new kinds for the applied-AI family. The
+ * event loop is not edited. Config is read live. RNG rolls at admission
+ * are unconditional where a classification exists.
+ *
+ * Archflow patch: this module itself is not upstream.
+ */
+import type { NodeStats } from './types';
+import type { BehaviourCtx, NodeStateLike, ReqLike } from './engine-types';
+import type { ComponentBehaviour } from './behaviour';
+import { clamp01 } from './behaviour';
+
+function num(v: number | undefined, fallback: number): number {
+  return typeof v === 'number' && Number.isFinite(v) ? v : fallback;
+}
+
+const observability: ComponentBehaviour = {
+  kind: 'observability',
+  blocksOnDownstream: false,
+  servesRequests: true,
+  instanceModel: 'slots',
+  scaleField: 'instances',
+  generatesLoad: false,
+  pullsFromQueues: false,
+  buffersForConsumers: false,
+  pump: 'own',
+  creditsJoinCompletion: true,
+
+  onAdmit(ctx: BehaviourCtx, state: NodeStateLike, req: ReqLike) {
+    const roll = ctx.roll();
+    const sample = clamp01(num(state.config.sampleRate, 1));
+    const overhead = Math.max(0, num(state.config.overheadMs, 0));
+    if (roll < sample) {
+      if (overhead > 0) ctx.addServiceDelay(req, overhead);
+      ctx.countCustom(state, 'traces', 1);
+      ctx.countCustom(state, 'overheadMs', overhead);
+    }
+    return 'serve';
+  },
+
+  decorateStats(ctx: BehaviourCtx, state: NodeStateLike, stats: NodeStats): void {
+    const traces = ctx.counterRate(state, 'traces');
+    stats.traceRate = traces;
+    stats.overheadMeanMs = traces > 0 ? ctx.counterRate(state, 'overheadMs') / traces : 0;
+  },
+};
+
+export const AI_BEHAVIOURS: ComponentBehaviour[] = [observability];

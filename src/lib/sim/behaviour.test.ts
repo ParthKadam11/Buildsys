@@ -38,6 +38,23 @@ const opts = (patch: Partial<SimulateOptions> = {}): SimulateOptions => ({
 });
 const byId = (r: ReturnType<typeof simulateArchitecture>, id: string) => r.nodes.find((n) => n.id === id);
 
+function liveSnap(document: WorkspaceDocument, options: SimulateOptions) {
+  const topology = buildTopology(document, { trafficRps: options.trafficRps, timeoutMs: options.timeoutMs ?? 0, retries: options.maxRetries ?? 0, faults: options.faults });
+  const engine = new Engine(topology, options.seed);
+  const durationMs = Math.round(options.durationSec * 1000);
+  let elapsed = 0;
+  while (elapsed < durationMs) {
+    const step = Math.min(100, durationMs - elapsed);
+    engine.advance(step);
+    elapsed += step;
+  }
+  return engine.snapshot();
+}
+
+function withConfig(n: DocNode, config: Record<string, unknown>): DocNode {
+  return { ...n, data: { ...n.data, config: { ...n.data.config, ...config } } };
+}
+
 describe("component behaviour in composition", () => {
   it("client+server at low load: nearly all succeed at service-time latency", () => {
     const r = simulateArchitecture(
@@ -1062,5 +1079,39 @@ describe("more reliability and pattern behaviours", () => {
       expect(n.processed, `${n.label} should process work`).toBeGreaterThan(0);
     }
     expect(r.summary.successRate).toBeGreaterThan(0.9);
+  });
+
+  it("observability: overhead 0 at 100% sample leaves downstream throughput within 2%", () => {
+    const baseline = simulateArchitecture(
+      doc([node("client", "c"), node("server", "s", 200)], [["c", "s"]]),
+      opts({ trafficRps: 80, durationSec: 20 }),
+    );
+    const tapped = simulateArchitecture(
+      doc(
+        [node("client", "c"), withConfig(node("observability", "obs", 200), { sampleRatePct: 100, overheadMs: 0 }), node("server", "s", 400)],
+        [["c", "obs"], ["obs", "s"]],
+      ),
+      opts({ trafficRps: 80, durationSec: 20 }),
+    );
+    const base = byId(baseline, "s")?.processed ?? 0;
+    const got = byId(tapped, "s")?.processed ?? 0;
+    expect(base).toBeGreaterThan(1000);
+    expect(Math.abs(got - base) / base).toBeLessThan(0.02);
+  });
+
+  it("observability: sample 50% books traceRate near half of offered", () => {
+    const snap = liveSnap(
+      doc(
+        [node("client", "c"), withConfig(node("observability", "obs", 200), { sampleRatePct: 50, overheadMs: 0 }), node("server", "s", 400)],
+        [["c", "obs"], ["obs", "s"]],
+      ),
+      opts({ trafficRps: 100, durationSec: 30 }),
+    );
+    const completed = snap.nodes.obs?.totalCompleted ?? 0;
+    const traces = snap.nodes.obs?.traceRate ?? 0;
+    const throughput = snap.nodes.obs?.throughput ?? 0;
+    expect(completed).toBeGreaterThan(1500);
+    expect(traces / throughput).toBeGreaterThan(0.45);
+    expect(traces / throughput).toBeLessThan(0.55);
   });
 });

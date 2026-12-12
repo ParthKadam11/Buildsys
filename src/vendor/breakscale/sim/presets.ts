@@ -602,6 +602,22 @@ function baseConfig(kind: NodeKind): Omit<NodeConfig, keyof typeof EXTRA_DEFAULT
         lowPriorityShare: 0.3,
         priorityReserve: 0.3,
       };
+    case 'observability':
+      // Wide tap: sampling must never be the bottleneck being taught.
+      // overheadMs 0 is unmeasured — set from the trace pipeline.
+      return {
+        capacity: 4096,
+        serviceMs: 0,
+        serviceCv: 0,
+        queueLimit: 1024,
+        hitRate: 0,
+        errorRate: 0,
+        timeoutMs: 0,
+        retries: 0,
+        rps: 0,
+        sampleRate: 1,
+        overheadMs: 0,
+      };
     default:
       return {
         capacity: 1,
@@ -651,6 +667,7 @@ const DEFAULT_LABEL: Record<NodeKind, string> = {
   edgecompute: 'Edge Compute',
   writebehind: 'Write-Behind Cache',
   loadshedder: 'Load Shedder',
+  observability: 'Observability',
 };
 
 let nodeCounter = 0;

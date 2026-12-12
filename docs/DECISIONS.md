@@ -46,6 +46,13 @@ snapshot’s own windowed figures, batch totals are the engine tally’s exact
 counts and latencies. (An earlier home-grown Archflow engine was deleted for
 exactly this drift.) The seed rides on the topology, as in upstream designs.
 
+## 7a. Applied-AI behaviours live in `behaviour-ai.ts`
+
+New applied-AI kinds are behaviour objects in the Archflow-added vendor file
+`src/vendor/breakscale/sim/behaviour-ai.ts`, registered in `behaviour.ts`.
+The event loop stays kind-agnostic. Every vendor-side change is commented
+`Archflow patch` and listed in `docs/SIMULATION.md`.
+
 ## 7. Vendor seam with inventoried patches
 
 `src/features/canvas/BreakscaleAdapter.tsx` is the only seam between Archflow
