@@ -51,6 +51,8 @@ export const OUR_TO_THEIRS: Record<string, NodeKind> = {
   "embedding-model": "embedding",
   retriever: "retriever",
   reranker: "reranker",
+  "human-review": "reviewqueue",
+  "fine-tuning": "finetune",
   "ai-gateway": "apigateway",
   orchestrator: "service",
   "tool-executor": "worker",
@@ -253,6 +255,16 @@ export function buildTopology(document: WorkspaceDocument, options: TopologyOpti
     if (kind === "observability") {
       if (typeof cfg.sampleRatePct === "number") config.sampleRate = clamp01(cfg.sampleRatePct / 100);
       if (typeof cfg.overheadMs === "number" && cfg.overheadMs >= 0) config.overheadMs = cfg.overheadMs;
+    }
+    if (kind === "reviewqueue") {
+      const reviewSec = typeof cfg.reviewSec === "number" ? cfg.reviewSec : 120;
+      const escalate = typeof cfg.escalateAfterSec === "number" ? cfg.escalateAfterSec : 0;
+      config.reviewSec = reviewSec;
+      config.escalateAfterSec = escalate;
+      if (typeof cfg.accuracyPct === "number") config.accuracyPct = cfg.accuracyPct;
+      const capSec = escalate > 0 ? Math.min(reviewSec, escalate) : reviewSec;
+      config.serviceMs = Math.max(0, capSec) * 1000;
+      config.serviceCv = 0;
     }
     if (kind === "reranker") {
       if (typeof cfg.candidates === "number") config.candidates = cfg.candidates;

@@ -1672,6 +1672,30 @@ export function readoutFor(
       };
     }
 
+    case 'reviewqueue':
+      return {
+        primary: { value: formatCount(backlog), label: 'waiting' },
+        a: { value: formatRate(s.reviewedRate ?? s.throughput), label: 'reviewed' },
+        b: { value: formatPct(util), label: 'busy' },
+        load: util,
+        health: healthOfLoad(util),
+        spark: backlog,
+        sparkUnit: false,
+        losing,
+      };
+
+    case 'finetune':
+      return {
+        primary: { value: formatCount(s.inFlight), label: 'jobs' },
+        a: { value: `$${(s.costPerRunUsd ?? 0).toFixed(2)}`, label: 'run' },
+        b: { value: formatRate(s.throughput * 3600), label: 'jobs/hr' },
+        load: util,
+        health: healthOfLoad(util),
+        spark: s.inFlight,
+        sparkUnit: false,
+        losing,
+      };
+
     case 'reranker': {
       const mean = s.meanMs ?? s.p50;
       return {

@@ -82,6 +82,8 @@ import {
   Binary as icEmbedding,
   Search as icRetriever,
   ListOrdered as icReranker,
+  UserCheck as icReviewqueue,
+  GraduationCap as icFinetune,
 } from 'lucide';
 
 /**
@@ -235,6 +237,8 @@ export const KIND_ICON: Record<NodeKind, IconNode> = {
   embedding: icEmbedding,
   retriever: icRetriever,
   reranker: icReranker,
+  reviewqueue: icReviewqueue,
+  finetune: icFinetune,
 };
 
 /**
@@ -294,6 +298,8 @@ export const KIND_NAME: Record<NodeKind, string> = {
   embedding: 'Embedding model',
   retriever: 'Hybrid retriever',
   reranker: 'Reranker',
+  reviewqueue: 'Human review',
+  finetune: 'Fine-tuning',
 };
 
 /**
@@ -368,6 +374,8 @@ export const KIND_TERM: Record<NodeKind, string> = {
   embedding: 'embedding',
   retriever: 'retriever',
   reranker: 'reranker',
+  reviewqueue: 'reviewqueue',
+  finetune: 'finetune',
 };
 
 /* ================================================================== *
@@ -567,7 +575,7 @@ export const KIND_GROUPS: KindGroup[] = [
     // logs, topics, sockets, functions and jobs on a clock.
     id: 'messaging',
     title: 'Messaging',
-    kinds: ['streambroker', 'pubsub', 'websocket', 'lambda', 'cron'],
+    kinds: ['streambroker', 'pubsub', 'websocket', 'lambda', 'cron', 'reviewqueue'],
   },
   {
     id: 'control',
@@ -586,7 +594,7 @@ export const KIND_GROUPS: KindGroup[] = [
   {
     id: 'observe',
     title: 'Observe',
-    kinds: ['observability', 'evals', 'guardrail', 'redactor', 'inference', 'embedding', 'retriever', 'reranker'],
+    kinds: ['observability', 'evals', 'guardrail', 'redactor', 'inference', 'embedding', 'retriever', 'reranker', 'finetune'],
   },
 ];
 

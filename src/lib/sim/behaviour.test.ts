@@ -1525,6 +1525,41 @@ describe("more reliability and pattern behaviours", () => {
     expect(b / a).toBeLessThan(2.2);
   });
 
+  it("review: one reviewer backlog grows past 10", () => {
+    const snap = liveSnap(
+      doc(
+        [node("client", "c"), node("message-queue", "q", 200), withConfig(node("human-review", "rq", 400), { capacity: 1, reviewSec: 60, escalateAfterSec: 0 })],
+        [["c", "q"], ["q", "rq"]],
+      ),
+      opts({ trafficRps: 0.05, durationSec: 320 }),
+    );
+    expect(snap.nodes.q?.queued ?? 0).toBeGreaterThanOrEqual(10);
+  });
+
+  it("review: escalation fires at the deadline", () => {
+    const snap = liveSnap(
+      doc(
+        [node("client", "c"), node("message-queue", "q", 200), withConfig(node("human-review", "rq", 400), { capacity: 1, reviewSec: 60, escalateAfterSec: 2 })],
+        [["c", "q"], ["q", "rq"]],
+      ),
+      opts({ trafficRps: 1, durationSec: 8 }),
+    );
+    expect(snap.nodes.rq?.totalFailed ?? 0).toBeGreaterThan(0);
+    expect(snap.nodes.rq?.p50 ?? 0).toBeGreaterThan(2000 * 0.95);
+    expect(snap.nodes.rq?.p50 ?? 0).toBeLessThan(2000 * 1.05);
+  });
+
+  it("review: crash leaves the source queue", () => {
+    const snap = liveSnap(
+      doc(
+        [node("client", "c"), node("message-queue", "q", 200), withConfig(node("human-review", "rq", 400), { capacity: 1, reviewSec: 60 })],
+        [["c", "q"], ["q", "rq"]],
+      ),
+      opts({ trafficRps: 2, durationSec: 8, faults: [{ nodeId: "rq", type: "crash", fromSec: 1, toSec: 8 }] }),
+    );
+    expect(snap.nodes.q?.queued ?? 0).toBeGreaterThan(0);
+  });
+
   it("reranker: modelled failure is 2.9 × 0.655 = 1.90 ±0.02", () => {
     const snap = liveSnap(
       doc([node("client", "c"), node("reranker", "rr", 200)], [["c", "rr"]]),

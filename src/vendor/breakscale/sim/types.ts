@@ -39,7 +39,9 @@ export type NodeKind =
   | 'inference'
   | 'embedding'
   | 'retriever'
-  | 'reranker';
+  | 'reranker'
+  | 'reviewqueue'
+  | 'finetune';
 
 /** Tunable knobs per node kind. Not every field applies to every kind. */
 export interface NodeConfig {
@@ -640,6 +642,9 @@ export interface NodeConfig {
   abuseBlockAbovePct?: number;
   abuseChallengeAbovePct?: number;
   challengeMs?: number;
+  reviewSec?: number;
+  escalateAfterSec?: number;
+  accuracyPct?: number;
 
   /* ---- db: write lock contention ------------------------------------- *
    * Reads share the slot pool freely. Writes also contend with each other:
@@ -1496,6 +1501,10 @@ export interface NodeStats {
   budgetRejectRate?: number;
   abuseBlockRate?: number;
   spentUsd?: number;
+  accuracyPct?: number;
+  reviewedRate?: number;
+  escalatedRate?: number;
+  costPerRunUsd?: number;
 }
 
 /** End-to-end results measured at the client. */

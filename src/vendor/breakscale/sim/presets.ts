@@ -762,6 +762,34 @@ function baseConfig(kind: NodeKind): Omit<NodeConfig, keyof typeof EXTRA_DEFAULT
         bm25QueryMs: 5,
         fusionMs: 1,
       };
+    case 'reviewqueue':
+      // Human review: serviceMs is reviewSec. cv 0 keeps the draw deterministic.
+      return {
+        capacity: 5,
+        serviceMs: 120000,
+        serviceCv: 0,
+        queueLimit: 0,
+        hitRate: 0,
+        errorRate: 0,
+        timeoutMs: 0,
+        retries: 0,
+        rps: 0,
+        reviewSec: 120,
+        escalateAfterSec: 0,
+        accuracyPct: 98,
+      };
+    case 'finetune':
+      return {
+        capacity: 2,
+        serviceMs: 0,
+        serviceCv: 0,
+        queueLimit: 0,
+        hitRate: 0,
+        errorRate: 0,
+        timeoutMs: 0,
+        retries: 0,
+        rps: 0,
+      };
     case 'reranker':
       // candidates 150, tokensPerPair 500 assumption, msPerToken 0.002 unmeasured.
       // price 0.05 Voyage rerank-3 list. factor 0.655 = 1.9/2.9 measured.
@@ -840,6 +868,8 @@ const DEFAULT_LABEL: Record<NodeKind, string> = {
   embedding: 'Embedding Model',
   retriever: 'Hybrid Retriever',
   reranker: 'Reranker',
+  reviewqueue: 'Human Review',
+  finetune: 'Fine-tune',
 };
 
 let nodeCounter = 0;

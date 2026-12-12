@@ -61,6 +61,8 @@ export const NODE_KINDS: readonly NodeKind[] = [
   'embedding',
   'retriever',
   'reranker',
+  'reviewqueue',
+  'finetune',
 ];
 
 /**

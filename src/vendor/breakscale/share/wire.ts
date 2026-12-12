@@ -117,6 +117,8 @@ const KINDS = [
   'embedding',
   'retriever',
   'reranker',
+  'reviewqueue',
+  'finetune',
 ] as const satisfies readonly NodeKind[];
 
 /** Every kind the wire can name; exported so a test can prove it is complete. */
@@ -171,6 +173,8 @@ const LABELS: Readonly<Record<NodeKind, string>> = {
   embedding: 'Embedding Model',
   retriever: 'Hybrid Retriever',
   reranker: 'Reranker',
+  reviewqueue: 'Human Review',
+  finetune: 'Fine-tune',
 };
 
 type ConfigField = keyof NodeConfig;
@@ -310,6 +314,9 @@ const FIELDS = [
   'tokensPerPair',
   'inputFailurePct',
   'rerankFactor',
+  'reviewSec',
+  'escalateAfterSec',
+  'accuracyPct',
   'budgetUsdPerWindow',
   'budgetWindowSec',
   'flushIntervalSec',
@@ -464,6 +471,8 @@ const SCHEMA: Record<NodeKind, readonly ConfigField[]> = {
   embedding: ['tokensPerRequest', 'msPerToken', 'dims', 'pricePer1M', ...COMMON, ...CORRECTNESS],
   retriever: ['retrieverMode', 'contextualEmbeddings', 'baseFailurePct', 'denseQueryMs', 'bm25QueryMs', 'fusionMs', ...COMMON, ...CORRECTNESS],
   reranker: ['candidates', 'keepTopK', 'tokensPerPair', 'msPerToken', 'pricePer1M', 'inputFailurePct', 'rerankFactor', ...COMMON, ...CORRECTNESS],
+  reviewqueue: ['reviewSec', 'escalateAfterSec', 'accuracyPct', ...COMMON, ...CORRECTNESS],
+  finetune: [...COMMON, ...CORRECTNESS],
 };
 
 /** Per-kind schema; exported for the size benchmark and its tests. */

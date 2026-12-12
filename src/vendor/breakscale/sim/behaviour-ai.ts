@@ -664,6 +664,37 @@ const reranker: ComponentBehaviour = {
   },
 };
 
+const reviewqueue: ComponentBehaviour = {
+  kind: 'reviewqueue',
+  blocksOnDownstream: true,
+  servesRequests: true,
+  instanceModel: 'slots',
+  scaleField: 'instances',
+  generatesLoad: false,
+  pullsFromQueues: true,
+  buffersForConsumers: false,
+  pump: 'sources',
+  creditsJoinCompletion: true,
+
+  onServiceComplete(ctx, state, req) {
+    const reviewMs = Math.max(0, num(state.config.reviewSec, 120)) * 1000;
+    const escalateMs = Math.max(0, num(state.config.escalateAfterSec, 0)) * 1000;
+    ctx.countCustom(state, 'reviewed', 1);
+    if (escalateMs > 0 && reviewMs > escalateMs) {
+      ctx.countCustom(state, 'escalated', 1);
+      ctx.reject(state, req, 'acquire-timeout');
+      return 'complete';
+    }
+    return 'downstream';
+  },
+
+  decorateStats(ctx, state, stats: NodeStats): void {
+    stats.accuracyPct = num(state.config.accuracyPct, 98);
+    stats.reviewedRate = ctx.counterRate(state, 'reviewed');
+    stats.escalatedRate = ctx.counterRate(state, 'escalated');
+  },
+};
+
 export const AI_BEHAVIOURS: ComponentBehaviour[] = [
   observability,
   evals,
@@ -673,5 +704,6 @@ export const AI_BEHAVIOURS: ComponentBehaviour[] = [
   embedding,
   retriever,
   reranker,
+  reviewqueue,
 ];
 
