@@ -373,6 +373,7 @@ and inventoried here so upgrades can re-apply them deliberately:
 | Area | Patch |
 |---|---|
 | `tokens.css` | Dark block scoped to `:root:not([data-theme="light"])` so the vendor light theme serves light mode; traffic-dot flow colors remapped to green/yellow/red mark tokens |
+| `learn/interview/LearnPicker.tsx`, `learn/interview/questions.ts`, `learn/exampleTask.ts` | Applied AI lessons merged into the single ordered path (chapter headings, no tabs); generic `stat` probe for AI readout fields |
 | `sim/engine.ts` | Edge selection excludes crashed/restarting backends when a live alternative exists (health-check routing; falls back to the dead target when all are down, so failures still read `crashed`) |
 | `components/Canvas.tsx` | `zoomLeadingActions` slot (Undo/Redo in the zoom cluster); idle hint line removed; HTML card (foreignObject) replacing SVG text; glance tiers with chip + kind |
 | `components/Canvas.css` | Neutral `[data-kind]` mapping (no per-kind color); card-component styles; sparkline area/endpoint; port centre dots |

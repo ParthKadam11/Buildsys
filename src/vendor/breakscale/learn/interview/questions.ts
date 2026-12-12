@@ -14,6 +14,11 @@ import { VIDEO_STREAMING } from './videoStreaming';
 /**
  * Every question that can be opened, in course order: the basics first, then
  * harder ideas. Any of them can be opened at any time.
+ *
+ * Archflow patch: ONE path, no tabs. The classic foundations come first
+ * (slots, queues, caches — the vocabulary every later lesson spends), then
+ * the applied-AI chapter (ids `ai-*`, in its own prerequisite order). The
+ * picker renders a chapter heading where the AI ids begin.
  */
 export const QUESTIONS: readonly Question[] = [
   SCALE_FROM_ZERO,
@@ -26,23 +31,15 @@ export const QUESTIONS: readonly Question[] = [
   PAYMENT_SYSTEM,
   MESSAGE_QUEUE,
   HOTEL_RESERVATION,
+  ...AI_QUESTIONS,
 ];
 
-/**
- * Archflow patch: the applied-AI path is a second, separately-tabbed list in
- * the same picker. Lookup spans both lists; course order for "next" runs
- * through the classic questions first, then the AI path in its own order.
- */
-export { AI_QUESTIONS };
-
-const ALL_QUESTIONS: readonly Question[] = [...QUESTIONS, ...AI_QUESTIONS];
-
 export function questionById(id: string | null | undefined): Question | undefined {
-  return id ? ALL_QUESTIONS.find((q) => q.id === id) : undefined;
+  return id ? QUESTIONS.find((q) => q.id === id) : undefined;
 }
 
 /** The question after this one in course order, or undefined after the last. */
 export function questionAfter(id: string): Question | undefined {
-  const i = ALL_QUESTIONS.findIndex((q) => q.id === id);
-  return i >= 0 ? ALL_QUESTIONS[i + 1] : undefined;
+  const i = QUESTIONS.findIndex((q) => q.id === id);
+  return i >= 0 ? QUESTIONS[i + 1] : undefined;
 }

@@ -23,47 +23,36 @@
   overscroll-behavior: contain;
 }
 
-/* Archflow patch: the two-path switch. Same pill language as the shell's
-   segmented controls — one bordered track, the selected tab raised. */
-.lp-tabs {
+/* Archflow patch: chapter headings inside the single ordered list. A
+   beginner reads top to bottom — Foundations first, then Applied AI —
+   with no tab choice to make before starting. */
+.lp-chapter {
   display: flex;
+  flex-direction: column;
   gap: 2px;
-  width: fit-content;
-  margin-top: var(--sp-3);
-  padding: 2px;
-  border: var(--bw) solid var(--border-strong);
-  border-radius: var(--r-pill);
-  background: var(--surface-2);
+  margin-top: var(--sp-4);
+  margin-bottom: var(--sp-1);
+  padding-inline: var(--sp-3);
+  list-style: none;
 }
 
-.lp-tab {
-  padding: 4px 14px;
-  border: 0;
-  border-radius: var(--r-pill);
-  background: transparent;
-  color: var(--text-dim);
-  font: inherit;
+.lp-chapter:first-child {
+  margin-top: 0;
+}
+
+.lp-chapter-title {
   font-size: var(--fs-sm);
   font-weight: var(--fw-med);
-  line-height: var(--lh-sm);
-  cursor: pointer;
-  transition:
-    background-color 120ms ease,
-    color 120ms ease;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-dim);
 }
 
-.lp-tab:hover {
-  color: var(--text);
-}
-
-.lp-tab[aria-selected='true'] {
-  background: var(--surface-3);
-  color: var(--text);
-}
-
-.lp-tab:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
+.lp-chapter-sub {
+  font-size: var(--fs-sm);
+  line-height: var(--lh-prose);
+  color: var(--text-dim);
+  text-wrap: pretty;
 }
 
 /* A count in a sentence: sans, with figures that do not shift as it grows. */

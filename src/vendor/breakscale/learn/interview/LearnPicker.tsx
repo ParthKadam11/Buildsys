@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { Check } from 'lucide-react';
 import { usePresence } from '../../components/presence';
 import { CloseButton } from '../../components/CloseButton';
 import { trapTab } from '../../components/trapTab';
 import { hasStarted, isFinished, reachedStep } from './progress';
-import { AI_QUESTIONS, QUESTIONS } from './questions';
+import { QUESTIONS } from './questions';
 import type { Question } from './types';
 import '../../components/Examples.css';
 import '../LearningPath.css';
@@ -49,11 +49,10 @@ export function LearnPicker({ open, onClose, onOpenQuestion }: LearnPickerProps)
   const { mounted, closing, unmount } = usePresence(open);
   const cardRef = useRef<HTMLDivElement | null>(null);
   const firstRef = useRef<HTMLButtonElement | null>(null);
-  // Archflow patch: two paths in one picker — the classic system-design
-  // questions, and the applied-AI experiment lessons. Same rows, same
-  // progress rules, switched by tab so either can be opened directly.
-  const [tab, setTab] = useState<'system' | 'ai'>('system');
-  const list = tab === 'ai' ? AI_QUESTIONS : QUESTIONS;
+  // Archflow patch: ONE ordered path (foundations, then the applied-AI
+  // chapter marked by `ai-` ids) — no tabs to choose between. A beginner
+  // reads top to bottom; anyone can still open any row directly.
+  const firstAi = QUESTIONS.findIndex((q) => q.id.startsWith('ai-'));
 
   useEffect(() => {
     if (!open) return;
@@ -70,7 +69,7 @@ export function LearnPicker({ open, onClose, onOpenQuestion }: LearnPickerProps)
 
   if (!mounted) return null;
 
-  const standings = list.map(standingOf);
+  const standings = QUESTIONS.map(standingOf);
   const done = standings.filter((s) => s.kind === 'done').length;
   // Focus goes to the first question not yet finished.
   const focusAt = standings.findIndex((s) => s.kind !== 'done');
@@ -107,44 +106,22 @@ export function LearnPicker({ open, onClose, onOpenQuestion }: LearnPickerProps)
               Learn system design
             </h2>
             <p className="ex-sub">
-              {tab === 'ai'
-                ? 'Applied AI, experiment by experiment: predict, break, measure. Any lesson can be opened.'
-                : 'The questions go from basics to harder ideas. Any of them can be opened.'}
+              From the basics to harder ideas: foundations first, then applied AI. Any lesson can be opened.
             </p>
-            <div className="lp-tabs" role="tablist" aria-label="Learning path">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={tab === 'system'}
-                className="lp-tab"
-                onClick={() => setTab('system')}
-              >
-                System Design
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={tab === 'ai'}
-                className="lp-tab"
-                onClick={() => setTab('ai')}
-              >
-                Applied AI
-              </button>
-            </div>
             <p className="lp-progress">
-              {done} of {list.length} done
+              {done} of {QUESTIONS.length} done
             </p>
             <div
               className="lp-bar"
               role="progressbar"
               aria-label="Questions done"
               aria-valuemin={0}
-              aria-valuemax={list.length}
+              aria-valuemax={QUESTIONS.length}
               aria-valuenow={done}
             >
               <span
                 className="lp-bar-fill"
-                style={{ width: `${(done / list.length) * 100}%` }}
+                style={{ width: `${(done / QUESTIONS.length) * 100}%` }}
               />
             </div>
           </div>
@@ -152,13 +129,25 @@ export function LearnPicker({ open, onClose, onOpenQuestion }: LearnPickerProps)
         </div>
 
         <div className="lp-body">
-          <ol className="lp-steps" aria-label={tab === 'ai' ? 'Applied AI lessons, in order' : 'Questions, in order'}>
-            {list.map((q, i) => {
+          <ol className="lp-steps" aria-label="Lessons, in order">
+            {QUESTIONS.map((q, i) => {
               const s = standings[i]!;
               const words = wordsOf(s, q.steps.length);
               return (
+                <Fragment key={q.id}>
+                  {i === 0 && (
+                    <li className="lp-chapter" aria-hidden="true">
+                      <span className="lp-chapter-title">Foundations</span>
+                      <span className="lp-chapter-sub">How systems behave under load — slots, queues, caches, failures.</span>
+                    </li>
+                  )}
+                  {i === firstAi && firstAi > 0 && (
+                    <li className="lp-chapter" aria-hidden="true">
+                      <span className="lp-chapter-title">Applied AI</span>
+                      <span className="lp-chapter-sub">Tokens, inference physics, retrieval, agents — experiment by experiment.</span>
+                    </li>
+                  )}
                 <li
-                  key={q.id}
                   className="lp-step"
                   data-status={s.kind === 'new' ? 'todo' : s.kind}
                   data-next={i === focusAt || undefined}
@@ -199,6 +188,7 @@ export function LearnPicker({ open, onClose, onOpenQuestion }: LearnPickerProps)
                         : 'Start'}
                   </button>
                 </li>
+                </Fragment>
               );
             })}
           </ol>
