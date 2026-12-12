@@ -13,9 +13,10 @@
  * verdict backend is vendored.
  */
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ScanSearch, X } from "lucide-react";
 import { useLiveFeed } from "../canvas/liveFeed";
+import { diagnoseDangerNodes, type DangerDiagnosis } from "./diagnose";
 import { findBottleneck, type Verdict } from "../../vendor/sim/learn/bottleneck";
 import { currentFinding, type Finding } from "../../vendor/sim/learn/finding";
 import type { Topology } from "../../vendor/sim/sim/types";
@@ -26,6 +27,8 @@ export interface FindProblemProps {
   onFindingChange: (finding: Finding | null) => void;
   /** Select the named part, which opens the inspector on it. */
   onSelect: (nodeId: string) => void;
+  /** Heal every active fault in one press (the fix for fault diagnoses). */
+  onHeal?: () => void;
   /** Lessons own the canvas narrative while active; the control steps aside. */
   suppressed?: boolean;
 }
@@ -61,17 +64,27 @@ function sentences(text: string): string[] {
   return text.split(/(?<=\.)\s+/).filter((s) => s.length > 0);
 }
 
-export function FindProblem({ finding, onFindingChange, onSelect, suppressed = false }: FindProblemProps) {
+export function FindProblem({ finding, onFindingChange, onSelect, onHeal, suppressed = false }: FindProblemProps) {
   const { topology, snapshot } = useLiveFeed();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const answerRef = useRef<HTMLDivElement>(null);
+  /** Danger diagnosis from the last press (defined problem + fix), if any. */
+  const [diagnosis, setDiagnosis] = useState<{ d: DangerDiagnosis; atMs: number } | null>(null);
 
   const current = currentFinding(finding, topology, snapshot);
-  const open = current !== null;
+  // A diagnosis stands only while its condition still stands: heal the
+  // fault and the card clears itself instead of reporting yesterday.
+  const liveDiagnosis =
+    diagnosis !== null && snapshot !== null && snapshot.system.timeMs >= diagnosis.atMs
+      ? (diagnoseDangerNodes(topology, snapshot).find((x) => x.key === diagnosis.d.key) ?? null)
+      : null;
+  const diagVisible = liveDiagnosis !== null;
+  const open = current !== null || diagVisible;
 
   const close = () => {
     const active = document.activeElement;
     if (active && answerRef.current?.contains(active)) triggerRef.current?.focus();
+    setDiagnosis(null);
     onFindingChange(null);
   };
   const closeRef = useRef(close);
@@ -103,7 +116,18 @@ export function FindProblem({ finding, onFindingChange, onSelect, suppressed = f
 
   const find = () => {
     if (!snapshot) return;
-    onFindingChange({ verdict: findBottleneck(topology, snapshot), atMs: snapshot.system.timeMs });
+    const verdict = findBottleneck(topology, snapshot);
+    // A red card always wins: name its defined problem and the fix,
+    // instead of a generic bottleneck sentence that may point elsewhere.
+    const bottleneckId = verdict.kind === "problem" || verdict.kind === "on-purpose" ? verdict.nodeId : null;
+    const [top] = diagnoseDangerNodes(topology, snapshot, { bottleneckId });
+    if (top) {
+      setDiagnosis({ d: top, atMs: snapshot.system.timeMs });
+      onFindingChange(null);
+      return;
+    }
+    setDiagnosis(null);
+    onFindingChange({ verdict, atMs: snapshot.system.timeMs });
   };
 
   const v = current?.verdict ?? null;
@@ -127,9 +151,51 @@ export function FindProblem({ finding, onFindingChange, onSelect, suppressed = f
       {/* Always in the accessibility tree, so each new answer is announced.
           Keyed by the time it was read, so the same words twice still speak. */}
       <div className="sr-only" role="status">
-        {current ? <span key={current.atMs}>{current.verdict.text}</span> : null}
+        {diagVisible && diagnosis && liveDiagnosis ? (
+          <span key={`${diagnosis.atMs}:${liveDiagnosis.key}`}>
+            {liveDiagnosis.label} {liveDiagnosis.reason}. {liveDiagnosis.solution}
+          </span>
+        ) : current ? (
+          <span key={current.atMs}>{current.verdict.text}</span>
+        ) : null}
       </div>
-      {v ? (
+      {diagVisible && liveDiagnosis ? (
+        <div className="fp-answer" ref={answerRef} data-verdict="problem" data-titles-clear>
+          <div className="fp-head">
+            <p className="fp-title">
+              <span className="fp-dot" data-kind="problem" aria-hidden="true" />
+              {liveDiagnosis.label} needs attention
+            </p>
+            <IconButton aria-label="Close" title="Close (Esc)" onClick={close}>
+              <X size={15} strokeWidth={2} aria-hidden="true" />
+            </IconButton>
+          </div>
+          <div className="fp-text">
+            <p className="fp-lead">
+              {liveDiagnosis.label} {liveDiagnosis.reason}.
+            </p>
+            <p className="fp-more">{liveDiagnosis.solution}</p>
+          </div>
+          <div className="fp-actions">
+            {liveDiagnosis.canHeal && onHeal ? (
+              <button
+                type="button"
+                className="ui-button ui-button--primary fp-select"
+                onClick={onHeal}
+              >
+                Heal faults
+              </button>
+            ) : null}
+            <button
+              type="button"
+              className="ui-button ui-button--secondary fp-select"
+              onClick={() => onSelect(liveDiagnosis.targetId)}
+            >
+              Select {nameOf(topology, liveDiagnosis.targetId)}
+            </button>
+          </div>
+        </div>
+      ) : v ? (
         <div className="fp-answer" ref={answerRef} data-verdict={v.kind} data-titles-clear>
           <div className="fp-head">
             <p className="fp-title">

@@ -12,6 +12,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useLiveFeed } from "../canvas/liveFeed";
+import { diagnoseDangerNodes, diagnosisLine } from "./diagnose";
+import { sourceBacklogs } from "../../vendor/sim/components/Canvas";
 import { Timeline, firstAttention, type TimelineEvent } from "../../vendor/sim/learn/timeline";
 
 export interface WhatHappenedFeed {
@@ -63,6 +65,16 @@ export function useWhatHappened({ active, suppressed = false, onAttention }: Use
   /** Lines up to this id have been seen while the tab was showing. */
   const [seenId, setSeenId] = useState(0);
   const notifiedFor = useRef(0);
+  // Danger-entry lines synthesized from the shared diagnosis (every red
+  // card gets a defined-problem line), kept apart from tracker ids.
+  const syntheticRef = useRef<{ lines: TimelineEvent[]; seq: number; lastMs: number }>({
+    lines: [],
+    seq: 0,
+    lastMs: -1,
+  });
+  const dangerKeysRef = useRef<Map<string, string>>(new Map());
+  /** Hard-state diagnosis keys already surfaced (faults, fits, open states). */
+  const notifiedDangerRef = useRef<string | null>(null);
   const onAttentionRef = useRef(onAttention);
   useEffect(() => {
     onAttentionRef.current = onAttention;
@@ -71,11 +83,64 @@ export function useWhatHappened({ active, suppressed = false, onAttention }: Use
   useEffect(() => {
     if (!snapshot) return;
     const tracker = trackerRef.current;
-    if (tracker && tracker.observe(topology, snapshot)) {
-      setLines([...tracker.events()]);
-      setDropped(tracker.droppedCount());
+    if (!tracker) return;
+    const now = snapshot.system.timeMs;
+    const synth = syntheticRef.current;
+    if (now < synth.lastMs) {
+      // Clock rewound (reset or newly installed design): start clean,
+      // matching the tracker's own restart.
+      synth.lines = [];
+      synth.lastMs = -1;
+      dangerKeysRef.current.clear();
+      notifiedDangerRef.current = null;
     }
-  }, [topology, snapshot]);
+    synth.lastMs = now;
+    const trackedChanged = tracker.observe(topology, snapshot);
+    if (trackedChanged) setDropped(tracker.droppedCount());
+
+    // Every red card announces its defined problem once, on entry.
+    const diagnoses = diagnoseDangerNodes(topology, snapshot, {
+      backlogs: sourceBacklogs(topology, snapshot.nodes),
+    });
+    const currentKeys = new Map(diagnoses.map((d) => [d.nodeId, d.key]));
+    let synthChanged = false;
+    const trackLines = tracker.events();
+    for (const d of diagnoses) {
+      if (dangerKeysRef.current.get(d.nodeId) === d.key) continue;
+      dangerKeysRef.current.set(d.nodeId, d.key);
+      const alreadyTold = [...trackLines, ...synth.lines].some(
+        (e) => e.text.includes(d.label) && now - e.atMs >= 0 && now - e.atMs <= 5000,
+      );
+      if (alreadyTold) continue;
+      synth.lines.push({
+        id: 1_000_000 + synth.seq++,
+        atMs: now,
+        text: diagnosisLine(d),
+        tone: "trouble",
+        loud: true,
+      });
+      synthChanged = true;
+    }
+    for (const nodeId of [...dangerKeysRef.current.keys()]) {
+      if (!currentKeys.has(nodeId)) dangerKeysRef.current.delete(nodeId);
+    }
+
+    // A hard danger state (fault, non-fitting model, open breaker, dark
+    // region) surfaces the tab even when the tracker already told it as a
+    // cause line: the card is red, so the narration must be in front of
+    // the user. Deliberate experiments still switch - that is the point
+    // of listening to every red alert - but only once per diagnosis key.
+    const hard = diagnoses.find((d) => d.priority <= 2);
+    if (hard && !active && !suppressed && notifiedDangerRef.current !== hard.key) {
+      notifiedDangerRef.current = hard.key;
+      onAttentionRef.current?.();
+    }
+
+    if (trackedChanged || synthChanged) {
+      const merged = [...trackLines, ...synth.lines].sort((a, b) => a.atMs - b.atMs || a.id - b.id);
+      setLines(merged);
+    }
+  }, [topology, snapshot, active, suppressed]);
 
   // While the tab shows, everything is seen. Adjusted during render
   // (the React-endorsed pattern) so no effect mirrors the lines.

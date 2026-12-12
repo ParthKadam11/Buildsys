@@ -942,6 +942,7 @@ export default function Workspace() {
                         finding={finding}
                         onFindingChange={setFinding}
                         onSelect={(id) => handleSimSelection(new Set([id]))}
+                        onHeal={healLiveFaults}
                         suppressed={lessonActive}
                       />
                       <button type="button" className="ui-button ui-button--ghost" aria-label="Open guided lessons" onClick={() => setLessonPickerSignal((n) => n + 1)}><GraduationCap size={16} aria-hidden="true" /> Lessons</button>
