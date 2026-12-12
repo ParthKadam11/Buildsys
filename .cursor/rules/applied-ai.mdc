@@ -7,7 +7,8 @@ alwaysApply: true
 # Applied-AI build rules
 
 - **Spec:** `docs/COMPONENTS.md` §16 is the implementation spec. **Order:**
-  `docs/APPLIED_AI_EXECUTION_PLAN.md` tasks T0–T33, one task per commit, in
+  `docs/FINAL_AI_IMPLEMENTATION_PLAN.md` tasks F0–F22 (canonical; the older
+  `APPLIED_AI_EXECUTION_PLAN.md` is archived), one task per commit, in
   sequence. Never start a later task early; never parallelise tasks.
 - Read the task's cited §16.x subsection before writing code. If spec and
   code disagree, stop and report file:line evidence — code wins, spec

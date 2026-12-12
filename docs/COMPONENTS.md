@@ -776,8 +776,8 @@ derived from [`reports/Applied AI components and learning.md`](../reports/Applie
 Where §1–15 describe shipped behavior, this section says exactly what to add,
 in code, in what order — registry entries, vendor kinds, config fields,
 formulas, readouts, and acceptance tests. The sequenced, copy-paste task
-list for building it (one component per task, dependency-ordered) is
-[`APPLIED_AI_EXECUTION_PLAN.md`](./APPLIED_AI_EXECUTION_PLAN.md); this
+list for building it (one component per task, dependency-ordered, numbers
+recomputed) is [`FINAL_AI_IMPLEMENTATION_PLAN.md`](./FINAL_AI_IMPLEMENTATION_PLAN.md); this
 section is the specification those tasks implement.
 Status labels used throughout:
 **measured** (primary source), **derived** (arithmetic from cited specs —
@@ -933,8 +933,10 @@ admit iff `activeKv + kvNeed ≤ kvPoolBytes × instances` and
 `queueLimit`, preset 256). At service start compute, with the batch
 *frozen at start* (Phase A limitation, stated in the inspector):
 `prefillMs = prefillSeconds(...) × 1000 × (1 − prefixCacheHit)`;
-`tpotMs = decodeStepSeconds(batchTokens = activeSeqs, kvRead ≈ activeSeqs × promptTokens × kvBytesPerToken) / activeSeqs`
-per stream, divided by the speculative factor; book
+`tpotMs = decodeStepSeconds(batchTokens = activeSeqs, kvRead ≈ activeSeqs × promptTokens × kvBytesPerToken)`
+— the step duration itself (every active sequence gets one token per step,
+so TPOT is the step time, never divided by batch; batch enters through the
+compute term) — divided by the speculative factor; book
 `ctx.addServiceDelay(req, prefillMs + outputTokens × tpotMs)` over a
 preset `serviceMs: 0` (so `serveWithin`'s gamma draw is 0 and the computed
 duration is the whole service; `slow` fault stretches it per §0).
@@ -1074,7 +1076,7 @@ list); `inputFailurePct` (2.9, hint: from Retriever Anthropic ladder);
 `addServiceDelay(candidates × tokensPerPair × msPerToken)`, `'serve'`.
 `decorateStats`: mean ms from the served-ms counter (graphdb pattern),
 `costRateUsd = throughput × candidates × tokensPerPair × pricePer1M / 1e6`
-(≈ $0.0025/query at defaults — **arithmetic** on a measured price),
+(≈ $0.00375/query at defaults — $0.0025 at 100 candidates — **arithmetic** on a measured price),
 `modelledFailurePct = inputFailurePct × rerankFactor`. `route: 'none'`
 (same reasoning as Retriever). Non-blocking.
 
@@ -1228,7 +1230,7 @@ Inference learning notes for API-consumption apps.
 ### 16.17 Build order and acceptance gate
 
 Execution order, task granularity, per-task prompts, and acceptance
-checks live in [`APPLIED_AI_EXECUTION_PLAN.md`](./APPLIED_AI_EXECUTION_PLAN.md)
+checks live in [`FINAL_AI_IMPLEMENTATION_PLAN.md`](./FINAL_AI_IMPLEMENTATION_PLAN.md)
 (Tasks T0–T33, dependency-ordered; §16.18 wave-2 tasks are T17–T32).
 Phase intent in one line: substrate → single-call app → retrieval ladder
 (5.7% → 3.7% → 2.9% → 1.9% by flag toggles) → cache toggles → agency →
@@ -1417,8 +1419,11 @@ follow the §16.1 pattern (inspector unit → vendor unit).
   off), `budgetWindowSec` (3600), `flushIntervalSec` (60 — LiteLLM
   **vendor-stated**; exceed = HTTP 422 there). Behaviour: ext dollar
   bucket — pre-check estimated request cost (price knobs; inert when
-  unpriced, say so), post-deduct actual at outcome via
-  `onDownstreamResult`; strictest scope wins (global < key < user is
+  unpriced, say so), post-deduct actual **once per request** in
+  `onDownstreamResult` (on success, or on the final attempt where
+  attempt ≥ retries — never per attempt, or retries double-charge; the
+  patch also sets `observesOutcome: true` on apigateway so the hook is
+  guaranteed per attempt); strictest scope wins (global < key < user is
   learning text — one bucket in sim). Overshoot is the lesson:
   worst case ≈ `rps × flushInterval × $/request` (**derived**; $60 at
   100 rps × $0.01). Reject reason reuse `'rejected'`, counter
@@ -1535,8 +1540,9 @@ are learning-text or stat-model inputs, never silent engine constants.
   (§16.18.1) with `redundancyK` annotators/item; agreement κ is a
   display stat only (no engine truth) — feeds datasets + judge calibration.
 - **Dataset versioning** (S3-late): knob-level learning on db/object-
-  storage; delta-vs-snapshot example **derived**: 100k docs × 2 KB ×
-  30 versions @1% churn ≈ 0.26 GB delta vs 6.0 GB snapshots.
+  storage; delta-vs-snapshot example **derived** (pure data, indexes
+  excluded): 100k docs × 2 KB × 30 versions @1% churn ≈ 0.06 GB delta
+  vs 6.1 GB full snapshots.
 - **Translation scenario** (S4): Transcoder + Cache alias; Google
   Translate list **measured**: NMT $20/1M chars (first 500k/mo free),
   LLM $10+$10/1M, custom from $80/1M. 1→N languages multiplies cost by
@@ -1545,7 +1551,8 @@ are learning-text or stat-model inputs, never silent engine constants.
 - **Canary** (S3–S4, works today): weighted `route:'one'` split +
   Evals gate + Cron promote/abort recipe (Argo-style 10% → pause → 20%
   **vendor-stated** exemplar). Sample-size lesson (**derived**):
-  Δ=1pt @ p=0.10 needs ≈14,100/arm ⇒ 1% canary at 10 rps ≈ 1.6 days —
+  Δ=1pt @ p=0.10 needs ≈14,700/arm (z=1.96/0.84) ⇒ the 1% canary arm at
+  10 rps offered fills in ≈1.7 days (the bottleneck arm) —
   "why canaries feel inconclusive" is the teaching point. Shadow
   (discarded-response copy) is **deferred** (§16.18.4).
 - **GPU autoscaler** (S3): existing `autoscaler` beside Inference;

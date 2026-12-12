@@ -1,5 +1,9 @@
 # Applied AI — agent execution plan (Cursor)
 
+> **Superseded** by [`FINAL_AI_IMPLEMENTATION_PLAN.md`](./FINAL_AI_IMPLEMENTATION_PLAN.md)
+> (canonical task order F0–F22, numbers recomputed, behaviour ambiguities
+> resolved). Kept as archive; do not execute tasks from this file.
+
 Sequential, dependency-ordered build plan for every applied-AI component
 in [`COMPONENTS.md`](./COMPONENTS.md) §16. Written for Cursor Agent:
 one task at a time, top to bottom, commit after each. A human does not
