@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { readoutFor } from "../../vendor/sim/components/Canvas";
+import { footerCellsFor, readoutFor } from "../../vendor/sim/components/Canvas";
+import type { NodeKind } from "../../vendor/sim/sim/types";
 import { defaultConfig } from "../../vendor/sim/sim/presets";
 import type { NodeConfig, NodeStats } from "../../vendor/sim/sim/types";
 
@@ -154,6 +155,48 @@ describe("by-design refusals warn first, danger only at real impact share", () =
     const cfg = defaultConfig("breaker");
     const s = stats({ breakerState: "open", rejectedRate: 10 });
     expect(readoutFor("breaker", s, cfg).health).toBe("danger");
+  });
+});
+
+describe("drawer footer shows only metrics that apply to the kind", () => {
+  it("kinds with no footer-applicable metrics show no footer at all", () => {
+    for (const kind of ["queue", "autoscaler", "ratelimiter", "cron", "observability"] as const) {
+      expect(footerCellsFor(kind), kind).toEqual([]);
+    }
+  });
+
+  it("structurally-zero util is gone where utilisation cannot move", () => {
+    for (const kind of ["lb", "client", "queue", "ratelimiter", "breaker", "pubsub", "cron", "autoscaler", "guardrail", "inference"] as const) {
+      expect(footerCellsFor(kind), kind).not.toContain("util");
+    }
+  });
+
+  it("cells duplicating the header readout are not repeated in the footer", () => {
+    // Server header already shows busy % and waiting count.
+    expect(footerCellsFor("service")).toEqual(["p95", "done"]);
+    // Queue header already is the depth.
+    expect(footerCellsFor("queue")).toEqual([]);
+    // Worker header already shows busy %, backlog and done rate.
+    expect(footerCellsFor("worker")).toEqual(["p95"]);
+  });
+
+  it("kinds whose work is queueing or scanning keep queue and util", () => {
+    expect(footerCellsFor("redactor")).toEqual(["util", "queue", "p95", "done"]);
+    expect(footerCellsFor("inference")).toEqual(["queue", "p95", "done"]);
+    expect(footerCellsFor("reviewqueue")).toEqual(["p95"]);
+  });
+
+  it("every kind in the union has a footer decision", () => {
+    const kinds: NodeKind[] = [
+      "client", "lb", "service", "cache", "db", "queue", "worker", "autoscaler", "region",
+      "cdn", "ratelimiter", "breaker", "replica", "shard", "objectstore", "searchindex",
+      "timeseriesdb", "graphdb", "coldstorage", "vectordb", "streambroker", "pubsub",
+      "websocket", "apigateway", "sidecar", "lambda", "cron", "bulkhead", "retryqueue",
+      "transcoder", "edgecompute", "writebehind", "loadshedder", "observability", "evals",
+      "guardrail", "redactor", "inference", "embedding", "retriever", "reranker",
+      "reviewqueue", "finetune",
+    ];
+    for (const kind of kinds) expect(Array.isArray(footerCellsFor(kind)), kind).toBe(true);
   });
 });
 

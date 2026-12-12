@@ -1587,8 +1587,10 @@ existing machine ([`DESIGN_SYSTEM.md`](./DESIGN_SYSTEM.md)): a neutral
 glyph, name, 11px uppercase kind label, instance badge and health mark;
 a 16px mono primary readout (long values shrink, never truncate
 mid-number); two secondary cells anchored to opposite edges; one
-full-width load meter with warn tick; a four-column stats footer
-(utilisation / queue / p95 / throughput) in the drawer; area-filled
+full-width load meter with warn tick; a per-kind stats footer in the
+drawer (only utilisation / queue / p95 / throughput cells that apply to
+that component - no structural zeros, no duplicates of the header);
+area-filled
 sparkline with endpoint dot. Below 70% zoom the same card degrades to
 glance tiers (chip+name+primary+meter, then name+primary only) - so the
 **primary readout is the component's identity at small zoom and must be

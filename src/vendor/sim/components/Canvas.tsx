@@ -761,6 +761,68 @@ interface Readout {
   losing: boolean;
 }
 
+/**
+ * Archflow patch: which generic drawer-footer cells apply to each kind.
+ * The footer used to stamp util/queue/p95/done on every expanded card,
+ * including cells that are structurally zero for that kind (a load
+ * balancer's utilisation, a cron's queue, a rate limiter's p95) and
+ * cells that exactly duplicate the header readout. A cell is listed
+ * only when the metric can actually move for this kind in a system
+ * design and is not already shown in the header.
+ */
+export type FooterCell = 'util' | 'queue' | 'p95' | 'done';
+
+export const FOOTER_CELLS: Record<NodeKind, readonly FooterCell[]> = {
+  client: ['done'],
+  lb: ['p95'],
+  service: ['p95', 'done'],
+  cache: ['util', 'queue', 'p95'],
+  db: ['p95', 'done'],
+  queue: [],
+  worker: ['p95'],
+  autoscaler: [],
+  region: ['p95'],
+  cdn: ['util', 'p95'],
+  ratelimiter: [],
+  breaker: ['p95', 'done'],
+  replica: ['p95', 'done'],
+  shard: ['p95', 'done'],
+  objectstore: ['p95', 'done'],
+  searchindex: ['util', 'queue', 'p95', 'done'],
+  timeseriesdb: ['queue', 'p95'],
+  graphdb: ['queue', 'p95'],
+  coldstorage: ['queue', 'done'],
+  vectordb: ['queue', 'p95'],
+  streambroker: ['p95'],
+  pubsub: ['p95'],
+  websocket: ['p95', 'done'],
+  apigateway: ['queue', 'p95', 'done'],
+  sidecar: ['p95', 'done'],
+  lambda: ['p95', 'done'],
+  cron: [],
+  bulkhead: ['p95', 'done'],
+  retryqueue: ['queue', 'p95'],
+  transcoder: ['util', 'p95', 'done'],
+  edgecompute: ['util', 'p95'],
+  writebehind: ['util', 'p95'],
+  loadshedder: ['p95'],
+  observability: [],
+  evals: ['util', 'queue', 'p95'],
+  guardrail: ['queue', 'p95', 'done'],
+  redactor: ['util', 'queue', 'p95', 'done'],
+  inference: ['queue', 'p95', 'done'],
+  embedding: ['util', 'queue', 'p95'],
+  retriever: ['util', 'p95'],
+  reranker: ['util', 'queue', 'p95'],
+  reviewqueue: ['p95'],
+  finetune: ['util', 'queue'],
+};
+
+/** The drawer-footer cells that apply to this kind (may be none). */
+export function footerCellsFor(kind: NodeKind): readonly FooterCell[] {
+  return FOOTER_CELLS[kind];
+}
+
 /** A safe 0..1 ratio: 0 whenever the denominator cannot support one. */
 function frac(n: number, d: number): number {
   if (!Number.isFinite(n) || !Number.isFinite(d) || d <= 0) return 0;
@@ -3951,24 +4013,31 @@ export const NodeView = memo(function NodeView({
                 ))}
               </div>
             )}
-            {stats && (
+            {stats && footerCellsFor(node.kind).length > 0 && (
                   <div className="cv-card-foot">
-                    <span className="cv-card-stat is-util">
-                      <span className="cv-stat-cap">util</span>
-                      <span className="cv-stat-val">{Math.round(stats.utilization * 100)}%</span>
-                    </span>
-                    <span className="cv-card-stat">
-                      <span className="cv-stat-cap">queue</span>
-                      <span className="cv-stat-val">{stats.queued + backlog}</span>
-                    </span>
-                    <span className="cv-card-stat">
-                      <span className="cv-stat-cap">p95</span>
-                      <span className="cv-stat-val">{stats.p95 > 0 ? `${Math.round(stats.p95)}ms` : '-'}</span>
-                    </span>
-                    <span className="cv-card-stat">
-                      <span className="cv-stat-cap">done</span>
-                      <span className="cv-stat-val">{Math.round(stats.throughput)}</span>
-                    </span>
+                    {footerCellsFor(node.kind).map((cell) =>
+                      cell === 'util' ? (
+                        <span className="cv-card-stat is-util" key={cell}>
+                          <span className="cv-stat-cap">util</span>
+                          <span className="cv-stat-val">{Math.round(stats.utilization * 100)}%</span>
+                        </span>
+                      ) : cell === 'queue' ? (
+                        <span className="cv-card-stat" key={cell}>
+                          <span className="cv-stat-cap">queue</span>
+                          <span className="cv-stat-val">{stats.queued + backlog}</span>
+                        </span>
+                      ) : cell === 'p95' ? (
+                        <span className="cv-card-stat" key={cell}>
+                          <span className="cv-stat-cap">p95</span>
+                          <span className="cv-stat-val">{stats.p95 > 0 ? `${Math.round(stats.p95)}ms` : '-'}</span>
+                        </span>
+                      ) : (
+                        <span className="cv-card-stat" key={cell}>
+                          <span className="cv-stat-cap">done</span>
+                          <span className="cv-stat-val">{Math.round(stats.throughput)}</span>
+                        </span>
+                      ),
+                    )}
                   </div>
             )}
           </div>
