@@ -55,6 +55,7 @@ export const NODE_KINDS: readonly NodeKind[] = [
   'loadshedder',
   'observability',
   'evals',
+  'guardrail',
 ];
 
 /**

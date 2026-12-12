@@ -45,6 +45,7 @@ export const OUR_TO_THEIRS: Record<string, NodeKind> = {
   "load-shedder": "loadshedder",
   observability: "observability",
   evals: "evals",
+  guardrails: "guardrail",
 };
 
 const THEIRS_TO_OURS: Record<string, string> = Object.fromEntries(
@@ -237,6 +238,11 @@ export function buildTopology(document: WorkspaceDocument, options: TopologyOpti
     if (kind === "observability") {
       if (typeof cfg.sampleRatePct === "number") config.sampleRate = clamp01(cfg.sampleRatePct / 100);
       if (typeof cfg.overheadMs === "number" && cfg.overheadMs >= 0) config.overheadMs = cfg.overheadMs;
+    }
+    if (kind === "guardrail") {
+      if (typeof cfg.attackSharePct === "number") config.attackShare = clamp01(cfg.attackSharePct / 100);
+      if (typeof cfg.detectionPct === "number") config.detection = clamp01(cfg.detectionPct / 100);
+      if (typeof cfg.falsePositivePct === "number") config.falsePositive = clamp01(cfg.falsePositivePct / 100);
     }
     if (kind === "evals") {
       if (typeof cfg.sampleRatePct === "number") config.sampleRate = clamp01(cfg.sampleRatePct / 100);

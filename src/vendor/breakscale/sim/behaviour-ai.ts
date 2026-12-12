@@ -79,4 +79,46 @@ const evals: ComponentBehaviour = {
   },
 };
 
-export const AI_BEHAVIOURS: ComponentBehaviour[] = [observability, evals];
+const guardrail: ComponentBehaviour = {
+  kind: 'guardrail',
+  blocksOnDownstream: false,
+  servesRequests: false,
+  generatesLoad: false,
+  pullsFromQueues: false,
+  buffersForConsumers: false,
+  pump: 'none',
+  creditsJoinCompletion: true,
+
+  onAdmit(ctx: BehaviourCtx, state: NodeStateLike, req: ReqLike) {
+    const attackRoll = ctx.roll();
+    const outcomeRoll = ctx.roll();
+    const share = clamp01(num(state.config.attackShare, 0.01));
+    const detect = clamp01(num(state.config.detection, 0.95));
+    const fpr = clamp01(num(state.config.falsePositive, 0.04));
+    const malicious = attackRoll < share;
+    if (malicious && outcomeRoll < detect) {
+      ctx.countCustom(state, 'blocked', 1);
+      ctx.reject(state, req, 'rejected');
+      return 'handled';
+    }
+    if (!malicious && outcomeRoll < fpr) {
+      ctx.countCustom(state, 'falsePositive', 1);
+      ctx.reject(state, req, 'rejected');
+      return 'handled';
+    }
+    ctx.countCustom(state, 'admitted', 1);
+    if (!malicious) ctx.countCustom(state, 'benignPassed', 1);
+    return 'passthru';
+  },
+
+  decorateStats(ctx: BehaviourCtx, state: NodeStateLike, stats: NodeStats): void {
+    const fp = ctx.counterRate(state, 'falsePositive');
+    const benign = ctx.counterRate(state, 'benignPassed');
+    stats.blockedRate = ctx.counterRate(state, 'blocked') + fp;
+    stats.fprMeasured = fp / Math.max(1e-9, fp + benign);
+    stats.reviewQueueRate = fp;
+    stats.passedRate = ctx.counterRate(state, 'admitted');
+  },
+};
+
+export const AI_BEHAVIOURS: ComponentBehaviour[] = [observability, evals, guardrail];

@@ -76,6 +76,7 @@ import {
   FunnelX as icLoadshedder,
   Activity as icObservability,
   Gauge as icEvals,
+  Shield as icGuardrail,
 } from 'lucide';
 
 /**
@@ -223,6 +224,7 @@ export const KIND_ICON: Record<NodeKind, IconNode> = {
   loadshedder: icLoadshedder,
   observability: icObservability,
   evals: icEvals,
+  guardrail: icGuardrail,
 };
 
 /**
@@ -276,6 +278,7 @@ export const KIND_NAME: Record<NodeKind, string> = {
   loadshedder: 'Load shedder',
   observability: 'Observability',
   evals: 'Evals',
+  guardrail: 'Guardrails',
 };
 
 /**
@@ -344,6 +347,7 @@ export const KIND_TERM: Record<NodeKind, string> = {
   loadshedder: 'loadshedder',
   observability: 'observability',
   evals: 'evals',
+  guardrail: 'guardrail',
 };
 
 /* ================================================================== *
@@ -562,7 +566,7 @@ export const KIND_GROUPS: KindGroup[] = [
   {
     id: 'observe',
     title: 'Observe',
-    kinds: ['observability', 'evals'],
+    kinds: ['observability', 'evals', 'guardrail'],
   },
 ];
 

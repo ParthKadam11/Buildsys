@@ -1589,6 +1589,22 @@ export function readoutFor(
         losing,
       };
     }
+
+    case 'guardrail': {
+      const blocked = s.blockedRate ?? 0;
+      const fpr = s.fprMeasured ?? 0;
+      const passed = s.passedRate ?? 0;
+      return {
+        primary: { value: formatRate(blocked), label: 'blocked' },
+        a: { value: formatPct(fpr), label: 'FPR' },
+        b: { value: formatRate(passed), label: 'passed' },
+        load: fpr,
+        health: fpr > 0.2 ? 'danger' : blocked > 0 ? 'warn' : 'ok',
+        spark: blocked,
+        sparkUnit: false,
+        losing: blocked > 0,
+      };
+    }
   }
 
   /* Compile-time exhaustiveness: if a NodeKind is ever added without a case

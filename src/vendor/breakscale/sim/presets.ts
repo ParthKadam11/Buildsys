@@ -636,6 +636,24 @@ function baseConfig(kind: NodeKind): Omit<NodeConfig, keyof typeof EXTRA_DEFAULT
         judgeMsPerEval: 0,
         judgePricePer1M: 8,
       };
+    case 'guardrail':
+      // attackShare/detection are assumptions. FPR 0.040 = Llama Guard 3
+      // English-response measured; search 0.174 / code 0.125 other surfaces.
+      // screen serviceMs 0 is unmeasured.
+      return {
+        capacity: 1,
+        serviceMs: 0,
+        serviceCv: 0,
+        queueLimit: 0,
+        hitRate: 0,
+        errorRate: 0,
+        timeoutMs: 0,
+        retries: 0,
+        rps: 0,
+        attackShare: 0.01,
+        detection: 0.95,
+        falsePositive: 0.04,
+      };
     default:
       return {
         capacity: 1,
@@ -687,6 +705,7 @@ const DEFAULT_LABEL: Record<NodeKind, string> = {
   loadshedder: 'Load Shedder',
   observability: 'Observability',
   evals: 'Evals',
+  guardrail: 'Guardrails',
 };
 
 let nodeCounter = 0;

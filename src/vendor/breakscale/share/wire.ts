@@ -111,6 +111,7 @@ const KINDS = [
   'loadshedder',
   'observability',
   'evals',
+  'guardrail',
 ] as const satisfies readonly NodeKind[];
 
 /** Every kind the wire can name; exported so a test can prove it is complete. */
@@ -159,6 +160,7 @@ const LABELS: Readonly<Record<NodeKind, string>> = {
   loadshedder: 'Load Shedder',
   observability: 'Observability',
   evals: 'Evals',
+  guardrail: 'Guardrails',
 };
 
 type ConfigField = keyof NodeConfig;
@@ -246,6 +248,9 @@ const FIELDS = [
   'tokensPerEval',
   'judgeMsPerEval',
   'judgePricePer1M',
+  'attackShare',
+  'detection',
+  'falsePositive',
 ] as const satisfies readonly ConfigField[];
 
 /** Every field the wire can carry; exported so a test can prove it is complete. */
@@ -387,6 +392,7 @@ const SCHEMA: Record<NodeKind, readonly ConfigField[]> = {
   ],
   observability: ['sampleRate', 'overheadMs', ...COMMON, ...CORRECTNESS],
   evals: ['sampleRate', 'tokensPerEval', 'judgeMsPerEval', 'judgePricePer1M', ...COMMON, ...CORRECTNESS],
+  guardrail: ['attackShare', 'detection', 'falsePositive', ...COMMON],
 };
 
 /** Per-kind schema; exported for the size benchmark and its tests. */

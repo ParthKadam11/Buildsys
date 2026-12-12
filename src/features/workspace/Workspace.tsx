@@ -1610,6 +1610,16 @@ function ConfigFields({ schemaKey, config, onChange, kind }: { schemaKey: string
       </div>
     );
   }
+  if (kind === "guardrail") {
+    return (
+      <div className="inspector-fields">
+        {numField("attackSharePct", "Attack share", "%", 0, 100, 1, "Assumption — your traffic's abuse share.")}
+        {numField("detectionPct", "Detection", "%", 0, 100, 95, "Assumption — set from your screen.")}
+        {numField("falsePositivePct", "False positives", "%", 0, 100, 4, "Llama Guard 3 EN-response FPR 4.0% measured; search 17.4% / code 12.5%.")}
+        {numField("serviceMs", "Screen time", "ms", 0, 5000, 0, "Unmeasured — no sourced guardrail latency; set from your provider.")}
+      </div>
+    );
+  }
   if (kind === "evals") {
     return (
       <div className="inspector-fields">

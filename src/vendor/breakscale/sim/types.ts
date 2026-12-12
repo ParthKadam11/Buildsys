@@ -33,7 +33,8 @@ export type NodeKind =
   | 'writebehind'
   | 'loadshedder'
   | 'observability'
-  | 'evals';
+  | 'evals'
+  | 'guardrail';
 
 /** Tunable knobs per node kind. Not every field applies to every kind. */
 export interface NodeConfig {
@@ -573,6 +574,9 @@ export interface NodeConfig {
   tokensPerEval?: number;
   judgeMsPerEval?: number;
   judgePricePer1M?: number;
+  attackShare?: number;
+  detection?: number;
+  falsePositive?: number;
 
   /* ---- db: write lock contention ------------------------------------- *
    * Reads share the slot pool freely. Writes also contend with each other:
@@ -1409,6 +1413,10 @@ export interface NodeStats {
   overheadMeanMs?: number;
   scoredRate?: number;
   costRateUsd?: number;
+  blockedRate?: number;
+  fprMeasured?: number;
+  reviewQueueRate?: number;
+  passedRate?: number;
 }
 
 /** End-to-end results measured at the client. */

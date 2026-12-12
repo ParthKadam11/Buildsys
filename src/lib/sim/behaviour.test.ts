@@ -1153,4 +1153,40 @@ describe("more reliability and pattern behaviours", () => {
     expect(base).toBeGreaterThan(0);
     expect(Math.abs(got - base) / base).toBeLessThan(0.02);
   });
+
+  it("guardrail: share 100 and detect 100 blocks everything, downstream idle", () => {
+    const r = simulateArchitecture(
+      doc(
+        [node("client", "c"), withConfig(node("guardrails", "g", 200), { attackSharePct: 100, detectionPct: 100, falsePositivePct: 0 }), node("server", "s", 400)],
+        [["c", "g"], ["g", "s"]],
+      ),
+      opts({ trafficRps: 80, durationSec: 8 }),
+    );
+    expect(byId(r, "s")?.processed ?? 1).toBe(0);
+    expect((r.summary.failureReasons.rejected ?? 0)).toBeGreaterThan(400);
+  });
+
+  it("guardrail: share 0 and FPR 100 blocks every benign request as FP", () => {
+    const snap = liveSnap(
+      doc(
+        [node("client", "c"), withConfig(node("guardrails", "g", 200), { attackSharePct: 0, detectionPct: 0, falsePositivePct: 100 }), node("server", "s", 400)],
+        [["c", "g"], ["g", "s"]],
+      ),
+      opts({ trafficRps: 80, durationSec: 8 }),
+    );
+    expect(snap.nodes.s?.totalCompleted ?? 1).toBe(0);
+    expect(snap.nodes.g?.fprMeasured ?? 0).toBeGreaterThan(0.99);
+  });
+
+  it("guardrail: measured FPR tracks the knob within 2pp at 10k", () => {
+    const snap = liveSnap(
+      doc(
+        [node("client", "c"), withConfig(node("guardrails", "g", 200), { attackSharePct: 0, detectionPct: 0, falsePositivePct: 4 }), node("server", "s", 400)],
+        [["c", "g"], ["g", "s"]],
+      ),
+      opts({ trafficRps: 250, durationSec: 40 }),
+    );
+    expect((snap.nodes.g?.totalFailed ?? 0) + (snap.nodes.g?.totalCompleted ?? 0)).toBeGreaterThan(9000);
+    expect(Math.abs((snap.nodes.g?.fprMeasured ?? 0) - 0.04)).toBeLessThan(0.02);
+  });
 });
