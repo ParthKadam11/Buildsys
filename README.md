@@ -20,6 +20,14 @@ pnpm dev
 
 Open http://localhost:3000.
 
+## Design with an MCP client
+
+Archflow ships a local MCP server (`pnpm mcp`) so MCP hosts such as
+Claude Desktop, Claude Code, Cursor or OpenCode can list components,
+compose a canvas design, validate it and simulate it with the same
+engine as the web app. See [`docs/MCP.md`](./docs/MCP.md) for host
+configuration and the tool list.
+
 ## Verify
 
 ```bash

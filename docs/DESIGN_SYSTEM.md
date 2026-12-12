@@ -447,6 +447,7 @@ Features compose these; no raw browser/Base UI surfaces ship unstyled.
 | `src/app/api/simulate/route.ts` | Batch simulation API (Zod-validated) |
 | `src/features/workspace/Workspace.tsx` | The shell: topbar, library, inspector, dock, dialogs |
 | `src/features/canvas/SimAdapter.tsx` | Vendor seam: topology → engine → gestures/metrics |
+| `mcp/server.ts`, `src/lib/mcp/tools.ts` | MCP stdio server and its transport-free tool handlers (list/get components, create/validate/simulate designs) - see [`MCP.md`](./MCP.md) |
 | `src/features/learn/FindProblem.tsx`, `WhatHappened.tsx` | Canvas overlays hosting the vendored bottleneck judge + Timeline tracker on first-party UI |
 | `src/lib/sim/topology.ts` | Shared document→Topology builder + kind map |
 | `src/lib/sim/engine.ts` | Batch driver (vendor engine + tally) and result types |
