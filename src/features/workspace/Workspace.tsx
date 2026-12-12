@@ -21,6 +21,9 @@ import { formatElapsed } from "../../vendor/sim/components/format";
 import type { LearnHost } from "../../vendor/sim/learn/interview/useLearn";
 import { LATENCY_KINDS, documentFromTopology } from "../../lib/sim/topology";
 import { LessonLayer } from "../learn/LessonLayer";
+import { FindProblem } from "../learn/FindProblem";
+import { WhatHappened } from "../learn/WhatHappened";
+import type { Finding } from "../../vendor/sim/learn/finding";
 import type { NodeKind } from "../../vendor/sim/sim/types";
 import {
   AccordionSection, Button, DialogBackdrop, DialogClose, DialogDescription, DialogPopup,
@@ -464,6 +467,8 @@ export default function Workspace() {
   const [runKey, setRunKey] = useState(0);
   const [lessonPickerSignal, setLessonPickerSignal] = useState(0);
   const [lessonActive, setLessonActive] = useState(false);
+  /** "Find the problem" answer, read once per press from the live snapshot. */
+  const [finding, setFinding] = useState<Finding | null>(null);
   // The learner's own canvas, stashed on first lesson install and restored
   // when the lesson closes — lessons borrow the canvas, they do not keep it.
   const lessonDocStash = useRef<WorkspaceDocument | null>(null);
@@ -784,6 +789,7 @@ export default function Workspace() {
                     }}
                     onMetrics={(m) => { simMetricsRef.current = m; setSimMetrics(m); }}
                     visibleRef={canvasSafeRef}
+                    finding={finding}
                     zoomLeadingActions={(
                       <>
                         <button type="button" className="btn btn-ghost cv-history-btn" data-sound="history" aria-label="Undo" title="Undo (Ctrl+Z)" disabled={pastLen === 0} onClick={() => useWorkspaceStore.getState().undo()}><Undo2 size={14} aria-hidden="true" /></button>
@@ -794,6 +800,13 @@ export default function Workspace() {
                   />
                   </CanvasErrorBoundary>
                   <LessonLayer host={learnHost} pickerSignal={lessonPickerSignal} onActiveChange={setLessonActive} alone={inspectorHidden} heightHandle={panelHandle("lesson", "panel-resize-embedded-h", "Resize split between inspector and lesson", "horizontal")} widthHandle={panelHandle("inspector", "panel-resize-embedded-v panel-resize-at-start", "Resize right panels", "vertical")} />
+                  <FindProblem
+                    finding={finding}
+                    onFindingChange={setFinding}
+                    onSelect={(id) => handleSimSelection(new Set([id]))}
+                    suppressed={lessonActive}
+                  />
+                  <WhatHappened suppressed={lessonActive} />
                   <div className="canvas-topbar">
                     <div className="canvas-topbar-group brand-group">
                       <span className="brand-mark" aria-hidden="true"><Workflow size={20} /></span>

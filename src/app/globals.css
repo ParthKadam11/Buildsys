@@ -1778,6 +1778,141 @@ kbd,
 }
 .brand-group .brand-mark { border: 0; background: transparent; }
 
+/* "Find the problem" and "What happened": canvas overlays fed by the live
+   snapshot. Trigger pills share the topbar groups' surface language; cards
+   are one floating shadow level. Enter motion is transform/opacity only,
+   sub-250ms ease-out, and gone under reduced motion. */
+.fp-overlay {
+  position: absolute;
+  z-index: var(--z-panels);
+  top: calc(var(--bar-clear, 66px) + 8px);
+  /* Right of the floating library panel (same clearance the canvas safe
+     sentinel uses), so the panel never covers the trigger. */
+  inset-inline-start: calc(var(--lib-w, 264px) + 24px);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  pointer-events: none;
+}
+.fp-overlay > * { pointer-events: auto; }
+.fp-trigger,
+.wh-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--color-bg-panel) 90%, transparent);
+  backdrop-filter: blur(16px) saturate(150%);
+  box-shadow: 0 10px 28px rgb(0 0 0 / 0.28);
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: transform var(--duration-quick) var(--ease-smooth-out), background-color var(--duration-quick) var(--ease-smooth-out);
+}
+.fp-trigger:hover:not(:disabled),
+.wh-pill:hover { background: color-mix(in srgb, var(--color-bg-panel) 70%, transparent); }
+.fp-trigger:active:not(:disabled) { transform: scale(0.97); }
+.fp-trigger:disabled { opacity: 0.55; cursor: default; }
+.fp-trigger:focus-visible,
+.wh-pill:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.fp-answer {
+  width: min(360px, calc(100vw - 24px));
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--color-bg-panel) 96%, transparent);
+  backdrop-filter: blur(18px) saturate(160%);
+  box-shadow: var(--shadow-floating);
+  padding: 12px 14px;
+  transition: opacity var(--duration-fast) var(--ease-smooth-out), transform var(--duration-fast) var(--ease-smooth-out);
+  @starting-style { opacity: 0; transform: translateY(-4px); }
+}
+.fp-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.fp-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--color-text-primary);
+}
+.fp-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--color-text-secondary); }
+.fp-dot[data-kind="problem"] { background: var(--color-danger); }
+.fp-dot[data-kind="healthy"] { background: var(--color-success); }
+.fp-dot[data-kind="on-purpose"] { background: var(--color-warning); }
+.fp-text { margin-block-start: 6px; }
+.fp-lead { margin: 0; font-size: 0.8125rem; line-height: 1.45; color: var(--color-text-primary); font-variant-numeric: tabular-nums; }
+.fp-more { margin: 4px 0 0; font-size: 0.8125rem; line-height: 1.45; color: var(--color-text-secondary); font-variant-numeric: tabular-nums; }
+.fp-actions { margin-block-start: 10px; display: flex; }
+.fp-select { min-height: 30px; }
+
+.wh-overlay {
+  position: absolute;
+  z-index: var(--z-panels);
+  /* Left of the floating inspector when it is open (its width var is 0
+     when hidden), stacked above the zoom cluster and the bottom dock. */
+  right: calc(var(--insp-w, 0px) + 12px);
+  bottom: calc(var(--dock-h, 52px) + 54px);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  pointer-events: none;
+}
+.wh-overlay > * { pointer-events: auto; }
+.wh-panel {
+  width: min(380px, calc(100vw - 24px));
+  max-height: min(340px, 45vh);
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--color-bg-panel) 96%, transparent);
+  backdrop-filter: blur(18px) saturate(160%);
+  box-shadow: var(--shadow-floating);
+  padding: 12px 14px 8px;
+  transition: opacity var(--duration-fast) var(--ease-smooth-out), transform var(--duration-fast) var(--ease-smooth-out);
+  @starting-style { opacity: 0; transform: translateY(4px); }
+}
+.wh-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.wh-title { margin: 0; font-size: 0.8125rem; font-weight: 600; letter-spacing: -0.01em; color: var(--color-text-primary); }
+.wh-earlier { margin: 6px 0 0; font-size: 0.75rem; line-height: 1.45; color: var(--color-text-secondary); }
+.wh-list {
+  margin: 4px -14px 0;
+  padding: 0 14px;
+  min-height: 0;
+  list-style: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.wh-line {
+  display: grid;
+  grid-template-columns: 7ch 1fr;
+  gap: 12px;
+  padding: 7px 0;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  color: var(--color-text-primary);
+}
+.wh-line + .wh-line { border-top: 1px solid var(--color-border); }
+.wh-at { color: var(--color-text-secondary); font-size: 0.75rem; padding-block-start: 1px; }
+.wh-text { display: flex; gap: 8px; align-items: flex-start; font-variant-numeric: tabular-nums; text-wrap: pretty; }
+.wh-dot { flex: none; width: 6px; height: 6px; margin-block-start: 6px; border-radius: 50%; background: var(--color-text-secondary); }
+.wh-line[data-tone="cause"] .wh-dot { background: var(--color-warning); }
+.wh-line[data-tone="cause"] .wh-text { font-weight: 600; }
+.wh-line[data-tone="trouble"] .wh-dot { background: var(--color-danger); }
+.wh-line[data-tone="better"] .wh-dot { background: var(--color-success); }
+@media (prefers-reduced-motion: reduce) {
+  .fp-answer, .wh-panel { transition: opacity var(--duration-quick) ease; @starting-style { opacity: 0; transform: none; } }
+  .fp-trigger, .wh-pill { transition: background-color var(--duration-quick) ease; }
+}
+
 /* Flex item of the canvas topbar: one top line, never overlapping the pills. */
 .live-transport {
   /* Shrink-to-fit: the pill hugs its controls instead of stretching across

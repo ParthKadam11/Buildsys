@@ -20,6 +20,7 @@ import { SpeedMeter, advanceAtSpeed, shortfall, type Speed } from "../../vendor/
 import type { FailureKind, FailureOpts, NodeKind, RouteStats, SimSnapshot } from "../../vendor/sim/sim/types";
 import { publishLiveFeed } from "./liveFeed";
 import { setDoubleChargeReader, setOldReadReader } from "../../vendor/sim/learn/exampleTask";
+import { currentFinding, spotlightOf, type Finding } from "../../vendor/sim/learn/finding";
 import { doubleChargesAt } from "../../vendor/sim/learn/interview/doubleCharges";
 import { oldReadsAt } from "../../vendor/sim/learn/interview/oldReads";
 import type { WorkspaceDocument } from "../../lib/domain";
@@ -74,6 +75,8 @@ interface AdapterProps {
   visibleRef?: React.RefObject<HTMLElement | null>;
   /** Workspace actions rendered at the leading edge of the canvas zoom cluster. */
   zoomLeadingActions?: ReactNode;
+  /** "Find the problem" answer: the canvas rings its part while it stands. */
+  finding?: Finding | null;
 }
 
 export const SimAdapter = forwardRef<SimHandle, AdapterProps>(function SimAdapter(props, ref) {
@@ -326,10 +329,14 @@ export const SimAdapter = forwardRef<SimHandle, AdapterProps>(function SimAdapte
     },
   }));
 
+  const current = currentFinding(props.finding ?? null, topology, snap);
+
   return (
     <Canvas
       topology={topology}
       snapshot={snap}
+      spotlightId={spotlightOf(current)}
+      spotlightKey={current?.atMs ?? null}
       routes={routes}
       readOutcomes={readOutcomes}
       selectedIds={props.selection}

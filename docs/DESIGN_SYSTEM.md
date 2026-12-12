@@ -386,7 +386,13 @@ and inventoried here so upgrades can re-apply them deliberately:
 
 Host duties outside the vendor tree that lessons depend on:
 `SimAdapter` starts the engine op log per engine and registers the
-double-charge / old-read readers; lesson installs pin the workspace seed
+double-charge / old-read readers; `SimAdapter` also forwards the
+"Find the problem" finding as the canvas spotlight (`spotlightId` /
+`spotlightKey`), and `src/features/learn/FindProblem.tsx` +
+`WhatHappened.tsx` host the vendored bottleneck judge and Timeline
+tracker on first-party UI (top-left trigger under the topbar, bottom-right
+panel above the zoom cluster and dock, both stepping aside during
+lessons); lesson installs pin the workspace seed
 to 42 (restored on exit) so thresholds match the verified seeds; and
 lesson documents carry the topology fault schedule (`document.faults` in
 `src/lib/domain.ts`, re-emitted by `buildTopology`) so scheduled faults
@@ -415,6 +421,7 @@ Features compose these; no raw browser/Base UI surfaces ship unstyled.
 | `src/app/api/simulate/route.ts` | Batch simulation API (Zod-validated) |
 | `src/features/workspace/Workspace.tsx` | The shell: topbar, library, inspector, dock, dialogs |
 | `src/features/canvas/SimAdapter.tsx` | Vendor seam: topology → engine → gestures/metrics |
+| `src/features/learn/FindProblem.tsx`, `WhatHappened.tsx` | Canvas overlays hosting the vendored bottleneck judge + Timeline tracker on first-party UI |
 | `src/lib/sim/topology.ts` | Shared document→Topology builder + kind map |
 | `src/lib/sim/engine.ts` | Batch driver (vendor engine + tally) and result types |
 | `src/lib/domain.ts` | Document/node/edge schemas, categories, config schema keys |
