@@ -141,8 +141,10 @@ and waits for answers.
 
 **Mechanics.** Root requests are created directly (own time 0, no admission
 pipeline, no fault check - crashing or slowing a client node does not stop
-generation; pause is not offered). Inter-arrival gaps are exponential at the
-effective rate, shaped by the traffic pattern: `steady` flat; `ramp` climbs
+generation; pause is not offered). Inter-arrival gaps follow the effective
+rate under the traffic pattern: `steady` is paced evenly (Archflow patch -
+the dialled rate is the delivered rate, without Poisson bursts), while
+shaped patterns draw exponential gaps: `ramp` climbs
 0→rps over the period; `spike` alternates 0.1× quiet with 4× bursts in the
 last tenth of each cycle (mean ≈ half baseline); `diurnal` is a cosine
 0.25×–2× (mean 1.125× baseline); `bursty` emits clumps averaging `burstSize`

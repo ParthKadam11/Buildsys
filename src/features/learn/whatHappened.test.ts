@@ -3,7 +3,7 @@ import { Engine } from "../../vendor/sim/sim/engine";
 import { defaultConfig } from "../../vendor/sim/sim/presets";
 import type { Topology } from "../../vendor/sim/sim/types";
 import { findBottleneck } from "../../vendor/sim/learn/bottleneck";
-import { firstLoud, unseenLevel } from "./useWhatHappened";
+import { firstLoud, shouldSurfaceLoud, unseenLevel } from "./useWhatHappened";
 import { diagnoseDangerNodes } from "./diagnose";
 import type { NodeStats, SimSnapshot } from "../../vendor/sim/sim/types";
 import type { TimelineEvent } from "../../vendor/sim/learn/timeline";
@@ -137,6 +137,26 @@ describe("danger diagnosis defines the problem and the next step", () => {
     const [d] = diagnoseDangerNodes(t, snap({ c: { p99: 3000, throughput: 50 }, s: {} }), { bottleneckId: "s" });
     expect(d.targetId).toBe("s");
     expect(d.solution).toContain("Server");
+  });
+});
+
+describe("dock surfacing respects the user's chosen tab", () => {
+  const base = { loudId: 9, active: false, suppressed: false, now: 100_000, cooldownUntil: 0, notifiedFor: 0 };
+
+  it("surfaces once for a new loud line", () => {
+    expect(shouldSurfaceLoud(base)).toBe(true);
+    expect(shouldSurfaceLoud({ ...base, notifiedFor: 9 })).toBe(false);
+  });
+
+  it("stays quiet during the cooling-off window after leaving", () => {
+    expect(shouldSurfaceLoud({ ...base, cooldownUntil: 200_000 })).toBe(false);
+    expect(shouldSurfaceLoud({ ...base, now: 200_001, cooldownUntil: 200_000 })).toBe(true);
+  });
+
+  it("never surfaces while the tab shows or a lesson owns the canvas", () => {
+    expect(shouldSurfaceLoud({ ...base, active: true })).toBe(false);
+    expect(shouldSurfaceLoud({ ...base, suppressed: true })).toBe(false);
+    expect(shouldSurfaceLoud({ ...base, loudId: null })).toBe(false);
   });
 });
 

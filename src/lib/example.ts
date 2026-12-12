@@ -7,7 +7,7 @@ const at = (col: number, row: number) => ({ x: 80 + col * COL, y: 80 + row * ROW
 
 export function createExampleArchitecture(): WorkspaceDocument {
   const nodes: ArchflowNode[] = [
-    { id: "example-client", type: "archflow", position: at(0, 1), data: { registryType: "client", label: "Web Client", description: "Initiates user requests.", config: {}, resources: { capacity: "25k users", latencyMs: 40, replicas: 1 } } },
+    { id: "example-client", type: "archflow", position: at(0, 1), data: { registryType: "client", label: "Web Client", description: "Initiates user requests.", config: { timeoutMs: 5000 }, resources: { capacity: "25k users", latencyMs: 40, replicas: 1 } } },
     { id: "example-cdn", type: "archflow", position: at(1, 0), data: { registryType: "cdn", label: "Static CDN", description: "Serves static assets near users.", config: { hitRatePct: 92 }, resources: { capacity: "10 TB/day", latencyMs: 35, replicas: 1 } } },
     { id: "example-gateway", type: "archflow", position: at(1, 1), data: { registryType: "api-gateway", label: "API Gateway", description: "Routes public API traffic.", config: {}, resources: { capacity: "8k rps", latencyMs: 12, replicas: 3 } } },
     { id: "example-cache", type: "archflow", position: at(2, 0), data: { registryType: "cache", label: "Session Cache", description: "Caches frequently read session data.", config: { hitRatePct: 80 }, resources: { capacity: "32 GB", latencyMs: 2, replicas: 3 } } },

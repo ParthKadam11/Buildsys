@@ -34,6 +34,12 @@ by both modes:
   (queue/broker ack costs are vendor-owned and excluded); replicas become
   `instances` (or `replicaCount` for read replicas).
 - Offered traffic is split evenly across client nodes (`trafficRps / clients`).
+  Generation pacing is Archflow-patched in the engine: the `steady` pattern
+  (the slider default) spaces arrivals evenly at the mean gap, so the rate
+  the transport slider dials is the rate clients actually offer, second by
+  second - shaped patterns (spike, bursty, herd, ramp, diurnal) keep their
+  stochastic draws. The gateway preset's abuse bands default off (100 =
+  never) so a freshly placed gateway passes traffic until configured.
 - Edges referencing missing nodes are dropped. Faults become a timed
   `FaultEvent[]` schedule on the topology (crash → `crash`, slow → `slow` ×5,
   stall → `pause` with the window as `pauseMs`).

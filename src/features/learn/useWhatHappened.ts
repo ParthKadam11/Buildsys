@@ -48,6 +48,31 @@ export function firstLoud(lines: readonly TimelineEvent[], seenId: number): Time
   return lines.find((e) => e.id > seenId && e.tone === "trouble" && e.loud) ?? null;
 }
 
+/**
+ * After the user deliberately leaves this tab, loud lines stop pulling
+ * the dock back for a cooling-off window: transient one-second spikes
+ * must not keep re-stealing the panel they just put away. The badge
+ * still accumulates; hard fault states bypass (see the hook).
+ */
+export const SURFACE_COOLDOWN_MS = 15_000;
+
+export function shouldSurfaceLoud(args: {
+  readonly loudId: number | null;
+  readonly active: boolean;
+  readonly suppressed: boolean;
+  readonly now: number;
+  readonly cooldownUntil: number;
+  readonly notifiedFor: number;
+}): boolean {
+  return (
+    args.loudId !== null &&
+    !args.active &&
+    !args.suppressed &&
+    args.now >= args.cooldownUntil &&
+    args.notifiedFor !== args.loudId
+  );
+}
+
 export interface UseWhatHappenedOptions {
   /** The dock tab is on screen: lines arriving now are seen at once. */
   readonly active: boolean;
@@ -152,12 +177,31 @@ export function useWhatHappened({ active, suppressed = false, onAttention }: Use
   const level = unseenLevel(lines, seenId);
   const loud = firstLoud(lines, seenId);
 
+  // Leaving the tab starts the cooling-off window for loud surfacing.
+  const cooldownUntilRef = useRef(0);
+  const prevActiveRef = useRef(active);
+  useEffect(() => {
+    if (prevActiveRef.current && !active) {
+      cooldownUntilRef.current = performance.now() + SURFACE_COOLDOWN_MS;
+    }
+    prevActiveRef.current = active;
+  }, [active]);
+
   // Surface the tab once per new LOUD line (not on every render, and not
   // for deliberate fault injections, which are causes, not emergencies).
   useEffect(() => {
-    if (!loud || active || suppressed) return;
-    if (notifiedFor.current === loud.id) return;
-    notifiedFor.current = loud.id;
+    if (
+      !shouldSurfaceLoud({
+        loudId: loud?.id ?? null,
+        active,
+        suppressed,
+        now: performance.now(),
+        cooldownUntil: cooldownUntilRef.current,
+        notifiedFor: notifiedFor.current,
+      })
+    )
+      return;
+    notifiedFor.current = loud!.id;
     onAttentionRef.current?.();
   }, [loud, active, suppressed]);
 

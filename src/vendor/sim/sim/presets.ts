@@ -447,8 +447,12 @@ function baseConfig(kind: NodeKind): Omit<NodeConfig, keyof typeof EXTRA_DEFAULT
         budgetWindowSec: 3600,
         flushIntervalSec: 60,
         requestCostUsd: 0,
-        abuseBlockAbovePct: 90,
-        abuseChallengeAbovePct: 50,
+        // Archflow patch: abuse bands off by default (100 = never). The
+        // upstream 90/50 defaults shed ~10% of all traffic on a freshly
+        // placed gateway before the student configures anything, which
+        // read as a permanent unexplained failure on every design.
+        abuseBlockAbovePct: 100,
+        abuseChallengeAbovePct: 100,
         challengeMs: 0,
       };
     case 'sidecar':

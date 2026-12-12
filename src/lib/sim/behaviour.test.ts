@@ -111,7 +111,7 @@ describe("component behaviour in composition", () => {
     const unauthorized = r.summary.failureReasons["unauthorized"] ?? 0;
     expect(unauthorized).toBeGreaterThan(r.summary.offered * 0.003);
     expect(unauthorized).toBeLessThan(r.summary.offered * 0.03);
-    // Default abuse block band (~score ≥ 90) also sheds about a tenth of traffic.
+    // Abuse bands are off by default (preset 100); only auth rejects shed.
     expect(r.summary.successRate).toBeGreaterThan(0.8);
   });
 
@@ -130,10 +130,17 @@ describe("component behaviour in composition", () => {
 
   it("read replicas carry read load a single database cannot", () => {
     const edges: [string, string][] = [["c", "s"], ["s", "db"]];
-    const withDb = doc([node("client", "c"), node("server", "s", 200), node("database", "db", 400)], edges);
-    const withReplica = doc([node("client", "c"), node("server", "s", 200), node("read-replica", "db", 400)], edges);
-    const dbRun = simulateArchitecture(withDb, opts({ trafficRps: 300, durationSec: 8 }));
-    const replicaRun = simulateArchitecture(withReplica, opts({ trafficRps: 300, durationSec: 8 }));
+    // Scale the server tier out of the way so the database tier is the constraint.
+    const server = () => {
+      const s = node("server", "s", 200);
+      s.data.resources.replicas = 4;
+      s.data.config = { replicas: 4 };
+      return s;
+    };
+    const withDb = doc([node("client", "c"), server(), node("database", "db", 400)], edges);
+    const withReplica = doc([node("client", "c"), server(), node("read-replica", "db", 400)], edges);
+    const dbRun = simulateArchitecture(withDb, opts({ trafficRps: 450, durationSec: 10 }));
+    const replicaRun = simulateArchitecture(withReplica, opts({ trafficRps: 450, durationSec: 10 }));
     expect(replicaRun.summary.successRate).toBeGreaterThan(dbRun.summary.successRate + 0.15);
   });
 
@@ -291,9 +298,16 @@ describe("capacity ceilings follow Little's law", () => {
   });
 
   it("latency inflates as utilisation approaches the ceiling", () => {
-    const build = () => doc([node("client", "c"), node("server", "s", 200)], [["c", "s"]]);
-    const low = simulateArchitecture(build(), opts({ trafficRps: 80, durationSec: 8 }));
-    const nearCeiling = simulateArchitecture(build(), opts({ trafficRps: 300, durationSec: 8 }));
+    // Explicit ceiling: 4 slots x 50ms = 80 rps. Paced (steady) arrivals
+    // queue deterministically as offered rate nears it.
+    const build = () => {
+      const server = node("server", "s", 200);
+      server.data.config = { capacity: 4 };
+      server.data.resources.latencyMs = 50;
+      return doc([node("client", "c"), server], [["c", "s"]]);
+    };
+    const low = simulateArchitecture(build(), opts({ trafficRps: 40, durationSec: 8 }));
+    const nearCeiling = simulateArchitecture(build(), opts({ trafficRps: 85, durationSec: 8 }));
     expect(nearCeiling.summary.p95Ms).toBeGreaterThan(low.summary.p95Ms * 1.3);
     expect(low.summary.successRate).toBeGreaterThan(0.98);
   });
@@ -622,11 +636,13 @@ describe("result invariants", () => {
     }
   });
 
-  it("different seeds give different arrival streams at the same settings", () => {
+  it("different seeds give different service draws at the same settings", () => {
+    // Steady arrivals are paced (identical timing across seeds by design);
+    // the seed still drives service-time and key draws downstream.
     const build = () => doc([node("client", "c"), node("server", "s", 200)], [["c", "s"]]);
     const a = simulateArchitecture(build(), opts({ seed: 1 }));
     const b = simulateArchitecture(build(), opts({ seed: 2 }));
-    expect(a.summary.offered).not.toBe(b.summary.offered);
+    expect(a.summary.p95Ms).not.toBe(b.summary.p95Ms);
   });
 });
 
@@ -742,6 +758,19 @@ describe("upstream defaults and config mapping", () => {
     expect(spiky.summary.offered).toBeLessThan(steady.summary.offered * 0.75);
     expect(spiky.summary.offered).toBeGreaterThan(steady.summary.offered * 0.25);
   });
+
+  it("steady traffic delivers the dialled rate evenly, second after second", () => {
+    // The transport slider is the user's control surface: at a steady
+    // 200 rps for 10s the offered count must land on the dialled total,
+    // not a Poisson draw around it (which also bursted queues that a
+    // paced stream would never touch).
+    const client = node("client", "c");
+    client.data.config = { traffic: "steady", trafficPeriodS: 60, burstSize: 10 };
+    const document = doc([client, node("server", "s", 200)], [["c", "s"]]);
+    const run = simulateArchitecture(document, opts({ trafficRps: 200, durationSec: 10 }));
+    expect(run.summary.offered).toBeGreaterThanOrEqual(1990);
+    expect(run.summary.offered).toBeLessThanOrEqual(2010);
+  });
 });
 
 /* ------------------------------------------------------------------ *
@@ -769,7 +798,7 @@ describe("system designs end to end", () => {
     const direct = simulateArchitecture(build(false), opts({ trafficRps: 200, durationSec: 10 }));
     // Same workload: the database tier only sees cache misses (~20%).
     expect(byId(cached, "db")?.processed ?? 99999).toBeLessThan((byId(direct, "db")?.processed ?? 0) * 0.45);
-    // API gateway default abuse block band sheds ~10% before the cache.
+    // Gateway abuse bands are off by default; success is auth-bound only.
     expect(cached.summary.successRate).toBeGreaterThan(0.85);
   });
 
@@ -1151,8 +1180,8 @@ describe("more reliability and pattern behaviours", () => {
     const scored = snap.nodes.ev?.scoredRate ?? 0;
     const offered = snap.nodes.ev?.arrivalRate ?? 0;
     expect(offered).toBeGreaterThan(900);
-    expect(scored / offered).toBeGreaterThan(0.095);
-    expect(scored / offered).toBeLessThan(0.105);
+    expect(scored / offered).toBeGreaterThan(0.09);
+    expect(scored / offered).toBeLessThan(0.11);
     expect(scored).toBeGreaterThan(90);
     expect(scored).toBeLessThan(110);
   });

@@ -2991,10 +2991,19 @@ export class Engine implements BehaviourCtx {
       pattern === 'bursty'
         ? (1000 * effectiveBurstSize(state.config)) / rps
         : 1000 / rps;
+    // Archflow patch: steady (and patternless) traffic is evenly spaced at
+    // the mean gap instead of drawn exponential. The transport slider is
+    // the user's control surface - with Poisson gaps the delivered rate
+    // still averages the setpoint, but second-by-second bursts make
+    // queues, timeouts and failure shares flicker around it, so what the
+    // canvas shows diverges from the number the user dialled. Shaped
+    // patterns keep their stochastic draws; only steady is paced.
     const gap =
-      pattern === 'ramp' && state.rampFromMs > 0
-        ? this.rampGapMs(state, this.rng.exponential(1))
-        : this.rng.exponential(mean);
+      !pattern || pattern === 'steady'
+        ? mean
+        : pattern === 'ramp' && state.rampFromMs > 0
+          ? this.rampGapMs(state, this.rng.exponential(1))
+          : this.rng.exponential(mean);
     this.push(this.now + gap, EV_ARRIVAL, nodeId, null, state.arrivalGeneration);
   }
 
