@@ -47,4 +47,36 @@ const observability: ComponentBehaviour = {
   },
 };
 
-export const AI_BEHAVIOURS: ComponentBehaviour[] = [observability];
+const evals: ComponentBehaviour = {
+  kind: 'evals',
+  blocksOnDownstream: false,
+  servesRequests: true,
+  instanceModel: 'slots',
+  scaleField: 'instances',
+  generatesLoad: false,
+  pullsFromQueues: false,
+  buffersForConsumers: false,
+  pump: 'own',
+  creditsJoinCompletion: true,
+
+  onAdmit(ctx: BehaviourCtx, state: NodeStateLike, req: ReqLike) {
+    const roll = ctx.roll();
+    const sample = clamp01(num(state.config.sampleRate, 0.1));
+    const judgeMs = Math.max(0, num(state.config.judgeMsPerEval, 0));
+    if (roll < sample) {
+      if (judgeMs > 0) ctx.addServiceDelay(req, judgeMs);
+      ctx.countCustom(state, 'scored', 1);
+    }
+    return 'serve';
+  },
+
+  decorateStats(ctx: BehaviourCtx, state: NodeStateLike, stats: NodeStats): void {
+    const scored = ctx.counterRate(state, 'scored');
+    stats.scoredRate = scored;
+    const tokens = Math.max(0, num(state.config.tokensPerEval, 1000));
+    const price = Math.max(0, num(state.config.judgePricePer1M, 8));
+    stats.costRateUsd = (scored * tokens * price) / 1e6;
+  },
+};
+
+export const AI_BEHAVIOURS: ComponentBehaviour[] = [observability, evals];

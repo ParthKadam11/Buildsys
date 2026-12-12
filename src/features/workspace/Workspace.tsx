@@ -1610,6 +1610,18 @@ function ConfigFields({ schemaKey, config, onChange, kind }: { schemaKey: string
       </div>
     );
   }
+  if (kind === "evals") {
+    return (
+      <div className="inspector-fields">
+        {numField("sampleRatePct", "Sample rate", "%", 0, 100, 10)}
+        {numField("tokensPerEval", "Tokens per eval", undefined, 0, 100000, 1000, "Assumption — judge prompt plus answer.")}
+        {numField("judgeMsPerEval", "Judge time", "ms", 0, 60000, 0, "Unmeasured — set from your judge.")}
+        {numField("judgePricePer1M", "Judge price", "$/1M tok", 0, 1000, 8, "Pinecone eval list: $8 in / $15 out — blended knob.")}
+        {capacityFields(false)}
+        {queueField()}
+      </div>
+    );
+  }
   if (kind === "observability") {
     return (
       <div className="inspector-fields">

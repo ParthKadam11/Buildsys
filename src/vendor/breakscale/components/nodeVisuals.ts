@@ -75,6 +75,7 @@ import {
   SquareSplitHorizontal as icBulkhead,
   FunnelX as icLoadshedder,
   Activity as icObservability,
+  Gauge as icEvals,
 } from 'lucide';
 
 /**
@@ -221,6 +222,7 @@ export const KIND_ICON: Record<NodeKind, IconNode> = {
      deliberately turned away so the rest survives. */
   loadshedder: icLoadshedder,
   observability: icObservability,
+  evals: icEvals,
 };
 
 /**
@@ -273,6 +275,7 @@ export const KIND_NAME: Record<NodeKind, string> = {
   writebehind: 'Write-behind cache',
   loadshedder: 'Load shedder',
   observability: 'Observability',
+  evals: 'Evals',
 };
 
 /**
@@ -340,6 +343,7 @@ export const KIND_TERM: Record<NodeKind, string> = {
   writebehind: 'writebehind',
   loadshedder: 'loadshedder',
   observability: 'observability',
+  evals: 'evals',
 };
 
 /* ================================================================== *
@@ -558,7 +562,7 @@ export const KIND_GROUPS: KindGroup[] = [
   {
     id: 'observe',
     title: 'Observe',
-    kinds: ['observability'],
+    kinds: ['observability', 'evals'],
   },
 ];
 

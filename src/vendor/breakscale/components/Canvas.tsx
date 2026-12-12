@@ -1573,6 +1573,22 @@ export function readoutFor(
         losing,
       };
     }
+
+    case 'evals': {
+      const scored = s.scoredRate ?? 0;
+      const sampled = (cfg.sampleRate ?? 0.1) * 100;
+      const cost = s.costRateUsd ?? 0;
+      return {
+        primary: { value: formatRate(scored), label: 'scored' },
+        a: { value: formatPct(sampled / 100), label: 'sampled' },
+        b: { value: cost.toFixed(3), label: '$/s' },
+        load: util,
+        health: healthOfLoad(util),
+        spark: scored,
+        sparkUnit: false,
+        losing,
+      };
+    }
   }
 
   /* Compile-time exhaustiveness: if a NodeKind is ever added without a case

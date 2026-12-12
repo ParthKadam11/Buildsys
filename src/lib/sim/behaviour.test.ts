@@ -1114,4 +1114,43 @@ describe("more reliability and pattern behaviours", () => {
     expect(traces / throughput).toBeGreaterThan(0.45);
     expect(traces / throughput).toBeLessThan(0.55);
   });
+
+  it("evals: sample 10% at 1000 rps scores about 100/s", () => {
+    const snap = liveSnap(
+      doc(
+        [node("client", "c"), withConfig(node("evals", "ev", 200), { sampleRatePct: 10 }), node("server", "s", 400)],
+        [["c", "ev"], ["ev", "s"]],
+      ),
+      opts({ trafficRps: 1000, durationSec: 20 }),
+    );
+    const scored = snap.nodes.ev?.scoredRate ?? 0;
+    const offered = snap.nodes.ev?.arrivalRate ?? 0;
+    expect(offered).toBeGreaterThan(900);
+    expect(scored / offered).toBeGreaterThan(0.095);
+    expect(scored / offered).toBeLessThan(0.105);
+    expect(scored).toBeGreaterThan(90);
+    expect(scored).toBeLessThan(110);
+  });
+
+  it("evals: sample 0% adds no mean delay vs an unwired path", () => {
+    const zero = liveSnap(
+      doc(
+        [node("client", "c"), withConfig(node("evals", "ev", 200), { sampleRatePct: 0, judgeMsPerEval: 0 }), node("server", "s", 400)],
+        [["c", "ev"], ["ev", "s"]],
+      ),
+      opts({ trafficRps: 80, durationSec: 20 }),
+    );
+    const off = liveSnap(
+      doc(
+        [node("client", "c"), withConfig(node("evals", "ev", 200), { sampleRatePct: 0, judgeMsPerEval: 200 }), node("server", "s", 400)],
+        [["c", "ev"], ["ev", "s"]],
+      ),
+      opts({ trafficRps: 80, durationSec: 20 }),
+    );
+    const base = zero.nodes.ev?.p50 ?? 0;
+    const got = off.nodes.ev?.p50 ?? 0;
+    expect(zero.nodes.ev?.totalCompleted ?? 0).toBeGreaterThan(1000);
+    expect(base).toBeGreaterThan(0);
+    expect(Math.abs(got - base) / base).toBeLessThan(0.02);
+  });
 });

@@ -618,6 +618,24 @@ function baseConfig(kind: NodeKind): Omit<NodeConfig, keyof typeof EXTRA_DEFAULT
         sampleRate: 1,
         overheadMs: 0,
       };
+    case 'evals':
+      // sample 10%; tokensPerEval 1000 is an assumption; judgeMs 0 unmeasured.
+      // judgePricePer1M 8 = Pinecone eval list ($8 in / $15 out).
+      return {
+        capacity: 256,
+        serviceMs: 0,
+        serviceCv: 0,
+        queueLimit: 256,
+        hitRate: 0,
+        errorRate: 0,
+        timeoutMs: 0,
+        retries: 0,
+        rps: 0,
+        sampleRate: 0.1,
+        tokensPerEval: 1000,
+        judgeMsPerEval: 0,
+        judgePricePer1M: 8,
+      };
     default:
       return {
         capacity: 1,
@@ -668,6 +686,7 @@ const DEFAULT_LABEL: Record<NodeKind, string> = {
   writebehind: 'Write-Behind Cache',
   loadshedder: 'Load Shedder',
   observability: 'Observability',
+  evals: 'Evals',
 };
 
 let nodeCounter = 0;

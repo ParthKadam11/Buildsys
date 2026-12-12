@@ -32,7 +32,8 @@ export type NodeKind =
   | 'edgecompute'
   | 'writebehind'
   | 'loadshedder'
-  | 'observability';
+  | 'observability'
+  | 'evals';
 
 /** Tunable knobs per node kind. Not every field applies to every kind. */
 export interface NodeConfig {
@@ -569,6 +570,9 @@ export interface NodeConfig {
   sampleRate?: number;
   /** Observability: extra ms booked when a request is sampled. */
   overheadMs?: number;
+  tokensPerEval?: number;
+  judgeMsPerEval?: number;
+  judgePricePer1M?: number;
 
   /* ---- db: write lock contention ------------------------------------- *
    * Reads share the slot pool freely. Writes also contend with each other:
@@ -1403,6 +1407,8 @@ export interface NodeStats {
   traceRate?: number;
   /** Observability: mean surcharge ms among sampled requests. */
   overheadMeanMs?: number;
+  scoredRate?: number;
+  costRateUsd?: number;
 }
 
 /** End-to-end results measured at the client. */

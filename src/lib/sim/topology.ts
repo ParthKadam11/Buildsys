@@ -44,6 +44,7 @@ export const OUR_TO_THEIRS: Record<string, NodeKind> = {
   "write-behind-cache": "writebehind",
   "load-shedder": "loadshedder",
   observability: "observability",
+  evals: "evals",
 };
 
 const THEIRS_TO_OURS: Record<string, string> = Object.fromEntries(
@@ -236,6 +237,12 @@ export function buildTopology(document: WorkspaceDocument, options: TopologyOpti
     if (kind === "observability") {
       if (typeof cfg.sampleRatePct === "number") config.sampleRate = clamp01(cfg.sampleRatePct / 100);
       if (typeof cfg.overheadMs === "number" && cfg.overheadMs >= 0) config.overheadMs = cfg.overheadMs;
+    }
+    if (kind === "evals") {
+      if (typeof cfg.sampleRatePct === "number") config.sampleRate = clamp01(cfg.sampleRatePct / 100);
+      if (typeof cfg.tokensPerEval === "number" && cfg.tokensPerEval >= 0) config.tokensPerEval = cfg.tokensPerEval;
+      if (typeof cfg.judgeMsPerEval === "number" && cfg.judgeMsPerEval >= 0) config.judgeMsPerEval = cfg.judgeMsPerEval;
+      if (typeof cfg.judgePricePer1M === "number" && cfg.judgePricePer1M >= 0) config.judgePricePer1M = cfg.judgePricePer1M;
     }
 
     if (kind === "client") {
