@@ -761,6 +761,41 @@ const reviewqueue: ComponentBehaviour = {
   },
 };
 
+const finetune: ComponentBehaviour = {
+  kind: 'finetune',
+  blocksOnDownstream: true,
+  servesRequests: true,
+  instanceModel: 'slots',
+  scaleField: 'instances',
+  generatesLoad: false,
+  pullsFromQueues: true,
+  buffersForConsumers: false,
+  pump: 'sources',
+  creditsJoinCompletion: false,
+
+  onServiceComplete(ctx, state, req) {
+    const tokens = Math.max(0, num(state.config.trainingTokens, 10_000_000));
+    const epochs = Math.max(0, num(state.config.epochs, 3));
+    const price = Math.max(0, num(state.config.pricePer1M, 0));
+    const frac = Math.max(0.01, num(state.config.checkpointEveryFrac, 0.25));
+    const checks = Math.max(1, Math.round(1 / frac));
+    fanoutDetached(ctx, state, req, checks);
+    ctx.countCustom(state, 'costUsd', (tokens * epochs * price) / 1e6);
+    ctx.countCustom(state, 'jobs', 1);
+    return 'complete';
+  },
+
+  decorateStats(ctx, state, stats: NodeStats): void {
+    const tokens = Math.max(0, num(state.config.trainingTokens, 10_000_000));
+    const epochs = Math.max(0, num(state.config.epochs, 3));
+    const price = Math.max(0, num(state.config.pricePer1M, 0));
+    stats.meanMs = Math.max(0, num(state.config.serviceMs, 0));
+    stats.costPerRunUsd = (tokens * epochs * price) / 1e6;
+    stats.inferencePremiumPct = num(state.config.inferencePremiumPct, 50);
+    void ctx;
+  },
+};
+
 export const AI_BEHAVIOURS: ComponentBehaviour[] = [
   observability,
   evals,
@@ -771,5 +806,6 @@ export const AI_BEHAVIOURS: ComponentBehaviour[] = [
   retriever,
   reranker,
   reviewqueue,
+  finetune,
 ];
 

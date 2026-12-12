@@ -336,6 +336,11 @@ const FIELDS = [
   'ttsUsdPer1MChars',
   'sttMsPerSec',
   'ttsMsPerChar',
+  'trainingTokens',
+  'epochs',
+  'tokPerSecPerGpu',
+  'checkpointEveryFrac',
+  'inferencePremiumPct',
   'budgetUsdPerWindow',
   'budgetWindowSec',
   'flushIntervalSec',
@@ -491,7 +496,7 @@ const SCHEMA: Record<NodeKind, readonly ConfigField[]> = {
   retriever: ['retrieverMode', 'contextualEmbeddings', 'baseFailurePct', 'denseQueryMs', 'bm25QueryMs', 'fusionMs', ...COMMON, ...CORRECTNESS],
   reranker: ['candidates', 'keepTopK', 'tokensPerPair', 'msPerToken', 'pricePer1M', 'inputFailurePct', 'rerankFactor', ...COMMON, ...CORRECTNESS],
   reviewqueue: ['reviewSec', 'escalateAfterSec', 'accuracyPct', ...COMMON, ...CORRECTNESS],
-  finetune: [...COMMON, ...CORRECTNESS],
+  finetune: ['trainingTokens', 'epochs', 'tokPerSecPerGpu', 'pricePer1M', 'checkpointEveryFrac', 'inferencePremiumPct', ...COMMON, ...CORRECTNESS],
 };
 
 /** Per-kind schema; exported for the size benchmark and its tests. */

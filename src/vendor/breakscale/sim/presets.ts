@@ -779,10 +779,17 @@ function baseConfig(kind: NodeKind): Omit<NodeConfig, keyof typeof EXTRA_DEFAULT
         accuracyPct: 98,
       };
     case 'finetune':
+      // tok/s 20000 assumption. price 0 unpriced. checkpoint frac 0.25.
       return {
         capacity: 2,
-        serviceMs: 0,
+        serviceMs: 1500,
         serviceCv: 0,
+        trainingTokens: 10_000_000,
+        epochs: 3,
+        tokPerSecPerGpu: 20000,
+        pricePer1M: 0,
+        checkpointEveryFrac: 0.25,
+        inferencePremiumPct: 50,
         queueLimit: 0,
         hitRate: 0,
         errorRate: 0,

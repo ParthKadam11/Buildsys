@@ -1380,6 +1380,54 @@ describe("more reliability and pattern behaviours", () => {
     expect(out.primary.label).toBe("first token");
   });
 
+  it("finetune: doubling epochs doubles job time", () => {
+    const mk = (epochs: number) =>
+      liveSnap(
+        doc(
+          [node("client", "c"), node("message-queue", "q", 200), withConfig(node("fine-tuning", "ft", 400), { epochs, trainingTokens: 100000, tokPerSecPerGpu: 20000, capacity: 1, checkpointEveryFrac: 1 })],
+          [["c", "q"], ["q", "ft"]],
+        ),
+        opts({ trafficRps: 0.2, durationSec: 40 }),
+      ).nodes.ft?.meanMs ?? 0;
+    const one = mk(1);
+    const two = mk(2);
+    expect(one).toBeGreaterThan(1000);
+    expect(two / one).toBeGreaterThan(1.8);
+    expect(two / one).toBeLessThan(2.2);
+  });
+
+  it("finetune: cost matches the token formula", () => {
+    const snap = liveSnap(
+      doc(
+        [node("client", "c"), node("message-queue", "q", 200), withConfig(node("fine-tuning", "ft", 400), { epochs: 1, trainingTokens: 1_000_000, pricePer1M: 10, tokPerSecPerGpu: 200000, capacity: 1, checkpointEveryFrac: 1 })],
+        [["c", "q"], ["q", "ft"]],
+      ),
+      opts({ trafficRps: 0.5, durationSec: 20 }),
+    );
+    expect(snap.nodes.ft?.costPerRunUsd ?? 0).toBeGreaterThan(10 * 0.99);
+    expect(snap.nodes.ft?.costPerRunUsd ?? 0).toBeLessThan(10 * 1.01);
+  });
+
+  it("finetune: checkpoints per job equal 1/frac", () => {
+    const snap = liveSnap(
+      doc(
+        [
+          node("client", "c"),
+          node("message-queue", "q", 200),
+          withConfig(node("fine-tuning", "ft", 400), { epochs: 1, trainingTokens: 20000, tokPerSecPerGpu: 20000, capacity: 1, checkpointEveryFrac: 0.25 }),
+          node("object-storage", "obj", 600),
+        ],
+        [["c", "q"], ["q", "ft"], ["ft", "obj"]],
+      ),
+      opts({ trafficRps: 0.4, durationSec: 16 }),
+    );
+    const jobs = snap.nodes.ft?.totalCompleted ?? 0;
+    const stored = snap.nodes.obj?.totalCompleted ?? 0;
+    expect(jobs).toBeGreaterThan(0);
+    expect(stored / jobs).toBeGreaterThan(3.2);
+    expect(stored / jobs).toBeLessThan(4.8);
+  });
+
   it("vision: 1000×1000 adds 1296 prompt tokens", () => {
     const snap = liveSnap(
       doc(

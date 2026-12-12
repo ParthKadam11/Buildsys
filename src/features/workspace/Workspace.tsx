@@ -1610,6 +1610,18 @@ function ConfigFields({ schemaKey, config, onChange, kind }: { schemaKey: string
       </div>
     );
   }
+  if (kind === "finetune") {
+    return (
+      <div className="inspector-fields">
+        {numField("trainingTokens", "Training tokens", undefined, 1, 1e12, 10000000)}
+        {numField("epochs", "Epochs", undefined, 1, 100, 3)}
+        {numField("tokPerSecPerGpu", "Tokens/s/GPU", undefined, 1, 1e7, 20000, "Assumption — set from your trainer.")}
+        {numField("pricePer1M", "Price", "$/1M tok", 0, 100, 0, "0 = unpriced. Historical fine-tune list $3–25/1M, closed to new users.")}
+        {numField("checkpointEveryFrac", "Checkpoint every", "frac", 0.01, 1, 0.25, "0.25 emits 4 checkpoints per job.")}
+        {capacityFields(true)}
+      </div>
+    );
+  }
   if (kind === "reviewqueue") {
     return (
       <div className="inspector-fields">

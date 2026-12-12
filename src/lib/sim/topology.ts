@@ -53,6 +53,8 @@ export const OUR_TO_THEIRS: Record<string, NodeKind> = {
   reranker: "reranker",
   "human-review": "reviewqueue",
   "fine-tuning": "finetune",
+  "kv-router": "lb",
+  "semantic-cache": "cache",
   "ai-gateway": "apigateway",
   orchestrator: "service",
   "tool-executor": "worker",
@@ -255,6 +257,19 @@ export function buildTopology(document: WorkspaceDocument, options: TopologyOpti
     if (kind === "observability") {
       if (typeof cfg.sampleRatePct === "number") config.sampleRate = clamp01(cfg.sampleRatePct / 100);
       if (typeof cfg.overheadMs === "number" && cfg.overheadMs >= 0) config.overheadMs = cfg.overheadMs;
+    }
+    if (kind === "finetune") {
+      if (typeof cfg.trainingTokens === "number") config.trainingTokens = cfg.trainingTokens;
+      if (typeof cfg.epochs === "number") config.epochs = cfg.epochs;
+      if (typeof cfg.tokPerSecPerGpu === "number") config.tokPerSecPerGpu = cfg.tokPerSecPerGpu;
+      if (typeof cfg.pricePer1M === "number") config.pricePer1M = cfg.pricePer1M;
+      if (typeof cfg.checkpointEveryFrac === "number") config.checkpointEveryFrac = cfg.checkpointEveryFrac;
+      const tokens = config.trainingTokens ?? 10_000_000;
+      const epochs = config.epochs ?? 3;
+      const rate = Math.max(1, config.tokPerSecPerGpu ?? 20000);
+      const slots = Math.max(1, (config.capacity ?? 2) * Math.max(1, config.instances ?? 1));
+      config.serviceMs = (tokens * epochs) / (rate * slots) * 1000;
+      config.serviceCv = 0;
     }
     if (kind === "reviewqueue") {
       const reviewSec = typeof cfg.reviewSec === "number" ? cfg.reviewSec : 120;

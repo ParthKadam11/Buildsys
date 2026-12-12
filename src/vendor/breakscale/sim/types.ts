@@ -638,6 +638,11 @@ export interface NodeConfig {
   ttsUsdPer1MChars?: number;
   sttMsPerSec?: number;
   ttsMsPerChar?: number;
+  trainingTokens?: number;
+  epochs?: number;
+  tokPerSecPerGpu?: number;
+  checkpointEveryFrac?: number;
+  inferencePremiumPct?: number;
   tokensPerRequest?: number;
   dims?: number;
   pricePer1M?: number;
@@ -1526,6 +1531,7 @@ export interface NodeStats {
   costPerRunUsd?: number;
   driftScore?: number;
   fitsOnGpus?: boolean;
+  inferencePremiumPct?: number;
 }
 
 /** End-to-end results measured at the client. */
