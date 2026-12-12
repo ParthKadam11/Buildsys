@@ -1,14 +1,14 @@
 /* ==========================================================================
-   Canvas — topology editor
+   Canvas - topology editor
 
    The canvas is the instrument. It is the only region of the app permitted to
    be loud; every panel around it recedes to a hairline. The ground is --bg,
    the node body sits one step above it on --surface-2, and its title block one
    step above that on --surface-3. Structure comes from that stepping and from
-   the header/body split — never from nesting, shadows or tint.
+   the header/body split - never from nesting, shadows or tint.
 
    Color budget: neutral at rest. --ok/--warn/--danger appear on exactly three
-   carriers, all of them live measurements — the meter fill, the health rule
+   carriers, all of them live measurements - the meter fill, the health rule
    and dot, and a primary value that has crossed a threshold. A healthy
    topology renders entirely in greys, which is what gives a red meter meaning.
 
@@ -71,7 +71,7 @@
 
    Four repeating-linear-gradients: minor verticals, minor horizontals, then
    the same again at 4x spacing in a lighter value. Painted as a CSS
-   background so panning and zooming it costs nothing — background-size and
+   background so panning and zooming it costs nothing - background-size and
    -position are driven from JS to track the viewport exactly.
 
    Replaces an 8px dot field, which at a 1900px canvas meant ~55,000 dots of
@@ -113,7 +113,7 @@
 
 /* The painted layers of an edge are decoration ONLY. `.cv-edge-hit` above is
    the sole hit target, and it is a SIBLING of these paths rather than their
-   ancestor — so if the visible line were hit-testable it would sit on top of
+   ancestor - so if the visible line were hit-testable it would sit on top of
    the fat invisible one, and `closest('[data-hit]')` from the pointer's
    target would walk up past the whole edge group and find nothing. That is
    exactly how clicking an edge silently did nothing. */
@@ -255,7 +255,7 @@
 }
 
 /* Rate at the midpoint. This is how a student sees traffic SPLIT at a load
-   balancer — previously invisible. The halo is paint-order stroke, so the
+   balancer - previously invisible. The halo is paint-order stroke, so the
    label stays readable where it crosses the grid or another wire. */
 .cv-edge-label {
   fill: var(--text-dim);
@@ -410,7 +410,7 @@
    The kind -> colour mapping lives in index.css, which sets --k-fill,
    --k-line, --k-stroke and --k-ink on any element carrying [data-kind].
    NodeView sets that attribute, so every rule below is written against the
-   locals and is completely kind-agnostic — one rule covers all 33 kinds.
+   locals and is completely kind-agnostic - one rule covers all 33 kinds.
    Each var() keeps a neutral fallback so an unmapped kind renders as a
    plain grey node rather than as a transparent hole.
    -------------------------------------------------------------------------- */
@@ -481,7 +481,7 @@
   shape-rendering: crispEdges;
 }
 
-/* HEALTH vs IDENTITY — the rule that stops the two colour systems fighting.
+/* HEALTH vs IDENTITY - the rule that stops the two colour systems fighting.
 
    The node's border is IDENTITY (what this component is: permanent, learned).
    Health is STATE (what is happening right now: transient, urgent) and is
@@ -489,7 +489,7 @@
 
    Consequently the top rule is NOT a health channel any more. It was a third
    redundant copy of the same signal, and in colour it competed with the kind
-   stroke it sat directly against — two saturated hues meeting at a corner,
+   stroke it sat directly against - two saturated hues meeting at a corner,
    which is exactly the fight the brief warns about. It is now a quiet seat
    for the kind's own colour, and health lives in one obvious place. */
 /* Hover deepens the node's OWN colour rather than swapping in a neutral. A
@@ -503,7 +503,7 @@
    Accent, 2px, on a 3px offset ring OUTSIDE the body, plus a lift. It must
    read as unmistakably selected against all fourteen fills, including the
    palest: --accent measures 5.42:1 against the lightest kind fill, so the
-   ring is never ambiguous. The body keeps its own kind stroke underneath —
+   ring is never ambiguous. The body keeps its own kind stroke underneath -
    selection frames the component, it does not repaint it. */
 .cv-node:focus {
   outline: none;
@@ -549,7 +549,7 @@
   color: var(--k-ink, var(--text-dim));
 }
 
-/* Archflow revamp: the kind icon sits in a chip — surface fill so it reads
+/* Archflow revamp: the kind icon sits in a chip - surface fill so it reads
    as a raised tile on the kind-tinted body, kind-line border, kind-ink
    glyph. The kind label under the name carries the same ink. */
 .cv-node-chip {
@@ -569,7 +569,7 @@
 }
 
 /* --------------------------------------------------------------------------
-   Archflow card component (HTML inside foreignObject): real CSS layout —
+   Archflow card component (HTML inside foreignObject): real CSS layout -
    one padding rhythm (12 top / 16 sides / 8 bottom), fixed row heights,
    flex column with the stats footer pinned to the bottom. The SVG meter,
    sparkline, strip and vessel draw in the reserved bands between rows.
@@ -896,14 +896,14 @@
   vector-effect: non-scaling-stroke;
 }
 
-/* T3 — the node name. */
+/* T3 - the node name. */
 .cv-node-name {
   fill: var(--text);
   font-family: var(--sans);
   font-size: var(--fs-base);
   font-weight: var(--fw-med);
   /* `central`, not `middle`. `middle` centres on the x-height, which put the
-     name's box centre at 13.63 against a header line of 15 — the name sat
+     name's box centre at 13.63 against a header line of 15 - the name sat
      low against a glyph centred on the grid. `central` centres on the em
      box, which is the same geometric reference the icon grid uses, so the
      two land on one line. */
@@ -911,7 +911,7 @@
   pointer-events: none;
 }
 
-/* T4 — the primary metric. Promotes to T5 when the node is selected. */
+/* T4 - the primary metric. Promotes to T5 when the node is selected. */
 .cv-node-primary {
   font-family: var(--mono);
   font-variant-numeric: tabular-nums;
@@ -937,7 +937,7 @@
   letter-spacing: var(--tr-num);
 }
 
-/* T2 — the two secondary metrics. */
+/* T2 - the two secondary metrics. */
 .cv-node-sec {
   font-family: var(--mono);
   font-variant-numeric: tabular-nums;
@@ -963,8 +963,8 @@
   fill: var(--text-dim);
 }
 
-/* Status mark, top right. Redundant with colour by SHAPE — ring at warn,
-   disc at danger, square at fault — so the states are told apart before any
+/* Status mark, top right. Redundant with colour by SHAPE - ring at warn,
+   disc at danger, square at fault - so the states are told apart before any
    colour is applied. These are marks, not text, so they take the -mark
    tokens. They had no rule at all before this change and were painting SVG
    default black on every warning node. */
@@ -996,7 +996,7 @@
   }
 }
 
-/* T1 — unit captions. Lower case, read on from the number they follow:
+/* T1 - unit captions. Lower case, read on from the number they follow:
    "48/s sent", "131ms p99", "0 waiting".
 
    Drawn in the kind's ink rather than --text-faint. On a tinted body the
@@ -1011,7 +1011,7 @@
 }
 
 /* The primary value takes the health color only at warn and danger, and only
-   because it IS the breaching metric. At ok nothing is colored — which is the
+   because it IS the breaching metric. At ok nothing is colored - which is the
    entire reason a colored number means something when one appears.
 
    Note this deliberately does not tint the secondaries: reddening a p99
@@ -1025,7 +1025,7 @@
 }
 
 /* --------------------------------------------------------------------------
-   Sparkline — 60 samples at 1Hz, matching the 60s window of the charts.
+   Sparkline - 60 samples at 1Hz, matching the 60s window of the charts.
    No fill, no dots, no axis: a trend, not a chart.
    -------------------------------------------------------------------------- */
 
@@ -1069,7 +1069,7 @@
 }
 
 /* --------------------------------------------------------------------------
-   Meter — position-encoded load. The primary health channel, and the one that
+   Meter - position-encoded load. The primary health channel, and the one that
    survives colorblindness because it encodes by length.
    -------------------------------------------------------------------------- */
 
@@ -1095,7 +1095,7 @@
    The FILL colour eases (it moves only at threshold crossings, like the
    primary value's colour), but the WIDTH deliberately does not: it is a
    10Hz measurement, and a width transition kept every meter permanently
-   animating under load — document.getAnimations() reported 30 width
+   animating under load - document.getAnimations() reported 30 width
    transitions in "running" simultaneously on a 36-node preset, each bar
    lagging truth by up to 200ms forever. The digits step; the bar steps
    with them. */
@@ -1125,7 +1125,7 @@
 
 /* The real target. Three times the visual radius, invisible, and drawn
    beneath the dot so the dot still paints at its true size. Always hit-
-   testable — a port you must first hover to aim at is a port you cannot
+   testable - a port you must first hover to aim at is a port you cannot
    aim at. */
 .cv-port-hit {
   fill: transparent;
@@ -1175,7 +1175,7 @@
   cursor: crosshair;
 }
 
-/* Aiming at a port is a "you are about to act" moment, so it takes accent —
+/* Aiming at a port is a "you are about to act" moment, so it takes accent -
    one of the four permitted accent uses. */
 @media (hover: hover) {
   .cv-port-hit:hover + .cv-port {
@@ -1202,7 +1202,7 @@
    While a link is in flight the canvas answers one question for every node:
    can this receive the wire? These states must out-shout the kind colour for
    as long as the gesture lasts, because during a drag the question "where can
-   this go" completely displaces "what is this" — so they are the one place a
+   this go" completely displaces "what is this" - so they are the one place a
    node's identity stroke is legitimately overridden.
    -------------------------------------------------------------------------- */
 
@@ -1221,7 +1221,7 @@
   opacity: 0.4;
 }
 
-/* A legal target is affirmed in green — the only place --ok-mark appears as
+/* A legal target is affirmed in green - the only place --ok-mark appears as
    an outline, and it means "you may drop here". */
 .cv-node.is-link-valid .cv-node-body {
   stroke: var(--ok-mark);
@@ -1242,7 +1242,7 @@
 }
 
 /* --------------------------------------------------------------------------
-   Faulted — an injected failure is in force on this node right now.
+   Faulted - an injected failure is in force on this node right now.
 
    This is the one state that overrides identity while the canvas is at rest,
    and it should: a crashed node's colour is no longer the useful fact about
@@ -1261,7 +1261,7 @@
 }
 
 /* --------------------------------------------------------------------------
-   STRUCTURE — what a node is made of
+   STRUCTURE - what a node is made of
 
    Everything in this block is INERT. The node group already carries the
    `data-hit="node"` the pointer router reads, and the ports carry their own
@@ -1305,7 +1305,7 @@
    The warm-up gap is the single most important thing the autoscaler teaches:
    the controller already acted, and requests are still failing, because the
    machines are not up. So a booting unit is drawn as an outline with no fill
-   — visibly a placeholder for a machine rather than a machine — and it is the
+   - visibly a placeholder for a machine rather than a machine - and it is the
    only dashed shape in the node vocabulary. When it lands it gains its fill
    and slides forward in the stack, which is exactly the moment the queue
    behind it starts to drain. */
@@ -1319,7 +1319,7 @@
    held in the kind's own ink so it belongs to the component. */
 .cv-node-badge {
   /* Centred on HEAD_CENTER_Y, the same line the glyph, name and status mark
-     use — see the header geometry block in Canvas.tsx. `central` for the
+     use - see the header geometry block in Canvas.tsx. `central` for the
      same reason .cv-node-name uses it. */
   dominant-baseline: central;
   pointer-events: none;
@@ -1364,8 +1364,8 @@
 
    --k-stroke rather than the --kind-*-line tokens: only fill/stroke/ink are
    mapped to locals on .cv-node, so --k-line does not resolve and the cells
-   would paint as nothing. Using the mapped local keeps every kind — including
-   ones added after this was written — correct without a fourth declaration in
+   would paint as nothing. Using the mapped local keeps every kind - including
+   ones added after this was written - correct without a fourth declaration in
    each of the per-kind blocks. */
 .cv-cell-fill {
   fill: var(--k-stroke);
@@ -1380,7 +1380,7 @@
 }
 
 /* The replica PRIMARY. Index 0 of a replica set is a different kind of thing
-   from the rest — it takes the writes — so it is separated by a rule down its
+   from the rest - it takes the writes - so it is separated by a rule down its
    right edge rather than by a colour, which would collide with the health
    channel the fills already use. */
 .cv-cell.is-lead {
@@ -1412,8 +1412,8 @@
   fill: var(--k-stroke);
 }
 
-/* The limit. A queue's brim is a hard wall — past it requests are destroyed,
-   not delayed — so it is drawn as a solid stop rather than a tick. */
+/* The limit. A queue's brim is a hard wall - past it requests are destroyed,
+   not delayed - so it is drawn as a solid stop rather than a tick. */
 .cv-vessel-brim {
   fill: var(--k-stroke);
   fill-opacity: 0.65;
@@ -1433,7 +1433,7 @@
 }
 
 /* --------------------------------------------------------------------------
-   EDGE STATE — whether a wire can carry traffic at all
+   EDGE STATE - whether a wire can carry traffic at all
 
    `edgeFlow` cannot answer this and must not be asked to. An edge at 0 rps
    because a breaker in front of it is OPEN and an edge at 0 rps because
@@ -1460,7 +1460,7 @@
 
 /* The break itself. The gap rect paints the page ground over the wire so the
    line genuinely stops, and the two chevrons are the cut ends springing
-   apart. A severed wire must not be merely faint — it must be visibly
+   apart. A severed wire must not be merely faint - it must be visibly
    missing a piece. */
 .cv-edge-break {
   pointer-events: none;
@@ -1478,8 +1478,8 @@
   stroke-linejoin: round;
 }
 
-/* A blocked wire is a component DOING ITS JOB — a breaker protecting a
-   failing downstream — so its break is drawn in the neutral line colour
+/* A blocked wire is a component DOING ITS JOB - a breaker protecting a
+   failing downstream - so its break is drawn in the neutral line colour
    rather than in danger. Only an injected cut is a fault. */
 .cv-edge.is-state-blocked .cv-edge-break-mark {
   stroke: var(--line-3);
@@ -1487,7 +1487,7 @@
 
 /* STANDBY: a region's non-active edge. Wired, healthy, deliberately unused.
    This must NOT look like a dead link, so it keeps a continuous stroke and is
-   simply held back — the difference from `cut` is that nothing is missing
+   simply held back - the difference from `cut` is that nothing is missing
    from it. */
 .cv-edge.is-state-standby .cv-edge-line {
   stroke: var(--line);
@@ -1597,7 +1597,7 @@
 
 /* The contextual hint line: top centre, in the slot the armed-link
    instruction also uses, so the two never stack. Quiet text straight on the
-   canvas, no border, no surface, no motion — guidance, not chrome.
+   canvas, no border, no surface, no motion - guidance, not chrome.
    --text-faint measures 5.17:1 on --bg (AA). */
 .cv-hint-idle {
   position: absolute;
@@ -1822,7 +1822,7 @@
   border-radius: var(--r-md);
 }
 
-/* 32px, matching the shared small-button size. These were 24px — below
+/* 32px, matching the shared small-button size. These were 24px - below
    the minimum comfortable hit target, and a size nothing else in the app
    uses. The overlay is not so cramped that it needed its own scale. */
 .cv-zoom .btn {
@@ -1894,7 +1894,7 @@
   .cv-grid,
   .cv-port,
   /* Scaling and backlog transitions. These are short state changes rather
-     than entrance animations, which is why they exist at all — but a reader
+     than entrance animations, which is why they exist at all - but a reader
      who has asked for less motion still gets the new value immediately
      instead of watching it travel there. The information is in the position,
      never in the movement. */

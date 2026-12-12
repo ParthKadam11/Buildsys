@@ -16,7 +16,7 @@ import { VIDEO_STREAMING } from './videoStreaming';
  * harder ideas. Any of them can be opened at any time.
  *
  * Archflow patch: ONE path, no tabs. The classic foundations come first
- * (slots, queues, caches — the vocabulary every later lesson spends), then
+ * (slots, queues, caches - the vocabulary every later lesson spends), then
  * the applied-AI chapter (ids `ai-*`, in its own prerequisite order). The
  * picker renders a chapter heading where the AI ids begin.
  */

@@ -3,14 +3,14 @@
  * All output is intended to be displayed in `var(--mono)` with tabular-nums.
  *
  * This module is the SOLE owner of number formatting. No component may define
- * its own fmt* helper — five near-duplicate formatters (two of them different
+ * its own fmt* helper - five near-duplicate formatters (two of them different
  * functions sharing a name) are what let the same latency read `113` on the
  * canvas and `113ms` in the inspector.
  *
  * Seven rules, in force everywhere:
  *
  *   1. A non-zero value NEVER renders as `0`. Below the smallest representable
- *      step the output degrades to `<1%`, `<1`, `<0.1%` — never a bare zero.
+ *      step the output degrades to `<1%`, `<1`, `<0.1%` - never a bare zero.
  *      This is the "0% util at 18% load" bug, fixed at the source.
  *   2. A non-100% value never renders as `100%`. 0.996 -> `99.6%`.
  *   3. Percentages: integer at >=10%, one decimal below.
@@ -38,7 +38,7 @@ export const EMPTY = NA;
 
 /**
  * Narrow an untrusted numeric to a finite number.
- * Returns null for null, undefined, NaN, +/-Infinity and non-numbers — every
+ * Returns null for null, undefined, NaN, +/-Infinity and non-numbers - every
  * input shape that would otherwise print garbage into a readout.
  */
 function finite(v: number | null | undefined): number | null {
@@ -56,7 +56,7 @@ function group(n: number): string {
 }
 
 /* ------------------------------------------------------------------ *
- * Health thresholds — defined once, imported everywhere, so a chart
+ * Health thresholds - defined once, imported everywhere, so a chart
  * line and the headline number above it can never disagree about what
  * colour the same value is.
  * ------------------------------------------------------------------ */
@@ -122,7 +122,7 @@ export function formatMs(ms: number | null | undefined): string {
  * A rate in requests per second. Anything at or above 1000 compacts to `k`
  * so the string cannot outgrow its slot.
  *
- * A trickle below 0.1/s reads `<0.1/s` rather than collapsing to zero — a
+ * A trickle below 0.1/s reads `<0.1/s` rather than collapsing to zero - a
  * system shedding one request every twenty seconds is not a healthy one.
  */
 export function formatRate(rps: number | null | undefined): string {
@@ -132,7 +132,7 @@ export function formatRate(rps: number | null | undefined): string {
 
 /**
  * The same rate without the `/s` suffix, for slots that state the unit
- * separately — a node's `RPS` caption, an axis whose unit is in its eyebrow.
+ * separately - a node's `RPS` caption, an axis whose unit is in its eyebrow.
  * This is the one place rule 5 is satisfied by an adjacent caption rather than
  * by the string itself, and it is why the bare form is a distinct function
  * rather than a flag: a caller must choose it deliberately.
@@ -150,7 +150,7 @@ export function formatRateBare(rps: number | null | undefined): string {
 }
 
 /**
- * A count of things — in-flight requests, queued requests, node totals.
+ * A count of things - in-flight requests, queued requests, node totals.
  * Counts are never run through `formatRate`: 0.6 in-flight is not "1/s".
  *
  * A fractional backlog below 1 is a real backlog, so it reads `<1`.
@@ -162,7 +162,7 @@ export function formatCount(n: number | null | undefined): string {
   if (v === 0) return '0';
   // A backlog of 0.4 requests is a real backlog. It must not read `0`.
   if (v < 1) return '<1';
-  // Exact up to 6 digits with separators — a request total is a fact, and
+  // Exact up to 6 digits with separators - a request total is a fact, and
   // compacting `128,400` to `128k` throws away precision the student can see
   // changing. Only past a million does the exact digit stop being readable.
   if (Math.round(v) < 1_000_000) return group(Math.round(v));
@@ -236,7 +236,7 @@ export function formatCompact(n: number | null | undefined): string {
  * Elapsed simulation time, as a human would say it.
  *
  * Under a minute reads as seconds with one decimal, because at that scale the
- * tenths are the interesting part — a student stepping frame by frame wants
+ * tenths are the interesting part - a student stepping frame by frame wants
  * to see the clock move. Past a minute the tenths are noise and the shape
  * "2m 05s" is what a person would actually say out loud.
  */

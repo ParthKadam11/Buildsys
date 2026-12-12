@@ -12,7 +12,7 @@ export interface Preset {
    * scans down a list of twenty-three, while `description` is the full
    * paragraph they get once the preset is loaded and they want to know
    * what to watch. Deriving one from the other was tried and does not
-   * work — the company presets all open with the same sourcing boilerplate,
+   * work - the company presets all open with the same sourcing boilerplate,
    * so their first sentences are indistinguishable from each other.
    *
    * Required, so a new preset cannot silently ship without one. The map
@@ -611,7 +611,7 @@ function baseConfig(kind: NodeKind): Omit<NodeConfig, keyof typeof EXTRA_DEFAULT
       };
     case 'observability':
       // Wide tap: sampling must never be the bottleneck being taught.
-      // overheadMs 0 is unmeasured — set from the trace pipeline.
+      // overheadMs 0 is unmeasured - set from the trace pipeline.
       return {
         capacity: 4096,
         serviceMs: 0,
@@ -662,7 +662,7 @@ function baseConfig(kind: NodeKind): Omit<NodeConfig, keyof typeof EXTRA_DEFAULT
         falsePositive: 0.04,
       };
     case 'redactor':
-      // entities/recall/over-redact are assumptions — no published Presidio recall.
+      // entities/recall/over-redact are assumptions - no published Presidio recall.
       // msPerToken 0.01 unmeasured. vaultEnabled is learning-only.
       return {
         capacity: 64,

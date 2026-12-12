@@ -456,9 +456,14 @@ export default function Workspace() {
   const [runKey, setRunKey] = useState(0);
   const [lessonPickerSignal, setLessonPickerSignal] = useState(0);
   const [lessonActive, setLessonActive] = useState(false);
+  // The learner's own canvas, stashed on first lesson install and restored
+  // when the lesson closes — lessons borrow the canvas, they do not keep it.
+  const lessonDocStash = useRef<WorkspaceDocument | null>(null);
   const learnHost = useMemo<LearnHost>(() => ({
     install: (t) => {
-      useWorkspaceStore.getState().replaceDocument(documentFromTopology(t, "Lesson design"));
+      const store = useWorkspaceStore.getState();
+      if (!lessonDocStash.current) lessonDocStash.current = store.document;
+      store.replaceDocument(documentFromTopology(t, "Lesson design"));
       setSelectedIds([]);
       setSelectedEdgeIds([]);
       setRunKey((k) => k + 1);
@@ -479,6 +484,16 @@ export default function Workspace() {
     },
     inject: (nodeId, kind, opts) => adapterRef.current?.injectFailure(nodeId, kind, opts),
   }), []);
+
+  useEffect(() => {
+    if (lessonActive) return;
+    const stash = lessonDocStash.current;
+    if (!stash) return;
+    lessonDocStash.current = null;
+    useWorkspaceStore.getState().replaceDocument(stash);
+    setSelectedIds([]);
+    setSelectedEdgeIds([]);
+  }, [lessonActive]);
 
   const clearCanvas = useCallback(() => {
     const s = useWorkspaceStore.getState();
@@ -842,23 +857,23 @@ export default function Workspace() {
                     <div className="transport-metrics" role="status" aria-live="off" aria-label="Live simulation metrics">
                       <span className="transport-metric" title="p95 latency: 95% of requests finish within this time">
                         <span className="transport-label">p95</span>
-                        <strong className="code-value">{bsMetrics ? <>{Math.round(bsMetrics.p95)}<span className="transport-unit">ms</span></> : "—"}</strong>
+                        <strong className="code-value">{bsMetrics ? <>{Math.round(bsMetrics.p95)}<span className="transport-unit">ms</span></> : "-"}</strong>
                       </span>
                       <span className="transport-metric" title="Successful requests per second">
                         <span className="transport-label">Goodput</span>
-                        <strong className="code-value">{bsMetrics ? <>{Math.round(bsMetrics.goodputRps)}<span className="transport-unit">/s</span></> : "—"}</strong>
+                        <strong className="code-value">{bsMetrics ? <>{Math.round(bsMetrics.goodputRps)}<span className="transport-unit">/s</span></> : "-"}</strong>
                       </span>
                       <span className="transport-metric" title="Share of requests that fail or time out">
                         <span className="transport-label">Failing</span>
-                        <strong className="code-value" data-alert={!!bsMetrics && bsMetrics.errorRate > 0.01}>{bsMetrics ? `${(bsMetrics.errorRate * 100).toFixed(1)}%` : "—"}</strong>
+                        <strong className="code-value" data-alert={!!bsMetrics && bsMetrics.errorRate > 0.01}>{bsMetrics ? `${(bsMetrics.errorRate * 100).toFixed(1)}%` : "-"}</strong>
                       </span>
                       <span className="transport-metric" title="Requests lost per second">
                         <span className="transport-label">Lost</span>
-                        <strong className="code-value" data-alert={!!bsMetrics && bsMetrics.totalFailed > 0}>{bsMetrics ? <>{Math.round(bsMetrics.totalFailed / Math.max(0.1, bsMetrics.timeMs / 1000))}<span className="transport-unit">/s</span></> : "—"}</strong>
+                        <strong className="code-value" data-alert={!!bsMetrics && bsMetrics.totalFailed > 0}>{bsMetrics ? <>{Math.round(bsMetrics.totalFailed / Math.max(0.1, bsMetrics.timeMs / 1000))}<span className="transport-unit">/s</span></> : "-"}</strong>
                       </span>
                       <span className="transport-metric" title="Simulation elapsed time">
                         <span className="transport-label">Time</span>
-                        <strong className="code-value">{bsMetrics ? formatElapsed(bsMetrics.timeMs / 1000) : "—"}</strong>
+                        <strong className="code-value">{bsMetrics ? formatElapsed(bsMetrics.timeMs / 1000) : "-"}</strong>
                       </span>
                     </div>
                     <span className="transport-divider" aria-hidden="true" />
@@ -1124,7 +1139,7 @@ export default function Workspace() {
                                 <div className="sim-stat"><span>Success</span><strong className="code-value">{((1 - bsMetrics.errorRate) * 100).toFixed(1)}%</strong></div>
                                 <div className="sim-stat"><span>p95</span><strong className="code-value">{Math.round(bsMetrics.p95)}ms</strong></div>
                               </div>
-                              {bsMetrics.achievedSpeed != null ? <p className="sim-live-status">Running at {bsMetrics.achievedSpeed.toFixed(1)}× — this machine cannot sustain {liveSpeed}×</p> : null}
+                              {bsMetrics.achievedSpeed != null ? <p className="sim-live-status">Running at {bsMetrics.achievedSpeed.toFixed(1)}× - this machine cannot sustain {liveSpeed}×</p> : null}
                               <div className="sim-live-nodes">
                                 {documentState.nodes.filter((n) => n.data.registryType !== "client").map((n) => {
                                   const st = bsMetrics.nodes[n.id];
@@ -1615,7 +1630,7 @@ function ConfigFields({ schemaKey, config, onChange, kind }: { schemaKey: string
       <div className="inspector-fields">
         {numField("trainingTokens", "Training tokens", undefined, 1, 1e12, 10000000)}
         {numField("epochs", "Epochs", undefined, 1, 100, 3)}
-        {numField("tokPerSecPerGpu", "Tokens/s/GPU", undefined, 1, 1e7, 20000, "Assumption — set from your trainer.")}
+        {numField("tokPerSecPerGpu", "Tokens/s/GPU", undefined, 1, 1e7, 20000, "Assumption - set from your trainer.")}
         {numField("pricePer1M", "Price", "$/1M tok", 0, 100, 0, "0 = unpriced. Historical fine-tune list $3–25/1M, closed to new users.")}
         {numField("checkpointEveryFrac", "Checkpoint every", "frac", 0.01, 1, 0.25, "0.25 emits 4 checkpoints per job.")}
         {capacityFields(true)}
@@ -1625,7 +1640,7 @@ function ConfigFields({ schemaKey, config, onChange, kind }: { schemaKey: string
   if (kind === "reviewqueue") {
     return (
       <div className="inspector-fields">
-        {numField("reviewSec", "Review time", "s", 1, 3600, 120, "Assumption — no sourced human review time. Deterministic.")}
+        {numField("reviewSec", "Review time", "s", 1, 3600, 120, "Assumption - no sourced human review time. Deterministic.")}
         {numField("escalateAfterSec", "Escalate after", "s", 0, 86400, 0, "0 = never. Indefinite wait is the default.")}
         {numField("accuracyPct", "Accuracy", "%", 0, 100, 98, "Assumption. Display only.")}
         {capacityFields(true)}
@@ -1637,8 +1652,8 @@ function ConfigFields({ schemaKey, config, onChange, kind }: { schemaKey: string
       <div className="inspector-fields">
         {numField("candidates", "Candidates", undefined, 1, 1000, 150)}
         {numField("keepTopK", "Keep top K", undefined, 1, 200, 20, "Display only in this phase.")}
-        {numField("tokensPerPair", "Tokens per pair", undefined, 1, 8000, 500, "Assumption — query + document.")}
-        {numField("msPerToken", "Time per token", "ms", 0, 1, 0.002, "Unmeasured — no sourced ms/pair; set from your benchmark.")}
+        {numField("tokensPerPair", "Tokens per pair", undefined, 1, 8000, 500, "Assumption - query + document.")}
+        {numField("msPerToken", "Time per token", "ms", 0, 1, 0.002, "Unmeasured - no sourced ms/pair; set from your benchmark.")}
         {numField("pricePer1M", "Price", "$/1M tok", 0, 10, 0.05, "Voyage rerank-3 measured list.")}
         {numField("inputFailurePct", "Input failure", "%", 0, 100, 2.9, "From Retriever Anthropic ladder.")}
         {numField("rerankFactor", "Rerank factor", undefined, 0, 1, 0.655, "Measured ratio 1.9/2.9.")}
@@ -1681,8 +1696,8 @@ function ConfigFields({ schemaKey, config, onChange, kind }: { schemaKey: string
     return (
       <div className="inspector-fields">
         {numField("tokensPerRequest", "Tokens per request", undefined, 1, 100000, 500, "Query ≈ tens; chunk ≈ 500.")}
-        {numField("msPerToken", "Time per token", "ms", 0, 10, 0.01, "Assumption/unmeasured — no published p95.")}
-        <SelectField label="Dimensions" value={String(num("dims", 1536))} options={["384", "768", "1024", "1536", "3072"].map((v) => ({ label: v, value: v }))} onValueChange={(v) => onChange("dims", Number(v))} hint="Informational — must match Vector DB. Zero engine effect." />
+        {numField("msPerToken", "Time per token", "ms", 0, 10, 0.01, "Assumption/unmeasured - no published p95.")}
+        <SelectField label="Dimensions" value={String(num("dims", 1536))} options={["384", "768", "1024", "1536", "3072"].map((v) => ({ label: v, value: v }))} onValueChange={(v) => onChange("dims", Number(v))} hint="Informational - must match Vector DB. Zero engine effect." />
         {numField("pricePer1M", "Price", "$/1M tok", 0, 10, 0.02, "OpenAI text-embedding-3-small measured list; Voyager range $0.02–0.12.")}
         {capacityFields(true)}
         {queueField()}
@@ -1700,9 +1715,9 @@ function ConfigFields({ schemaKey, config, onChange, kind }: { schemaKey: string
         {numField("outputTokens", "Output tokens", undefined, 0, 200000, 500)}
         {numField("kvPoolGiB", "KV pool", "GiB", 1, 640, 60, "60 GiB pool, 8B, 4k ≈ 120 sequences.")}
         {numField("maxBatchSeqs", "Max batch", "seqs", 0, 4096, 0, "0 = KV-only limit. Phase A freezes the batch at start.")}
-        {numField("mfuPct", "MFU", "%", 1, 100, 40, "Assumption — measure yours.")}
+        {numField("mfuPct", "MFU", "%", 1, 100, 40, "Assumption - measure yours.")}
         <SelectField label="Speculative draft" value={str("speculativeDraft", "off")} options={[{ label: "Off", value: "off" }, { label: "1B (3.55×)", value: "1b" }, { label: "3B (3.16×)", value: "3b" }, { label: "8B (2.63×)", value: "8b" }]} onValueChange={(v) => onChange("speculativeDraft", v)} hint="Batch-1 gain on 70B fp8/H200; shrinks when compute-saturated. Overstates at large batch." />
-        {numField("hostedLatencyMs", "Hosted latency", "ms", 0, 60000, 800, "Placeholder — set from your provider's TTFT table (not yet sourced).")}
+        {numField("hostedLatencyMs", "Hosted latency", "ms", 0, 60000, 800, "Placeholder - set from your provider's TTFT table (not yet sourced).")}
         {numField("inputPricePer1M", "Input price", "$/1M", 0, 1000, 0, "0 = unpriced.")}
         {numField("outputPricePer1M", "Output price", "$/1M", 0, 1000, 0, "0 = unpriced.")}
         {numField("gpuHourUsd", "GPU hour", "$", 0, 100, 0, "0 = unpriced. Snapshots live in learning, not as defaults.")}
@@ -1734,7 +1749,7 @@ function ConfigFields({ schemaKey, config, onChange, kind }: { schemaKey: string
         <SelectField label="Pricing" value={str("pricingMode", "interactive")} options={[{ label: "Interactive", value: "interactive" }, { label: "Batch ×0.5", value: "batch" }]} onValueChange={(v) => onChange("pricingMode", v)} hint="Batch multiplies cost counters ×0.5 (OpenAI + Anthropic docs)." />
         {numField("deadlineHours", "Batch deadline", "h", 1, 72, 24, "Measured 24 h expiry.")}
         <SelectField label="Stream output" value={config.streamOutput === true ? "on" : "off"} options={[{ label: "Off", value: "off" }, { label: "On", value: "on" }]} onValueChange={(v) => onChange("streamOutput", v === "on")} hint="On: card primary becomes TTFT. Overhead 0, unmeasured." />
-        <SelectField label="Enforce schema" value={config.enforceSchema === true ? "on" : "off"} options={[{ label: "Off", value: "off" }, { label: "On", value: "on" }]} onValueChange={(v) => onChange("enforceSchema", v === "on")} hint="Zero duration delta — compile latency unmeasured. Citations + schema can 400 at Anthropic." />
+        <SelectField label="Enforce schema" value={config.enforceSchema === true ? "on" : "off"} options={[{ label: "Off", value: "off" }, { label: "On", value: "on" }]} onValueChange={(v) => onChange("enforceSchema", v === "on")} hint="Zero duration delta - compile latency unmeasured. Citations + schema can 400 at Anthropic." />
         {capacityFields(true)}
         {queueField()}
       </div>
@@ -1743,12 +1758,12 @@ function ConfigFields({ schemaKey, config, onChange, kind }: { schemaKey: string
   if (kind === "redactor") {
     return (
       <div className="inspector-fields">
-        {numField("entitiesPerRequest", "Entities per request", undefined, 0, 50, 2, "Assumption — set from your corpus density.")}
-        {numField("detectionRecallPct", "Detection recall", "%", 0, 100, 90, "Assumption — no published Presidio recall.")}
-        {numField("overRedactPct", "Over-redact", "%", 0, 100, 5, "Assumption — benign tokens masked by mistake.")}
+        {numField("entitiesPerRequest", "Entities per request", undefined, 0, 50, 2, "Assumption - set from your corpus density.")}
+        {numField("detectionRecallPct", "Detection recall", "%", 0, 100, 90, "Assumption - no published Presidio recall.")}
+        {numField("overRedactPct", "Over-redact", "%", 0, 100, 5, "Assumption - benign tokens masked by mistake.")}
         {numField("tokensApprox", "Tokens", undefined, 0, 100000, 500, "Tokens the redactor scans per request.")}
-        {numField("msPerToken", "Time per token", "ms", 0, 10, 0.01, "Unmeasured — set from your redactor.")}
-        <SelectField label="Vault" value={str("vaultEnabled", "off")} options={[{ label: "Off (mask)", value: "off" }, { label: "On (pseudonym)", value: "on" }]} onValueChange={(v) => onChange("vaultEnabled", v)} hint="On stores a reversible token; off masks. Learning only — no latency change." />
+        {numField("msPerToken", "Time per token", "ms", 0, 10, 0.01, "Unmeasured - set from your redactor.")}
+        <SelectField label="Vault" value={str("vaultEnabled", "off")} options={[{ label: "Off (mask)", value: "off" }, { label: "On (pseudonym)", value: "on" }]} onValueChange={(v) => onChange("vaultEnabled", v)} hint="On stores a reversible token; off masks. Learning only - no latency change." />
         {capacityFields(true)}
         {queueField()}
       </div>
@@ -1757,10 +1772,10 @@ function ConfigFields({ schemaKey, config, onChange, kind }: { schemaKey: string
   if (kind === "guardrail") {
     return (
       <div className="inspector-fields">
-        {numField("attackSharePct", "Attack share", "%", 0, 100, 1, "Assumption — your traffic's abuse share.")}
-        {numField("detectionPct", "Detection", "%", 0, 100, 95, "Assumption — set from your screen.")}
+        {numField("attackSharePct", "Attack share", "%", 0, 100, 1, "Assumption - your traffic's abuse share.")}
+        {numField("detectionPct", "Detection", "%", 0, 100, 95, "Assumption - set from your screen.")}
         {numField("falsePositivePct", "False positives", "%", 0, 100, 4, "Llama Guard 3 EN-response FPR 4.0% measured; search 17.4% / code 12.5%.")}
-        {numField("serviceMs", "Screen time", "ms", 0, 5000, 0, "Unmeasured — no sourced guardrail latency; set from your provider.")}
+        {numField("serviceMs", "Screen time", "ms", 0, 5000, 0, "Unmeasured - no sourced guardrail latency; set from your provider.")}
       </div>
     );
   }
@@ -1768,9 +1783,9 @@ function ConfigFields({ schemaKey, config, onChange, kind }: { schemaKey: string
     return (
       <div className="inspector-fields">
         {numField("sampleRatePct", "Sample rate", "%", 0, 100, 10)}
-        {numField("tokensPerEval", "Tokens per eval", undefined, 0, 100000, 1000, "Assumption — judge prompt plus answer.")}
-        {numField("judgeMsPerEval", "Judge time", "ms", 0, 60000, 0, "Unmeasured — set from your judge.")}
-        {numField("judgePricePer1M", "Judge price", "$/1M tok", 0, 1000, 8, "Pinecone eval list: $8 in / $15 out — blended knob.")}
+        {numField("tokensPerEval", "Tokens per eval", undefined, 0, 100000, 1000, "Assumption - judge prompt plus answer.")}
+        {numField("judgeMsPerEval", "Judge time", "ms", 0, 60000, 0, "Unmeasured - set from your judge.")}
+        {numField("judgePricePer1M", "Judge price", "$/1M tok", 0, 1000, 8, "Pinecone eval list: $8 in / $15 out - blended knob.")}
         <SelectField label="Mode" value={str("evalMode", "inline")} options={[{ label: "Inline", value: "inline" }, { label: "Deferred", value: "deferred" }]} onValueChange={(v) => onChange("evalMode", v)} hint="Deferred samples nothing inline. Judge cost: traces × sample × $/eval. 100k × 1% × $0.05 = $50/day." />
         {numField("driftScore", "Drift score", undefined, 0, 1, 0, "Display only. Evidently library defaults: KS p<0.05, Wasserstein/JS ≥0.1, drift when ≥50% columns drift.")}
         {capacityFields(false)}
@@ -1782,7 +1797,7 @@ function ConfigFields({ schemaKey, config, onChange, kind }: { schemaKey: string
     return (
       <div className="inspector-fields">
         {numField("sampleRatePct", "Sample rate", "%", 0, 100, 100, "Share of requests that book a trace.")}
-        {numField("overheadMs", "Trace overhead", "ms", 0, 10000, 0, "Unmeasured — set from your trace pipeline. LiteLLM logging-callback overhead was ≈0 on a mock backend.")}
+        {numField("overheadMs", "Trace overhead", "ms", 0, 10000, 0, "Unmeasured - set from your trace pipeline. LiteLLM logging-callback overhead was ≈0 on a mock backend.")}
         {capacityFields(false)}
         {queueField()}
       </div>

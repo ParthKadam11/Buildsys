@@ -379,7 +379,7 @@ export const KIND_TERM: Record<NodeKind, string> = {
 };
 
 /* ================================================================== *
- * UNIT RENDERING — how a node made of several things is drawn
+ * UNIT RENDERING - how a node made of several things is drawn
  *
  * `NodeStats.instances` / `perInstance` say what a node is MADE OF: a
  * service scaled to 5 is five machines, a shard with 8 partitions is eight
@@ -398,7 +398,7 @@ export const KIND_TERM: Record<NodeKind, string> = {
  * Most layered cards ever drawn in an instance stack.
  *
  * Past this the stack stops growing and the BADGE carries the true count.
- * This is not a rendering-cost limit — 50 rects is nothing — it is a
+ * This is not a rendering-cost limit - 50 rects is nothing - it is a
  * legibility one, and the number is forced by the node's own geometry rather
  * than picked for looks. Each layer is offset by STACK_STEP px; at 5 layers
  * the stack is 4 * 3 = 12px deep, which fits in the margin the node already

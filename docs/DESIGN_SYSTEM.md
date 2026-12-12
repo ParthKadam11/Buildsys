@@ -1,4 +1,4 @@
-# Archflow design system — what the current system is
+# Archflow design system - what the current system is
 
 This document describes the design system **as it currently exists in code**, so
 a person or agent picking the project up can understand the language the
@@ -39,7 +39,7 @@ canvas always keeps a usable minimum.
 Archflow looks like a professional instrument panel, not a marketing site: dark
 primary theme with a neutral zinc palette, hairline borders instead of shadows
 for structure, one blue accent reserved for interaction state, and dense but
-tabular numbers everywhere. Canvas components are **neutral** — identified by
+tabular numbers everywhere. Canvas components are **neutral** - identified by
 icon and written kind label, never by color. Every number on screen is measured
 by the simulation engine and displayed verbatim; the UI layer does not estimate,
 scale, or embellish values. Motion is small and fast, sound is quiet and
@@ -73,12 +73,12 @@ Measured pairs behind those choices (WCAG formula, recorded in the CSS):
 primary text on page ≈ 19.9:1, secondary on panel ≈ 7.0:1, accent on page
 ≈ 5.2:1, on-primary on accent ≈ 5.0:1, status colors ≥ 4.5:1 as text on
 surface, control boundaries ≥ 3:1. Hairline `--color-border` is decorative
-only (~1.5:1) — anything that must read as a boundary uses
+only (~1.5:1) - anything that must read as a boundary uses
 `--color-control-boundary`.
 
 The vendored canvas has its own token sheet (`src/vendor/breakscale/tokens.css`):
 upstream’s warm-paper light theme with a dark override block scoped to
-`:root:not([data-theme="light"])` (an Archflow patch — see “Vendor seam”).
+`:root:not([data-theme="light"])` (an Archflow patch - see “Vendor seam”).
 Canvas components consume generic `--k-*` locals which Archflow maps to neutral
 surface/border/text tokens, so canvas chrome follows the same theme switch with
 no per-kind color anywhere.
@@ -88,7 +88,7 @@ no per-kind color anywhere.
 Self-hosted Geist Sans for UI/display and Geist Mono for numbers/code
 (`src/app/layout.tsx`, `display: swap`, Arial fallback via
 `adjustFontFallback`). Only real 400/500/600 faces are loaded; synthesis is
-disabled globally; there is no italic in UI chrome — emphasis is weight/color.
+disabled globally; there is no italic in UI chrome - emphasis is weight/color.
 
 Scale tokens (`--text-panel-label` 11px, `--text-ui` 13px/1.45,
 `--text-heading-sm` 15px, `--text-heading-md` 18px): panel labels are 11px/600
@@ -106,7 +106,7 @@ live sit in fixed-width tabular fields (see “Number stability”).
   toasts; panels separate by hairline border + soft drop shadow.
 - Z-order (`--z-*`): canvas 0 < panels 10 < popovers 20 < menus 30 <
   dialogs 40 < toasts 50. Menus/popovers render through Base UI portals and
-  carry the menu/popover layer on their **positioner** — without it the
+  carry the menu/popover layer on their **positioner** - without it the
   workspace menu painted underneath the dock (fixed historically).
 - Motion tokens (`--duration-*` 40–500ms, `--ease-smooth-out`, distance/scale
   tokens) live in the same `:root` block. Popovers scale from their trigger,
@@ -127,13 +127,13 @@ line, 8px from the top, 12px side insets, equal height.
   slider with ticks at 1/10/100/1k/5k positioned by log so the low end keeps
   usable precision), five stacked label-over-value metrics (p95 latency ·
   goodput · failing % · lost/s · elapsed time, each with a plain-language
-  `title`), and play/pause + reset. The pill hugs its content — no dead
+  `title`), and play/pause + reset. The pill hugs its content - no dead
   space at its right edge. At ≤1100px the goodput/lost metrics drop out;
   at ≤760px failing/lost drop too, leaving p95 + time beside the slider.
   The pill is color-free: play uses the primary fill, the slider fill is
   text-primary over hairline, and accent stays reserved for focus and
   selection (the failing metric's danger red is state, not decoration).
-- *Actions:* Snap toggle chip (Magnet icon + “Snap”, accent fill when pressed —
+- *Actions:* Snap toggle chip (Magnet icon + “Snap”, accent fill when pressed -
   snaps dragged components to the 8px grid, Ctrl/Cmd bypasses), the ⋯
   workspace menu (panel show/hide, theme, sound, export/duplicate/delete,
   examples, batch run), and a shortcuts button.
@@ -144,7 +144,7 @@ edge separator (drag; arrow keys with Shift for larger steps; double-click
 resets; sizes in `localStorage["archflow.panel-sizes.v1"]` within per-panel
 min/max), collapses independently, and collapses to a pill when hidden. Side
 panels start 64px from the top (under the 42px line plus gap) and end 12px
-above the bottom. The library card is its own floating element — a
+above the bottom. The library card is its own floating element - a
 `height: 100%` mistake there once made it overflow the viewport bottom; the
 inspector wraps its panel inside the floating card instead (see git history).
 
@@ -201,12 +201,12 @@ Full-detail anatomy, top to bottom (padding 12px top / 16px sides / 6px bottom):
   edges with width budgets. Strip kinds (replica set, broker, shard) drop this
   row; their per-unit strip draws in the reserved band instead.
 - **Meter:** full-width load bar with a warn-threshold tick; fill steps at
-  snapshot cadence (no width transition — it made every meter lag permanently),
+  snapshot cadence (no width transition - it made every meter lag permanently),
   neutral at rest, warn/danger marks only when breaching. The waiting-line bar
   (queue depth vs limit) draws just above it where applicable.
-- **Stats footer:** four columns spread edge to edge — utilisation %, queue
+- **Stats footer:** four columns spread edge to edge - utilisation %, queue
   depth (including feeder backlog for pull-based workers), p95 ms,
-  throughput/s — each an uppercase label above a mono value, with no bars (the
+  throughput/s - each an uppercase label above a mono value, with no bars (the
   meter already shows load). Utilisation’s value takes the warn/danger colour
   when health does.
 - **Sparkline slot:** per-node 1Hz×60 history of the readout’s spark metric,
@@ -214,7 +214,7 @@ Full-detail anatomy, top to bottom (padding 12px top / 16px sides / 6px bottom):
   a fixed 0–1 domain (relaxed below 10% so idle nodes still show variation).
 - **Queue vessel** (queue kind) replaces the sparkline in the same slot.
 
-**Zoom tiers** — the same card at three levels of detail, designed so text
+**Zoom tiers** - the same card at three levels of detail, designed so text
 sizes stay readable at each:
 
 | Zoom | Rendering |
@@ -225,7 +225,7 @@ sizes stay readable at each:
 
 Text in glance tiers is measured/truncated at its counter-scaled size
 (`truncateToWidth` with the glance size, `fitGlance` budget), which is what
-guarantees nothing bleeds outside the card — verified by measuring every
+guarantees nothing bleeds outside the card - verified by measuring every
 text element’s bounding box against card bounds at fit/mid/full zooms (0px
 overflow). **Instance stacks** (multi-instance kinds) draw offset cards
 behind the body (4px step, ≤4 layers, pending dashed) with the exact count in
@@ -243,7 +243,7 @@ and traffic-dot outcomes.
 - **Ports** (mid-left in, mid-right out): ring + centre dot, faintly visible
   at rest, full opacity on hover/focus/selection/linking, accent fill while
   aiming at one, green on the node a release would connect to. The 15px
-  invisible hit disc is always testable — a port you must hover to aim at is
+  invisible hit disc is always testable - a port you must hover to aim at is
   one you cannot aim at on touch.
 - **Wires:** neutral grey, width log-scaled by flow (0.9–3.0), 75% opacity,
   round joins/caps, small solid arrowheads. Flow pulses (dash pattern) ride
@@ -251,16 +251,16 @@ and traffic-dot outcomes.
   background color so it stays readable over grid/wires. Each wire has a soft
   glow underlayer, a continuous base stroke, and (when traffic is flowing)
   short packet dashes whose density and speed come from CSS custom properties
-  set once per render — `stroke-dashoffset` animates on the compositor. Hover
+  set once per render - `stroke-dashoffset` animates on the compositor. Hover
   lightens (hover-capable pointers only), selection takes accent, wires
   feeding a losing node carry danger upstream. Link previews animate their
   dash while aiming and go solid when snapped. Traffic dots (when on) spawn
   from the engine's per-edge outcome tally: density and pace follow measured
-  throughput, colour follows how each call ended — not a random draw.
+  throughput, colour follows how each call ended - not a random draw.
   Control edges (supervisory, e.g. autoscaler→target) are dashed with hollow
   heads and a “scales” label, and never carry flow pulses.
 - **Traffic dots** (vendor `TrafficDots`): 2.2px packets colored by their
-  ending from the moment they leave — neutral ok, amber refused, red failed,
+  ending from the moment they leave - neutral ok, amber refused, red failed,
   grey lost, ringed for retries. Their color encodes request outcome, not
   component identity. A bounded pool (900) and the mini legend (“Key”) keep
   the stream legible at high rates.
@@ -269,7 +269,7 @@ and traffic-dot outcomes.
 
 - Pan/zoom/connect/drag are direct 1:1 manipulations: no smoothing, no React
   state per pointer move (positions commit on release). Node dragging honours
-  the Snap toggle (8px grid, Ctrl/Cmd bypass). Gestures are interruptible —
+  the Snap toggle (8px grid, Ctrl/Cmd bypass). Gestures are interruptible -
   grabbing a moving node never waits for an animation.
 - Every pointer affordance has a keyboard path: library items are buttons,
   nodes are focusable with arrow-key nudging, panel separators are focusable
@@ -286,13 +286,13 @@ faster/shorter out, no swipe travel (swipe directions disabled). Auto-dismiss
 4s; error/action toasts persist until dismissed/acted on. Motion collapses
 under `prefers-reduced-motion` via the global rule.
 
-Interface sound (`src/lib/sound.ts`) is synthesized WebAudio blips — no audio
+Interface sound (`src/lib/sound.ts`) is synthesized WebAudio blips - no audio
 assets. One delegated click listener gives every button/menu/tab/node a soft
 click; specific actions override via `data-sound` (add, delete, connect,
 history, play/pause, toggle, batch success/error). The context is created
 lazily inside a user gesture, gains are low (≤0.045), and
 `archflow.sound.v1` records on/off (default on, toggled from the ⋯ menu).
-Feedback fires on the same frame as the action it confirms — causality first,
+Feedback fires on the same frame as the action it confirms - causality first,
 decoration never.
 
 ## Themes
@@ -338,7 +338,7 @@ WorkspaceDocument ──buildTopology──▶ vendor Topology ──▶ vendor 
 
 - **Live numbers** (transport p95/goodput/failing/lost, canvas readouts,
   inspector “Last simulation” is batch) are the snapshot’s own windowed
-  figures — suite-wide 5s latency ring, ~1s smoothed rates — exactly as
+  figures - suite-wide 5s latency ring, ~1s smoothed rates - exactly as
   upstream computes them.
 - **Batch numbers** are tally-exact: arrived/completed/failed counts,
   per-reason failures, and every successful request’s end-to-end latency
@@ -347,14 +347,14 @@ WorkspaceDocument ──buildTopology──▶ vendor Topology ──▶ vendor 
   counters (`acceptedAsync`, worker `jobsCompleted`) and bucketing tally
   counts into per-second series points.
 - **Driving:** upstream’s `advanceAtSpeed` (copied verbatim in
-  `src/vendor/breakscale/speed.ts`) — repeated frame-size steps at
+  `src/vendor/breakscale/speed.ts`) - repeated frame-size steps at
   0.5/1/2/4×, 8ms frame budget, measured-speed shortfall reporting.
   Config-only edits patch via `updateNodeConfig`; structural edits hot-swap
   via `setTopology`. Snapshots render at 10Hz.
 - **Determinism:** same document + seed + options ⇒ identical numbers. The
   seed rides on the topology, as in upstream saved designs.
 - **Faults:** crash/slow/stall map to vendor `crash` / `slow` ×5 / `pause`
-  (window as `pauseMs` — the schedule sanitizer drops pause injects without
+  (window as `pauseMs` - the schedule sanitizer drops pause injects without
   it) through the topology fault schedule; live injection uses the same
   imperative calls.
 - **Safety cap:** batch runs estimating over 1,000,000 offered requests are
@@ -379,7 +379,7 @@ and inventoried here so upgrades can re-apply them deliberately:
 | `components/Canvas.css` | Neutral `[data-kind]` mapping (no per-kind color); card-component styles; sparkline area/endpoint; port centre dots |
 | `components/glance.ts` | Distributed two-line layout with meter anchor |
 | `components/Minimap.css`, `TrafficDots.tsx`, `nodeVisuals.ts` | Neutral minimap marks; smaller traffic dots; larger instance-stack step |
-| `speed.ts` | Copied verbatim from upstream (not a patch — a previously missing file) |
+| `speed.ts` | Copied verbatim from upstream (not a patch - a previously missing file) |
 
 `src/features/canvas/BreakscaleAdapter.tsx` is the only seam between Archflow
 and the vendor canvas: topology building inputs, engine ownership/driving,
@@ -392,7 +392,7 @@ translation. When upstream moves, diff there first.
 tokens: Button, IconButton, ToolbarButton, Badge, TextField, NumberField,
 SelectField, SliderField, SegmentedControl, Switch, Menu/Dialog/Popover/
 Tooltip/Tabs, AccordionSection, TreeRow, and the pointer-press feedback hook
-(chained handlers — clipping a trigger’s handlers broke Base UI menus once).
+(chained handlers - clipping a trigger’s handlers broke Base UI menus once).
 Features compose these; no raw browser/Base UI surfaces ship unstyled.
 
 ## File map
@@ -413,14 +413,14 @@ Features compose these; no raw browser/Base UI surfaces ship unstyled.
 | `src/store/workspace.ts` | Zustand document + undo/redo + activity + save status |
 | `src/lib/theme.ts`, `src/lib/sound.ts` | Theme store, interface-sound store |
 | `src/vendor/breakscale/` | Vendored upstream canvas + engine (MIT) |
-| `src/features/canvas/ArchflowCanvas.tsx` | Legacy XYFlow prototype — **not wired into the app** |
+| `src/features/canvas/ArchflowCanvas.tsx` | Legacy XYFlow prototype - **not wired into the app** |
 
 ## Working in this repo
 
 Verification (from the repo root): `pnpm lint`, `pnpm typecheck`, `pnpm test`,
 `pnpm build`. Tests live beside the code; `src/lib/sim/behaviour.test.ts` is the
 simulation contract suite (component behaviours, whole-system designs,
-capacity math, traffic patterns, invariants — all seeded/deterministic).
+capacity math, traffic patterns, invariants - all seeded/deterministic).
 For visual claims, run `pnpm dev` and check the canvas at fit zoom and at
 100%+, in both themes; measure with the DOM (bounding boxes, computed styles)
 rather than eyeballing screenshots.

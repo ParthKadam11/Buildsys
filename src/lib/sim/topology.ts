@@ -123,7 +123,7 @@ export interface TopologyOptions {
  * Kinds whose serviceMs is their own work time; a user latency applies there.
  * Queue/broker are excluded: their serviceMs is the ~1ms enqueue/publish ack
  * cost owned by the vendor behaviour, and queueing delay comes from backlog,
- * not ack time — overriding it serialised the example pipeline at 40/s.
+ * not ack time - overriding it serialised the example pipeline at 40/s.
  */
 const LATENCY_KINDS = new Set<NodeKind>([
   "apigateway", "lb", "service", "worker", "lambda", "db", "replica",

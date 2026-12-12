@@ -173,7 +173,7 @@ const RING_GAP = 3;
  * Internal layout.
  *
  * The node is a single surface divided by WHITESPACE and one hairline, never
- * by nested boxes — "boundary priority: whitespace, then background shift,
+ * by nested boxes - "boundary priority: whitespace, then background shift,
  * then border last". Vertical rhythm, all on the 4px space scale:
  *
  *    0   top edge, health rule rides here
@@ -206,7 +206,7 @@ const SEC_HALF = (NODE_W - PAD_X * 2 - 14) / 2;
  *
  * These mirror .cv-val / .cv-cap / .cv-node-name in Canvas.css. They exist
  * so that layout code can ask what a string will ACTUALLY measure instead of
- * multiplying its length by a constant — see textMetrics.ts for the sizes
+ * multiplying its length by a constant - see textMetrics.ts for the sizes
  * that guesswork produced and why it could not be made to work.
  */
 const VAL_STYLE: TextStyle = { size: 12, weight: 650, family: 'mono' };
@@ -379,7 +379,7 @@ export interface Viewport {
 /**
  * Per-node sparkline samples, newest last, keyed by node id.
  *
- * `SimSnapshot.history` is system-wide — `HistoryPoint` carries no node id —
+ * `SimSnapshot.history` is system-wide - `HistoryPoint` carries no node id -
  * so there is no per-node history in the engine to draw. Since src/sim is not
  * ours to change, the ring buffer lives in the UI and is passed in. Absent or
  * short buffers render a bare baseline, never a placeholder.
@@ -683,7 +683,7 @@ function isTypingTarget(t: EventTarget | null): boolean {
  *
  * Five live values per node, all from fields the engine already computes.
  * The previous two-value readout discarded eleven of thirteen NodeStats
- * fields — including `queued`, the backlog that three of the five presets
+ * fields - including `queued`, the backlog that three of the five presets
  * exist to teach.
  * ------------------------------------------------------------------ */
 
@@ -909,7 +909,7 @@ export function readoutFor(
       const hit = clamp(s.hitRate, 0, 1);
       const flowing = hasTraffic(s);
       // Meter is real busy-ness. Miss rate used to drive it, so an 8% hit
-      // painted a 92% red bar — that is effectiveness, not use.
+      // painted a 92% red bar - that is effectiveness, not use.
       return {
         primary: { value: formatPct(hit), label: 'hit' },
         a: p99Cell(s),
@@ -947,8 +947,8 @@ export function readoutFor(
      * A shard reports its HOTTEST partition, not its mean.
      *
      * The mean is the number that lies. Measured on the real engine at
-     * hotKeyFraction 0.85 with 8 partitions: the node mean sat at 0.17 —
-     * comfortably "ok", green meter, nothing to see — while partition 0 was
+     * hotKeyFraction 0.85 with 8 partitions: the node mean sat at 0.17 -
+     * comfortably "ok", green meter, nothing to see - while partition 0 was
      * pinned at 1.00. A student watching the mean would conclude the store
      * had 83% headroom at the exact moment one partition was melting.
      *
@@ -1818,7 +1818,7 @@ const Spark = memo(function Spark({ data, unit }: SparkProps) {
      * Fractional series read against a fixed 0..1 domain, so a node at 20%
      * looks like a node at 20% rather than being auto-scaled to fill the box.
      *
-     * The exception is a series that never leaves the bottom of that domain —
+     * The exception is a series that never leaves the bottom of that domain -
      * a load balancer runs at ~0.01% utilization, and against a domain of 1
      * every sample lands on the baseline, producing a flat line that cannot
      * show variation no matter what the node does. Below 10% the domain
@@ -1884,13 +1884,13 @@ const GLYPH_PX = 22;
 const GLYPH_SCALE = GLYPH_PX / ICON_BOX;
 
 /* --------------------------------------------------------------------------
-   Header geometry — ONE definition, shared by every element on the line.
+   Header geometry - ONE definition, shared by every element on the line.
 
    The glyph, the name, the status mark and the instance badge all sit on the
    header row, and each used to compute its own position. They disagreed:
    measured at design scale, the glyph's ink centre landed at y=13.0 while the
    name's centre landed at 19.44, a 3.7px stagger that at 150% zoom read as
-   the icon floating above its own label. The marks disagreed too — the warn
+   the icon floating above its own label. The marks disagreed too - the warn
    ring spanned 9.5-15.5 where the danger disc and fault square both spanned
    9-16, so the marker visibly changed size as a node degraded.
 
@@ -1914,7 +1914,7 @@ const MARK_RESERVE = MARK_SIZE + NAME_GAP;
  * Optical centre of the icon grid, in grid units.
  *
  * MEASURED, across all 33 icons, with getBBox() on the rendered primitives:
- * ink centres land between 12.0 and 13.0 with a mean of 12.11 — never at the
+ * ink centres land between 12.0 and 13.0 with a mean of 12.11 - never at the
  * grid's geometric centre of 12.0 by accident, and never far from it. Lucide
  * draws its ink slightly high in the 24-unit box, consistently.
  *
@@ -1928,8 +1928,8 @@ const MARK_RESERVE = MARK_SIZE + NAME_GAP;
 const GLYPH_INK_CENTER = 12.11;
 
 /**
- * Top-left of the glyph box, placed so the icons' measured optical centre —
- * not the box's geometric centre — lands on the header line.
+ * Top-left of the glyph box, placed so the icons' measured optical centre -
+ * not the box's geometric centre - lands on the header line.
  */
 const GLYPH_Y = HEAD_CENTER_Y - GLYPH_INK_CENTER * GLYPH_SCALE;
 
@@ -1937,7 +1937,7 @@ const GLYPH_Y = HEAD_CENTER_Y - GLYPH_INK_CENTER * GLYPH_SCALE;
  * Trim a node label to what actually fits on the node.
  *
  * Width is estimated rather than measured, deliberately. Measuring would mean
- * getComputedTextLength() on every node on every one of the 10Hz snapshots —
+ * getComputedTextLength() on every node on every one of the 10Hz snapshots -
  * a forced synchronous layout per node per tick, which is precisely the kind
  * of thing that turns a smooth canvas into a stuttering one. An estimate that
  * is slightly conservative costs at most one character of a label; a layout
@@ -2184,19 +2184,19 @@ interface EdgeViewProps {
    * dishonesty this prop exists to fix. Measured on the circuit-breaker
    * preset at 3x load: for 665 of 900 frames the breaker's downstream edge
    * was 'blocked', and `edgeFlow` on that edge read as high as 314 rps the
-   * whole time — that number is traffic ARRIVING at the breaker and being
+   * whole time - that number is traffic ARRIVING at the breaker and being
    * failed fast, not traffic crossing to payments. Drawing width from flow
    * alone painted the single most severed link on the canvas as one of the
    * thickest and busiest. State gates flow; it does not blend with it.
    */
   state: EdgeState;
   /**
-   * True when this edge is a CONTROL relationship — an autoscaler driving the
-   * node it resizes — rather than a request path. No request ever crosses it.
+   * True when this edge is a CONTROL relationship - an autoscaler driving the
+   * node it resizes - rather than a request path. No request ever crosses it.
    */
   control: boolean;
   selected: boolean;
-  /** Health of the TARGET node — a failing sink colors its inbound wire. */
+  /** Health of the TARGET node - a failing sink colors its inbound wire. */
   targetHealth: Health;
   showLabel: boolean;
   /**
@@ -2261,8 +2261,8 @@ const EdgeView = memo(function EdgeView({
    * nothing is crossing, whatever `edgeFlow` says about what is arriving at
    * the source. Both therefore force the width to its minimum and kill the
    * flow animation outright, rather than being tinted variants of a live
-   * wire. A control edge is the same case for a different reason — it is not
-   * a request path at all — so it also never animates.
+   * wire. A control edge is the same case for a different reason - it is not
+   * a request path at all - so it also never animates.
    */
   const severed = state === 'cut' || state === 'blocked';
   const width = severed || control ? 1 : edgeWidth(flow);
@@ -2279,7 +2279,7 @@ const EdgeView = memo(function EdgeView({
    * `animationDuration` is derived so one cycle takes proportionally less time
    * as the rate climbs, and is clamped at both ends: below 0.35s the dashes
    * strobe, above 2.4s they look frozen. Driving it from a CSS custom property
-   * means React never touches this per frame — the canvas re-renders at 10Hz,
+   * means React never touches this per frame - the canvas re-renders at 10Hz,
    * and the browser interpolates the motion continuously in between.
    */
   const style = useMemo(() => {
@@ -2302,7 +2302,7 @@ const EdgeView = memo(function EdgeView({
    * This must land on a part of the wire that is NOT covered by a node, and
    * that is a stricter requirement than "the middle of the path". Nodes are
    * painted after edges, so anything the edge draws underneath a node body is
-   * both invisible and unclickable — the delete button silently stopped
+   * both invisible and unclickable - the delete button silently stopped
    * working on exactly those edges, which is the same class of dead-overlay
    * bug the input rebuild was done to kill.
    *
@@ -2336,7 +2336,7 @@ const EdgeView = memo(function EdgeView({
         severed || control ? 'ok' : targetHealth
       }`}
     >
-      {/* Fat invisible hit area — a 1px line is impossible to click. The
+      {/* Fat invisible hit area - a 1px line is impossible to click. The
           data-* attributes are what the surface's pointerdown router reads;
           no handler is attached here, so nothing can be swallowed before the
           router sees it. */}
@@ -3129,7 +3129,7 @@ function NoteTextBox({ note, draft }: { note: Note; draft: string }) {
  * node group, and the node group already carries the `data-hit="node"` that
  * the pointer router reads. If any of these could take a pointer, a press on
  * a shard cell would resolve to the cell rather than to the node, and
- * `closest('[data-hit]')` would still find the node — but the extra elements
+ * `closest('[data-hit]')` would still find the node - but the extra elements
  * would sit above the ports' 15px hit discs and eat link gestures near the
  * node's edges. Making them inert is what keeps the input layer untouched.
  * ================================================================== */
@@ -3175,7 +3175,7 @@ const InstanceStack = memo(function InstanceStack({
  *
  * This is the sharding lesson in one object. The node-level `utilization` a
  * shard reports is the MEAN across partitions, and with a hot key that mean is
- * reassuring while one partition is pinned at 1.0 — measured on the real
+ * reassuring while one partition is pinned at 1.0 - measured on the real
  * engine at hotKeyFraction 0.85: per-shard [1.00, 0.10, 0.05, 0.03, 0.09,
  * 0.00, 0.07, 0.03] against a node mean of 0.17. A single meter cannot say
  * that. Eight cells can, instantly, without a number being read.
@@ -3267,7 +3267,7 @@ const UnitStrip = memo(function UnitStrip({
 /**
  * A queue drawn as a vessel filling toward its limit.
  *
- * A queue's `utilization` is structurally ZERO — measured on async-workers
+ * A queue's `utilization` is structurally ZERO - measured on async-workers
  * under 2.5x load: depth climbed 369 -> 946 -> 2478 while utilisation stayed
  * at 0.00 the whole time, because a buffer holds work rather than serving it.
  * So the standard meter on a queue node was not merely uninformative, it was
@@ -3404,7 +3404,7 @@ interface NodeViewProps {
   /**
    * An injected failure in force on this node right now, or null. Sourced from
    * `snapshot.activeFailures`, so a crashed or slowed node is marked as
-   * FAULTED even when its own stats look calm — a crashed node serves nothing,
+   * FAULTED even when its own stats look calm - a crashed node serves nothing,
    * which reads as 0% utilisation and would otherwise paint as perfectly
    * healthy. This is the one state the metrics alone cannot express.
    */
@@ -3498,7 +3498,7 @@ export const NodeView = memo(function NodeView({
 
   /* ---- structure: what this node is made of -----------------------
      `instances === undefined` means "this kind is genuinely one thing" and
-     must fall back to the scalar meters — never be treated as zero. That is
+     must fall back to the scalar meters - never be treated as zero. That is
      the engine's documented contract, and it is why every branch below tests
      for undefined rather than for a count. */
   const units = stats?.perInstance;
@@ -3506,7 +3506,7 @@ export const NodeView = memo(function NodeView({
   const badge = stackBadge(stats?.instances);
 
   /**
-   * Which structural drawing this kind gets. One kind, one answer — the
+   * Which structural drawing this kind gets. One kind, one answer - the
    * three are mutually exclusive, so a node can never draw two competing
    * pictures of itself.
    *
@@ -3668,7 +3668,7 @@ export const NodeView = memo(function NodeView({
         node.label,
         readout ? `${readout.primary.value} ${readout.primary.label}` : null,
         /* The structure is announced, not just drawn. A stack of cards, a
-             strip of partitions and a filling vessel are all pure geometry —
+             strip of partitions and a filling vessel are all pure geometry -
              a screen-reader user has no access to any of them, and they are
              the whole point of this pass. Said in words rather than as a
              count alone: "4 partitions" beats "4x". */
@@ -3801,7 +3801,7 @@ export const NodeView = memo(function NodeView({
                     </span>
                     <span className="cv-card-stat">
                       <span className="cv-stat-cap">p95</span>
-                      <span className="cv-stat-val">{stats.p95 > 0 ? `${Math.round(stats.p95)}ms` : '—'}</span>
+                      <span className="cv-stat-val">{stats.p95 > 0 ? `${Math.round(stats.p95)}ms` : '-'}</span>
                     </span>
                     <span className="cv-card-stat">
                       <span className="cv-stat-cap">done</span>
@@ -4028,13 +4028,13 @@ export const NodeView = memo(function NodeView({
 
       {/*
         Unit count. The PRECISE channel for how many things this node is,
-        where the stack behind it is only the approximate one — past five
+        where the stack behind it is only the approximate one - past five
         instances the stack stops growing and this is what still tells the
         truth. Sits left of the status mark so the two never overlap, and is
         suppressed entirely at one unit (see stackBadge).
 
         `+n` is appended while units are warming up. That is a different claim
-        from the count itself — "5 running, 3 on the way" — and keeping it in
+        from the count itself - "5 running, 3 on the way" - and keeping it in
         one label rather than two stops a scaling node from gaining and losing
         a whole separate element every few seconds.
       */}
@@ -4076,7 +4076,7 @@ export const NodeView = memo(function NodeView({
               /* FULL BODY WIDTH, not the sparkline's 64px slot.
 
                  For a shard the strip is not a secondary indicator sitting
-                 beside the numbers — it IS the node's primary content, and
+                 beside the numbers - it IS the node's primary content, and
                  the width directly buys legibility at high partition counts.
                  Measured: 64 partitions in the 64px slot gives 1.00px cells,
                  which is below the point where a fill height can be read; the
@@ -4111,8 +4111,8 @@ export const NodeView = memo(function NodeView({
           )}
 
           {/*
-            The two secondary metrics are anchored to OPPOSITE edges — the
-            first to the left inset, the second to the right — rather than the
+            The two secondary metrics are anchored to OPPOSITE edges - the
+            first to the left inset, the second to the right - rather than the
             second sitting at a fixed x offset from the first.
 
             The fixed offset was a real bug, not a style preference: it
@@ -4131,7 +4131,7 @@ export const NodeView = memo(function NodeView({
         </>
       )}
 
-      {/* Meter. Length is the primary encoding of load — it survives both
+      {/* Meter. Length is the primary encoding of load - it survives both
           colourblindness and the zoom levels where text has dropped out. */}
       <rect
         className="cv-meter-track"
@@ -4215,7 +4215,7 @@ export const NodeView = memo(function NodeView({
  *
  *   ACTIVE    the pointer travelled more than DRAG_THRESHOLD screen px, so
  *             the gesture is promoted to the drag its hit target implies and
- *             the pointer is captured at that moment — never earlier.
+ *             the pointer is captured at that moment - never earlier.
  *
  * `pendingLink` is a third, modeless state: a completed click on an output
  * port arms a link that the NEXT click completes. That gives beginners a
@@ -4752,9 +4752,9 @@ export default function Canvas({
   /* ---------------- the zoom write ---------------- */
 
   /**
-   * THE zoom write. Every path that changes the scale — the wheel, the
+   * THE zoom write. Every path that changes the scale - the wheel, the
    * two-finger pinch, the keyboard chords, the corner buttons, the 100%
-   * reset — funnels through this one function, so a single clamp governs
+   * reset - funnels through this one function, so a single clamp governs
    * all of them and no two paths can drift to different limits. (No scale
    * rounding: see the Archflow patch note below.)
    *
@@ -5072,9 +5072,9 @@ export default function Canvas({
       }
 
       // Route the press by button AND pointer type: a primary press starts a
-      // gesture, the mouse middle button forces a pan, and everything else —
+      // gesture, the mouse middle button forces a pan, and everything else -
       // right button (the context menu is already suppressed), a pen's
-      // barrel button (button 2), a pen's eraser tip (button 5) — is ignored
+      // barrel button (button 2), a pen's eraser tip (button 5) - is ignored
       // outright, so a barrel-button press can never be misread as a normal
       // press.
       const action = pressAction(e.button, e.pointerType);
@@ -5107,7 +5107,7 @@ export default function Canvas({
         if (touchesRef.current.size >= 2) {
           // SECOND FINGER DOWN = PINCH. Whatever the first finger had
           // started was almost certainly the opening of this pinch rather
-          // than a deliberate drag, so abort it — and a node drag that had
+          // than a deliberate drag, so abort it - and a node drag that had
           // already moved puts its nodes back first, so the aborted
           // fragment leaves no trace on the diagram.
           const prior = pendingRef.current;
@@ -5470,7 +5470,7 @@ export default function Canvas({
       // pointer leaves the window.
       //
       // Capture is an OPTIMISATION, never a precondition: it throws
-      // NotFoundError whenever the id does not belong to a live pointer —
+      // NotFoundError whenever the id does not belong to a live pointer -
       // a pointer released between the down and this promotion, or a
       // synthetic event from a test harness. Letting that escape would abort
       // the rest of promote() and leave the gesture half-built, which is a
@@ -6015,9 +6015,9 @@ export default function Canvas({
    *
    * Fired when the OS or browser reclaims a pointer mid-gesture: digitizer-
    * level palm rejection, an incoming system edge gesture, a pen leaving
-   * the hover range mid-press. Treated exactly like the buttons===0 guard —
+   * the hover range mid-press. Treated exactly like the buttons===0 guard -
    * whatever was in flight is dropped cleanly instead of staying armed
-   * forever — plus the same multi-pointer bookkeeping as pointerup, so a
+   * forever - plus the same multi-pointer bookkeeping as pointerup, so a
    * cancelled finger also ends a pinch it was half of.
    */
   const onSurfaceCancel = useCallback(
@@ -6087,7 +6087,7 @@ export default function Canvas({
       // animate scale logarithmically from the live presentation value over
       // 180ms instead of teleporting by a 1.25x step. Any continuous gesture
       // (wheel/pinch via zoomAt) cancels the flight and takes over 1:1 from
-      // wherever the animation currently is — always interruptible, never
+      // wherever the animation currently is - always interruptible, never
       // a jump back to a stale start. Reduced motion settles instantly.
       cancelZoomAnim();
       const from = viewRef.current;
@@ -6132,7 +6132,7 @@ export default function Canvas({
     // panned 100px), gentler per notch, clamped per event against delta
     // spikes, and coalesced into one view write per animation frame
     // instead of one React render per trackpad event. Continuous gestures
-    // stay 1:1 — the flush lands at most one frame after the last event.
+    // stay 1:1 - the flush lands at most one frame after the last event.
     let raf = 0;
     let panX = 0;
     let panY = 0;
@@ -6982,7 +6982,7 @@ export default function Canvas({
    * the camera where the student put it, and a node dropped from the palette
    * is an edit like any other however empty the canvas was before it.
    *
-   * The old trigger — the sorted node-id set — refit on EVERY add, delete
+   * The old trigger - the sorted node-id set - refit on EVERY add, delete
    * and undo-restore, which yanked the viewport under the student each time
    * (measured: deleting one node moved every click target ~160px with no pan
    * input, and made three coordinate-verified clicks land on the wrong
@@ -7103,7 +7103,7 @@ export default function Canvas({
    * one purely for declaration order: these chords need zoomCentered and
    * fitTo, which are defined between the two effects.
    *
-   * The zoom chords are bound by e.code — Equal, Minus, Digit0 are physical
+   * The zoom chords are bound by e.code - Equal, Minus, Digit0 are physical
    * positions, so the bindings survive keyboard layouts where the printed
    * symbols move (the same reasoning as binding undo to KeyZ). Ctrl+= rather
    * than Ctrl+Shift+= because the browser's own zoom accepts either, and the
@@ -7472,7 +7472,7 @@ export default function Canvas({
    * so the canvas and the engine cannot drift apart about what a control edge
    * is. The engine's definition is exactly this OR: an explicit
    * `SimEdge.control` flag, or a source whose kind only ever supervises. The
-   * OR is why no preset needed a flag added — an autoscaler's edge is control
+   * OR is why no preset needed a flag added - an autoscaler's edge is control
    * because of what an autoscaler IS.
    *
    * Depends only on the topology, not the snapshot, so it survives every
@@ -7699,7 +7699,7 @@ export default function Canvas({
   }, [linkFrom, topology.nodes, topology.edges]);
 
   /**
-   * Ruled grid. 32px minor, 128px major — a ruled field reads as a workspace,
+   * Ruled grid. 32px minor, 128px major - a ruled field reads as a workspace,
    * where the old 8px dot field read as an empty document (and painted tens of
    * thousands of dots of static across a wide canvas).
    */
@@ -7742,7 +7742,7 @@ export default function Canvas({
    * Loose end of the preview wire.
    *
    * While DRAGGING it follows the pointer, and jumps to the target's input
-   * port once a legal target is under it — the visual promise that releasing
+   * port once a legal target is under it - the visual promise that releasing
    * now connects these two.
    *
    * While ARMED by a click there is no pointer to follow, so the wire is a

@@ -4,7 +4,7 @@
  * Traffic dots: requests drawn moving along the wires.
  *
  * Architecture adapted from BreakScale's TrafficDots/dotFlow
- * (MIT, https://github.com/workersio/breakscale — see docs/SIMULATION.md).
+ * (MIT, https://github.com/workersio/breakscale - see docs/SIMULATION.md).
  * The reliability-relevant ideas are theirs: a bounded typed-array dot pool
  * (never one DOM node per simulated request), spawn rate derived
  * logarithmically from measured per-edge throughput, each dot wearing its
@@ -196,7 +196,7 @@ interface WiresInput {
 
 function sampleBezier(a: { x: number; y: number }, b: { x: number; y: number }): { x: number; y: number }[] {
   // Same control-offset family XYFlow's getBezierPath uses for left/right
-  // handles; sampled directly (no DOM geometry — detached SVG paths report
+  // handles; sampled directly (no DOM geometry - detached SVG paths report
   // length 0, which silently emptied every track).
   const off = Math.max(24, Math.abs(b.x - a.x) * 0.3);
   const c1 = { x: a.x + off, y: a.y };

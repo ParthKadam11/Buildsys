@@ -261,7 +261,7 @@ function kvCap(ctx: BehaviourCtx, state: NodeStateLike): number {
 }
 function seqCap(ctx: BehaviourCtx, state: NodeStateLike): number {
   // Batch admission is governed by the KV pool (and the explicit batch cap
-  // when set) — never by the generic slot count, which would silently cap
+  // when set) - never by the generic slot count, which would silently cap
   // concurrency at an unrelated preset value (e.g. 256) before KV binds.
   if (hosted(state)) return Number.POSITIVE_INFINITY;
   const maxBatch = Math.max(0, Math.floor(num(state.config.maxBatchSeqs, 0)));
@@ -327,7 +327,7 @@ function startInf(
     const hostedMs = Math.max(0, num(state.config.hostedLatencyMs, 800));
     // Archflow topology normally maps hostedLatencyMs onto serviceMs (gamma
     // draw in serveWithin). If serviceMs is unset/0 (raw vendor preset), the
-    // draw would be 0ms — fall back to a deterministic surcharge so hosted
+    // draw would be 0ms - fall back to a deterministic surcharge so hosted
     // duration never collapses to instant.
     if (num(state.config.serviceMs, 0) <= 0 && hostedMs > 0) ctx.addServiceDelay(req, hostedMs);
     ctx.countCustom(state, 'ttftMs', hostedMs + queueWaitMs);
@@ -403,7 +403,7 @@ function stepMs(state: NodeStateLike, ext: InfExt): number {
     const left = Math.max(0, job.prompt - job.prefilled);
     if (left > 0) {
       const take = chunkCap > 0 ? Math.min(chunkCap, left) : left;
-      // A prefix-cache hit skips prefill compute entirely — its tokens must
+      // A prefix-cache hit skips prefill compute entirely - its tokens must
       // not enter the step's compute term (prefillMs is already zeroed).
       if (!job.cacheHit) prefillTok += take;
       prefillOnlyMs = Math.max(prefillOnlyMs, job.prefillMs * (take / Math.max(1, job.prompt)));
@@ -425,7 +425,7 @@ function stepMs(state: NodeStateLike, ext: InfExt): number {
 
 function finishJob(ctx: BehaviourCtx, state: NodeStateLike, job: InfJob): void {
   // TTFT is queue wait + prompt-fetch + scheduler prefill, measured to the
-  // first token — not the idealised prefillMs alone, which understates
+  // first token - not the idealised prefillMs alone, which understates
   // latency exactly when the scheduler is busy (the case TTFT exists for).
   const ttft = job.firstTokenAt >= 0 ? job.firstTokenAt - job.queuedAt : ctx.now - job.queuedAt;
   const tpot = job.decodeSteps > 0 ? job.decodeSum / job.decodeSteps : 0;

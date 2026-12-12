@@ -1,4 +1,4 @@
-# Components — behavior reference
+# Components - behavior reference
 
 What every component on the canvas does, mechanically, and what happens when
 components are wired together. This is the reference to read before designing
@@ -8,7 +8,7 @@ the **engine processes** its requests, what its **connections** do to its
 neighbors, how **faults** affect it, and which **numbers** its card shows and
 what they mean.
 
-Sources: the vendored engine (`src/vendor/breakscale/sim/` — upstream
+Sources: the vendored engine (`src/vendor/breakscale/sim/` - upstream
 BreakScale, MIT), the Archflow mapping (`src/lib/sim/topology.ts`,
 `src/lib/registry.ts`), and the contract tests
 (`src/lib/sim/behaviour.test.ts`, `src/lib/sim/engine.test.ts`) named per
@@ -29,9 +29,9 @@ Understanding these mechanisms explains almost every emergent behavior.
 
 **Admission.** Every request entering a node goes through the engine’s
 `enter()` pipeline (`sim/engine.ts`): crash check first (a down node fails
-arrivals as `crashed` before any behavior code runs — no tokens spent, no
+arrivals as `crashed` before any behavior code runs - no tokens spent, no
 probes counted), then pause parking, then either the kind’s `onAdmit` hook or
-the default `serve` path. `onAdmit` can return `handled` (kind resolved it —
+the default `serve` path. `onAdmit` can return `handled` (kind resolved it -
 limiters, breakers, queues), `shed` (booked as a shed), `passthru`
 (zero-service dispatch that bypasses slot/queue checks entirely), or fall
 through to `serve`.
@@ -40,7 +40,7 @@ through to `serve`.
 slots. A request that finds a free slot starts service; otherwise it joins a
 FIFO waiting line up to `queueLimit`; beyond that it is **shed** (failed
 instantly, reason `shed`). Slot check precedes queue check, so with
-`queueLimit: 0` a request arriving at a free slot is still served — only
+`queueLimit: 0` a request arriving at a free slot is still served - only
 overflow sheds. Service time is a gamma draw (mean `serviceMs`, shape
 `1/serviceCv²`; `cv ≤ 0.01` ⇒ deterministic; `serviceMs ≤ 0` ⇒ no draw, no RNG
 consumption). Queue-length and capacity are read live from config on every
@@ -49,27 +49,27 @@ admission, so inspector edits and slider drags affect subsequent requests.
 **Blocking vs pass-through.** Kinds declare `blocksOnDownstream`:
 
 - *Blocking* kinds (**service**, **worker**, **lambda**) hold their slot from
-  service start until the *whole* downstream join resolves — own work, retry
+  service start until the *whole* downstream join resolves - own work, retry
   backoffs, and downstream waits included. A slow dependency therefore pins
   the caller’s slots: the caller queues and sheds while doing no work of its
   own. This is thread-per-request exhaustion, modelled faithfully.
 - *Non-blocking* kinds (everything else) release their slot the instant their
   own service ends, before downstream dispatch. Their outgoing edges are a
   fan-out feed, not a held thread. (The request still resolves only when the
-  downstream join completes — slot freedom and request completion are
+  downstream join completes - slot freedom and request completion are
   different events.)
 
 **Routing.** Default is fan-out (`route: 'all'`): every outgoing edge is
-called in parallel and joined — **any child failure fails the parent** with
+called in parallel and joined - **any child failure fails the parent** with
 that reason, and parent latency = own time + slowest child. Kinds that declare
 `route: 'one'` (lb, gateway) pick exactly one edge (see Load
 Balancer). No outgoing edges ⇒ the request completes at this node. A hop/loop
 ceiling (32 hops, call budget) fails runaway cycles as `depth` instead of
-spinning forever — loops terminate, they don’t hang the simulation.
+spinning forever - loops terminate, they don’t hang the simulation.
 
 **Edge selection** (`pickWeightedOrLeastLoaded`): cut (partitioned) edges are
 excluded first; crashed/restarting targets are excluded when a live
-alternative exists (Archflow patch — real balancers health-check). Uniform
+alternative exists (Archflow patch - real balancers health-check). Uniform
 weights ⇒ least-loaded target by `(busy + waiting) / effectiveCapacity`,
 ties by index. Differing weights ⇒ weighted-random, one draw. If every
 backend is down it falls back to the first routable edge so failures read
@@ -77,7 +77,7 @@ backend is down it falls back to the first routable edge so failures read
 
 **Timeouts and retries** are caller-side engine machinery. The caller’s
 `timeoutMs` arms a deadline per attempt (edge latency counts against it);
-on timeout the call is **not cancelled** — it keeps its downstream slot and
+on timeout the call is **not cancelled** - it keeps its downstream slot and
 finishes abandoned in the background, which is how retry amplification
 compounds. Retries re-issue the *same* edge after exponential backoff
 (25ms·2^(n−1)·jitter), skipping `depth`/`no-route`; observers (breakers) see
@@ -104,12 +104,12 @@ One fault per node; re-injection replaces. Kinds: `crash`, `crash-instance`,
   work fails at its scheduled completion (or is reclaimed immediately if
   parked). Engine waiting queues are killed instantly; **self-managed
   behavior queues (db/replica pools) survive and drip through** full service
-  times, failing at completion — or succeeding if healed first. Only cache/
+  times, failing at completion - or succeeding if healed first. Only cache/
   CDN clear their keyed state on crash (`onMemoryLost`); bucket counters,
   breaker phase, and lock state elsewhere survive verbatim.
 - **Crash-instance:** one machine dies; capacity drops by that instance’s
   slots, instance-0 work fails, queues stay. Only kinds with an instance
-  model (`scaleField: 'instances'`) are eligible — in the current catalog:
+  model (`scaleField: 'instances'`) are eligible - in the current catalog:
   service, worker, db, cache, lb, apigateway. Refused for: client, queue,
   streambroker, lambda, objectstore, replica, cdn, ratelimiter, breaker.
   With 1 instance it degenerates to a whole-node crash. Archflow’s fault UI
@@ -119,14 +119,14 @@ One fault per node; re-injection replaces. Kinds: `crash`, `crash-instance`,
   Queue waits, downstream waits, backoff, and timestamp-based mechanisms
   (bucket refill, breaker windows) are **not** stretched. RNG stream unchanged.
 - **Pause (Archflow “stall”):** arrivals park at the door (caller timeouts
-  keep running, so callers may time out and retry — duplicating work that
+  keep running, so callers may time out and retry - duplicating work that
   later also completes); in-service completions and answers shift by the
   pause length; nothing fails by itself. Default 2000ms if no duration given;
   the Archflow schedule carries the stall window as `pauseMs`.
 - **Errors fault:** independent failure roll after `errorRate`, before hooks.
 - **Partition:** the edge fails at the *caller* as `partitioned` (target
   untouched, retries apply). Production→consumer pull edges (queue→worker)
-  are **not** consulted by partitions — pulling bypasses edge dispatch.
+  are **not** consulted by partitions - pulling bypasses edge dispatch.
 
 ---
 
@@ -140,7 +140,7 @@ offered rps 50 (Archflow splits the global slider value evenly across clients)
 and waits for answers.
 
 **Mechanics.** Root requests are created directly (own time 0, no admission
-pipeline, no fault check — crashing or slowing a client node does not stop
+pipeline, no fault check - crashing or slowing a client node does not stop
 generation; pause is not offered). Inter-arrival gaps are exponential at the
 effective rate, shaped by the traffic pattern: `steady` flat; `ramp` climbs
 0→rps over the period; `spike` alternates 0.1× quiet with 4× bursts in the
@@ -149,10 +149,10 @@ last tenth of each cycle (mean ≈ half baseline); `diurnal` is a cosine
 at the same mean rate; `herd` adds `herdSize` simultaneous callers once per
 period (optionally jittered over `herdSpreadMs`). Each root draws one key
 (Zipf-skewed when `keySkew > 0`, key 0 = hottest) that every downstream call
-inherits unchanged — this is how hot-key scenarios reach shards and stores.
+inherits unchanged - this is how hot-key scenarios reach shards and stores.
 
 **Connections.** Downstream: fan-out to *every* outgoing edge (two wires =
-two parallel calls per request, joined — that is also how a client legitimately
+two parallel calls per request, joined - that is also how a client legitimately
 drives a CDN path and a gateway path in parallel in the example architecture).
 Its `timeoutMs` (default 1000) bounds each first-hop attempt; its `retries`
 re-issue the same edge. Upstream: a client wired *into* another node is just
@@ -175,7 +175,7 @@ diurnal/herd pattern scenarios in `behaviour.test.ts`.
 Archflow default 1 instance (Resources replicas or Configuration replicas)
 
 **What it is.** An event-loop proxy: it spends ~0.5ms deciding, then hands the
-request to exactly one backend. It never blocks on the backend — a slow
+request to exactly one backend. It never blocks on the backend - a slow
 backend pins backend slots, not LB slots.
 
 **Mechanics.** Real slots and a real FIFO (sheds when the queue fills, though
@@ -183,14 +183,14 @@ at 256×instances slots that is rare). Routing is `pickWeightedOrLeastLoaded`
 (see Shared mechanics): uniform edge weights ⇒ least-loaded backend, so load
 skews toward faster/less-loaded targets automatically; differing weights ⇒
 weighted-random. Cut edges and crashed backends are skipped when alternatives
-exist — killing one backend behind an LB is a non-event for success rate,
+exist - killing one backend behind an LB is a non-event for success rate,
 which is the health-check behavior the Archflow patch restored (upstream
 least-loaded alone prefers the idle crashed node, since a dead node’s load
 reads as zero). Its own timeout/retries govern the single backend call;
 a retry re-sends the *same picked backend*, it does not re-pick.
 
 **Connections.** Upstream callers see one backend’s latency and failure as
-their own. Downstream, the LB is the only kind that *chooses* — wiring more
+their own. Downstream, the LB is the only kind that *chooses* - wiring more
 backends adds capacity and removes single-backend failure as a client-visible
 event. A crashed backend behind an LB with no other backend fails as
 `crashed` at the target (fallback), not `no-route`.
@@ -219,7 +219,7 @@ The single most important mechanic in the whole simulator lives here.
 
 **Mechanics.** Default `serve` admission (slots = instances × capacity,
 FIFO queue, shed when full). It **blocks on downstream**: after its own ~25ms
-of work it parks, holding its slot until the entire fan-out join resolves —
+of work it parks, holding its slot until the entire fan-out join resolves -
 including retry backoffs. Utilization counts only own-work, so a service
 blocked on a slow database reads as partially idle while holding every slot:
 it then queues and sheds at its own door (this cascade is the textbook
@@ -230,7 +230,7 @@ fail if any fails, latency = own + slowest child.
 **Connections.** Upstream: a caller’s slot is held for the server’s whole
 response time, so server slowness propagates slot pressure upstream one hop
 at a time. Downstream: with zero out-edges it completes at itself; with
-several, it is a join point — one dead dependency fails every request that
+several, it is a join point - one dead dependency fails every request that
 routes through it (unless that dependency is itself load-balanced or
 breaker-guarded). Timeout/retries here are the *caller-side* knobs for its
 downstream calls; a timed-out downstream call keeps running abandoned and
@@ -239,13 +239,13 @@ keeps its downstream slot.
 **Faults.** Crash: parked threads are reclaimed instantly (slots freed, join
 fails `crashed`, retries suppressed); queued work is killed; in-service work
 fails at completion. Crash-instance eligible. Slow stretches only its own
-25ms — downstream wait is not stretched, but slots stay held longer through
+25ms - downstream wait is not stretched, but slots stay held longer through
 the downstream call regardless.
 
 **Numbers on card.** Primary: own-work utilisation %. Beside it: p99 and
 waiting count. Spark: utilisation. (Note the subtlety: the busy % counts only
 own work and excludes parked slots, so a blocked-on-db server can show <100%
-busy while shedding — but its meter and health follow the held share, parked
+busy while shedding - but its meter and health follow the held share, parked
 slots included, so the card still reads as trouble.)
 
 **Inspector knobs:** replicas, typical latency (serviceMs), slots/instance,
@@ -274,7 +274,7 @@ slot *is* the lookup (~3ms); a miss is the caller’s wait, not the cache’s.
   hits ≈ keys/64. A successful downstream read fills the key; a downstream
   **write invalidates** it. Expired keys are dropped on next touch.
 
-A miss with nothing wired behind it still completes here (“just slowly”) —
+A miss with nothing wired behind it still completes here (“just slowly”) -
 a cache with no downstream is not an error. Error rolls run before the hit
 decision, so a failed lookup never rolls hit/miss.
 
@@ -282,7 +282,7 @@ decision, so a failed lookup never rolls hit/miss.
 full downstream path on misses; the slot frees before the miss call, so cache
 pressure never back-pressures the store’s caller beyond normal latency.
 Downstream, the miss rate is the traffic multiplier every later tier sees:
-80% hit rate means the next tier lives on 20% of reads — and layered caches
+80% hit rate means the next tier lives on 20% of reads - and layered caches
 multiply (0.92 CDN × 0.8 cache ≈ 1.6% reaching the origin).
 
 **Faults.** Crash/restart is the cache-specific lesson: keyed state is **wiped**
@@ -310,7 +310,7 @@ behind it sees ~8% of offered load. Mechanically identical to Cache
 (including the keyed model, same LRU/TTL rules, same crash wipe) except the
 preset numbers and one counter: `originFetchRate` books a fetch at each miss
 decision, whether or not the origin call then succeeds. Misses pay the full
-origin path — there is no special “edge latency” discount in the model.
+origin path - there is no special “edge latency” discount in the model.
 
 **Connections.** Sits at the edge: clients hit it first and get 2ms answers;
 only misses propagate. Origin-fetch rate is the load your gateway/server tier
@@ -335,16 +335,16 @@ multiplicative two-layer system scenario.
 0.9, write lock 15ms
 
 **What it is.** A finite slot pool where reads and writes share the same
-slots and the same drawn service time — differentiated only by the write lock.
+slots and the same drawn service time - differentiated only by the write lock.
 
 **Mechanics.** Each request is classified once at admission (one roll:
 read vs write by `readFraction`). At service start, a write waits
-`lockMs × (writers already in service)` — first writer waits 0, second 15ms,
-third 30ms — booked as *wait* (added after the slow-fault multiplier, so slow
+`lockMs × (writers already in service)` - first writer waits 0, second 15ms,
+third 30ms - booked as *wait* (added after the slow-fault multiplier, so slow
 does not stretch it, but slowed writers hold longer and raise later waits).
 Reads never wait. The lock counter is fleet-global: adding instances adds
 read slots but lets more writers be in flight at once, which can *increase*
-lock waits — the write ceiling is serial: `1/lockMs` ≈ 66 writes/s at 15ms,
+lock waits - the write ceiling is serial: `1/lockMs` ≈ 66 writes/s at 15ms,
 no matter the instance count. That ceiling, not slots, is what binds at
 write-heavy loads. Reads/writes are booked at service start; the error roll
 runs after commit bookkeeping, so a write that fails its roll has still
@@ -352,12 +352,12 @@ released its lock count correctly at drain.
 
 **Connections.** Non-blocking: slot frees at service end, before any fan-out.
 Upstream callers that block (servers) hold *their* slots for the repo’s whole
-latency including lock waits — the classic cascade: lock queue → server slots
+latency including lock waits - the classic cascade: lock queue → server slots
 pinned → server queue sheds. Scaling reads means replicas (next section);
 scaling writes means reducing write share or lock hold time, not instances.
 
 **Faults.** Crash: pooled queue survives and drips through full service
-times, failing at completion (or succeeding if healed mid-service) — the
+times, failing at completion (or succeeding if healed mid-service) - the
 counter-intuitive self-managed-pool behavior. Crash-instance eligible: lose
 one instance’s slots and its in-flight writes. Slow stretches drawn service
 (lock wait itself unscaled, but writers hold slots longer so waits grow).
@@ -382,21 +382,21 @@ backpressure shedding upstream when the DB dies.
 **What it is.** A primary + read-replica set modeled as **two independent
 slot pools**: writes (and optionally fresh reads) on the primary’s
 `capacity` slots; other reads spread across `replicaCount × capacity` slots.
-`instances` is ignored — replica count is the scaling knob.
+`instances` is ignored - replica count is the scaling knob.
 
 **Mechanics.** Classification and routing freeze at admission: a write always
 goes to the primary pool; a read goes to the primary only when `freshReads`
 is on *and* its key’s visibility deadline (last write commit + lag) is still
-in the future — judged at admission, so it burns a primary slot even if the
+in the future - judged at admission, so it burns a primary slot even if the
 lag expires while it queues. Replica reads judge staleness at *service
-start* (a read that queued past the lag turns fresh — lag is measured from
+start* (a read that queued past the lag turns fresh - lag is measured from
 commit, not arrival). Writes claim a visibility lower bound at start and the
 true deadline at commit. Each pool has its own FIFO but they share the
 `queueLimit` value, so worst-case backlog is 2× the limit. On drain,
 writes pump before reads.
 
 **Connections.** Downstream of a server, reads scale out while the write
-ceiling stays exactly the primary’s — a replica set fixes read saturation,
+ceiling stays exactly the primary’s - a replica set fixes read saturation,
 never write saturation. Stale reads are counted, not failed: the request
 succeeds with possibly-old data (freshness is a quality metric, not an error).
 
@@ -425,14 +425,14 @@ at 600 rps with the server tier scaled out of the way.
 `ackAndBuffer`: draw the ~1ms ack service time (booked as latency, delays
 nothing), detach a copy of the job onto the waiting list, resolve the caller
 successful **synchronously**, then wake any workers wired from this queue.
-No error roll ever runs for an enqueue — failures surface later at the
+No error roll ever runs for an enqueue - failures surface later at the
 worker. Two subtleties worth knowing: the detached copy does **not** inherit
 the request’s routing key (it resets to key 0), and a crashed queue **loses
-its buffered messages** (waiting list is killed on crash — silently, since
+its buffered messages** (waiting list is killed on crash - silently, since
 producers were already acked; the correctness tally counts them lost).
 
 **Connections.** Upstream producers are fully decoupled: their latency is the
-ack (~1ms) regardless of consumer speed, until the buffer fills — then shed.
+ack (~1ms) regardless of consumer speed, until the buffer fills - then shed.
 Downstream, consumers *pull* (see Worker): queue→worker wiring is structural,
 not a request flow, so cutting that edge does not stop draining, and a paused
 queue does not stop already-buffered messages from being pulled (arrivals
@@ -440,7 +440,7 @@ park un-acked). Buffer growth = enqueue rate − drain rate; there is no
 backpressure other than shed-at-limit. `queueLimit: 0` sheds everything.
 
 **Faults.** Crash: buffered jobs lost, producers already acked. Slow: only
-inflates the booked ack latency — ack stays instant, drain unaffected.
+inflates the booked ack latency - ack stays instant, drain unaffected.
 Crash-instance: refused (a queue has no instances).
 
 **Numbers on card.** Primary: waiting depth. Secondary: in/out rates.
@@ -458,25 +458,25 @@ sustained overload, worker-failure invisibility to producers.
 **Preset:** 4 slots/instance, 25ms job service (cv 0.6), direct-push queue 0
 
 **What it is.** A pull-based consumer: buffered work is pulled from its
-wired queues, oldest message first — producers never push jobs into it.
+wired queues, oldest message first - producers never push jobs into it.
 (Calls wired straight into the worker are the exception; see Mechanics.)
 
-**Mechanics.** Pulling is event-driven (enqueue wake, slot release, heal) —
+**Mechanics.** Pulling is event-driven (enqueue wake, slot release, heal) -
 there is no polling timer. On each wake: first drain its own direct-push
 waiting line (calls wired straight into the worker outrank buffered jobs),
 then while slots are free pull the globally oldest buffered message across
 all source queues (FIFO within each queue; ties by source order). A pulled
-job occupies a slot from pull until the job **fully resolves** — own service,
+job occupies a slot from pull until the job **fully resolves** - own service,
 then parked through downstream calls and retry backoffs (worker blocks).
 Job failures are terminal and invisible upstream: the producer was acked at
-enqueue, the job is already removed from the queue, and there is no requeue —
+enqueue, the job is already removed from the queue, and there is no requeue -
 downstream failures *are* retried with the worker’s timeout/retries, but a
 final failure is silent loss (the tally’s `jobsFailed`). A job’s own
 error roll likewise loses it without retry. Direct-pushed calls (no queue)
 use normal slot/queue admission with the worker’s `queueLimit` (0 by default:
 overflow sheds immediately).
 
-**Connections.** Upstream is a queue (structural pull) or nothing — wiring a
+**Connections.** Upstream is a queue (structural pull) or nothing - wiring a
 queue *into* a worker or a worker *out of* a queue both register the pull
 source. Downstream, the worker is a blocking caller like a server: slow
 downstream pins worker slots and stalls the drain, growing the source queue.
@@ -491,8 +491,8 @@ grow. Pause: pulling stops entirely; in-service jobs freeze mid-flight.
 **Numbers on card.** Primary: utilisation %. Secondary: jobs done/s and
 backlog waiting (source queues). Spark: utilisation.
 
-**Inspector knobs:** Configuration — replicas, slots per instance, work
-variation, random errors % (the job failure roll). Resources — typical latency
+**Inspector knobs:** Configuration - replicas, slots per instance, work
+variation, random errors % (the job failure roll). Resources - typical latency
 (job serviceMs) and replicas. There are no worker-specific timeout/retries
 fields: its downstream calls use the global run options (mapped in
 `topology.ts`), unlike Server, which exposes per-node Timeout/Retries.
@@ -513,16 +513,16 @@ append once; each wired consumer group independently receives every message
 **Mechanics.** Publishing is pass-through with a ~1ms ack; the message lands
 on partition `key mod partitions` in a ring buffer. Delivery is push via
 detached copies, event-driven on append and on each delivery’s resolution,
-**one in-flight delivery per (group, partition)** — partitions are the
+**one in-flight delivery per (group, partition)** - partitions are the
 per-group parallelism ceiling (preset 4 ⇒ at most 4 concurrent deliveries per
 consumer). A group’s cursor advances *before* emit; if the emit fails (cut
 edge etc.) it rolls back and pumping stalls (lag grows). If a consumer falls
 behind retention, the skipped messages are dropped for that group permanently
 (counted as retention drops). Delivery failure is loss: the cursor is never
 rolled back (with retries 0 the preset behavior is at-most-once per attempt;
-raising broker retries breaks the 1-in-flight correlation upstream — the
+raising broker retries breaks the 1-in-flight correlation upstream - the
 vendored mechanics are only clean at retries 0). Changing partition count or
-retention mid-run rebuilds the log empty — a deliberate destructive resize.
+retention mid-run rebuilds the log empty - a deliberate destructive resize.
 A new consumer group starts at the current head (misses history).
 
 **Connections.** Upstream producers are acked at append (~1ms) regardless of
@@ -535,7 +535,7 @@ worst group’s lag. A slow consumer blocks only its own partition slots
 **Faults.** Crash: publishes fail at the door; rings/cursors survive;
 in-flight deliveries continue and can even pump further while crashed
 (recovery may stall until the next publish/result). Slow: stretches publish
-ack only — deliveries are paced by consumers, unaffected. Crash-instance:
+ack only - deliveries are paced by consumers, unaffected. Crash-instance:
 refused (custom model).
 
 **Numbers on card.** Primary: worst-group lag. Beside it: delivery rate (or
@@ -559,22 +559,22 @@ no queue, a hard concurrency ceiling, and a cold-start tax on fresh instances.
 **Mechanics.** Admission is behavior-managed: reap expired warm instances,
 then if running ≥ `maxConcurrency` the invocation is **throttled instantly**
 (no queue ever). Otherwise it reuses the most-recently-freed warm instance
-(LIFO — older instances expire first, which is why keep-warm windows matter)
+(LIFO - older instances expire first, which is why keep-warm windows matter)
 or pays `coldStartMs` extra service time. The instance returns to the warm
-pool on *any* resolution — success, own error roll, downstream failure — so
+pool on *any* resolution - success, own error roll, downstream failure - so
 even failed invocations warm the fleet. It blocks on downstream: downstream
 latency, retries, and backoff all count against concurrency (“still billed”).
 Utilisation reported is concurrency, waiting-on-downstream included.
 
 **Connections.** Upstream callers see throttling as instant `throttled`
-failures past 40 concurrent (preset) — the ceiling is concurrency, not rate:
+failures past 40 concurrent (preset) - the ceiling is concurrency, not rate:
 throughput ceiling = maxConcurrency / service time (40 / 25ms ≈ 1600 rps warm,
 far less while cold). Downstream is ordinary fan-out. There is no queue to
 absorb bursts: a spike either fits concurrency or fails.
 
 **Faults.** Crash: arrivals fail before warm/throttle accounting; in-flight
 invocations fail at completion; the warm pool survives (entries expire by
-clock). Slow: stretches (drawn + cold-start) — cold invocations stretch most.
+clock). Slow: stretches (drawn + cold-start) - cold invocations stretch most.
 Pause: arrivals park untouched (no warm instance consumed, no throttle count)
 until resume.
 
@@ -602,7 +602,7 @@ check: the keyspace folds onto 8 prefixes; each prefix is a continuous token
 bucket refilling at `prefixRps`, capped at exactly one second’s rate (burst =
 rate). Bucket empty ⇒ instant `throttled` refusal (the S3 SlowDown), zero
 queueing, zero RNG. A token is spent at admission even if the request then
-sheds on a full engine queue. There is no instance model — `instances`
+sheds on a full engine queue. There is no instance model - `instances`
 multiplies slots mechanically if hand-set, but nothing scales it; and the
 bucket state survives crashes (refills across downtime up to the cap).
 
@@ -616,7 +616,7 @@ while the store idles.
 
 **Faults.** Crash: queued requests die instantly with the engine queue
 (unlike self-managed pools, this kind uses engine admission); buckets survive.
-Slow: service stretches, slots saturate, engine queue sheds — bucket refill
+Slow: service stretches, slots saturate, engine queue sheds - bucket refill
 is clock-based and unaffected. Crash-instance: refused.
 
 **Numbers on card.** Primary: utilisation %. Beside it: p99, and refused
@@ -636,8 +636,8 @@ split behind an LB raising success under skew.
 **Preset:** 64 slots, 2ms service, queue 256, token bucket 300 rps / burst 300,
 bad-auth rate 1%
 
-**What it is.** A front door with three sequential gates — token bucket,
-auth roll, real slots — then single-backend routing. Order matters: tokens
+**What it is.** A front door with three sequential gates - token bucket,
+auth roll, real slots - then single-backend routing. Order matters: tokens
 are spent *before* auth, so bad-credential requests burn bucket tokens.
 
 **Mechanics.** Admission: refill bucket (continuous, starts full) → empty ⇒
@@ -650,7 +650,7 @@ the same backend without re-bucketing or re-authing.
 
 **Connections.** Upstream: hard rate ceiling (300 rps sustained preset) plus
 ~1% instant auth failures, both visible as client failures before any backend
-is touched. Downstream: behaves like an LB — one backend per request — so a
+is touched. Downstream: behaves like an LB - one backend per request - so a
 dead backend is routed around when alternatives exist. Sizing lesson: the
 bucket, not the 64 slots, is the preset ceiling; raise `rateLimitRps` (inspector)
 or accept throttling past 300 rps.
@@ -679,7 +679,7 @@ queue limit. Replicas/latency via Resources.
 queue, and no service time. Refusing costs nothing and happens instantly.
 
 **Mechanics.** Refill is timestamp-based (`tokens += elapsed × rate`, capped
-at burst) — admissions over any window are exactly rate×time regardless of
+at burst) - admissions over any window are exactly rate×time regardless of
 frame cadence. Bucket starts full. Empty ⇒ `throttled` at 0ms; the request
 never reaches downstream, never queues, never draws service time. Admitted ⇒
 pass-through (zero-service dispatch; a raised `serviceMs` would briefly hold
@@ -690,7 +690,7 @@ re-spending a token or re-checking the bucket.
 
 **Connections.** Upstream callers see a clean ceiling: at most
 `rateLimitRps` sustained per second plus one burst, everything above fails
-fast as `throttled` — which is precisely how it protects a downstream tier:
+fast as `throttled` - which is precisely how it protects a downstream tier:
 the protected service only ever sees admitted traffic (its shed/timeout
 failures collapse; failures move to the limiter). Downstream of an LB it
 limits aggregate admitted rate; per-caller fairness is not modeled.
@@ -715,8 +715,8 @@ service scenario (backend sees only admitted traffic).
 (minimum 5 samples), open 3s, 3 half-open probes (registry defaults match)
 
 **What it is.** A pass-through gate that watches its downstream’s outcomes
-and, when they are mostly failing, stops calling entirely for a cooldown —
-failing fast instead — then probes cautiously before closing again.
+and, when they are mostly failing, stops calling entirely for a cooldown -
+failing fast instead - then probes cautiously before closing again.
 
 **Mechanics.** Three phases, evaluated lazily at admission against simulated
 time:
@@ -725,7 +725,7 @@ time:
   (retries included, reported before the retry decision) is recorded into a
   10-bucket rolling window. Trip condition: at least 5 samples in window
   **and** error fraction strictly above threshold ⇒ open, window cleared.
-- **Open:** reject instantly as `rejected` — no downstream call is made at
+- **Open:** reject instantly as `rejected` - no downstream call is made at
   all. This zero-traffic window is what lets an overwhelmed dependency drain
   and recover.
 - **Half-open** (after open duration): admit exactly `halfOpenProbes`
@@ -739,7 +739,7 @@ for its downstream calls; note a failed attempt re-opens the breaker even if
 a configured retry later succeeds.
 
 **Connections.** Upstream callers get fast failures instead of slow timeouts
-during an outage — and, crucially, the downstream stops receiving attempts,
+during an outage - and, crucially, the downstream stops receiving attempts,
 so retries from *above* the breaker cannot hammer a dead tier: attempts at
 the protected dependency collapse to near zero while open (verified: guarded
 chain wastes <50% of the attempts of the unguarded retrying chain).
@@ -752,7 +752,7 @@ that matters is the immediate caller’s.
 **Faults.** Crash: arrivals fail `crashed` before admission (phase/probes not
 advanced); phase and window survive in ext state; calls dispatched before the
 crash still report outcomes. Slow on the breaker itself: no effect at
-serviceMs 0 — trips and timers are timestamp-based. Crash-instance refused.
+serviceMs 0 - trips and timers are timestamp-based. Crash-instance refused.
 
 **Numbers on card.** Primary: circuit state word (`closed` / `OPEN` /
 `probing`). Beside it: downstream-fails % over the window, and refused rate
@@ -768,7 +768,7 @@ database, attempt-bounding vs an unguarded retrying caller.
 
 ---
 
-## 16. Applied AI components — implementation specification
+## 16. Applied AI components - implementation specification
 
 This section is the build-ready spec for the applied-AI component family,
 derived from [`reports/Applied AI components and learning.md`](../reports/Applied%20AI%20components%20and%20learning.md)
@@ -776,57 +776,57 @@ derived from [`reports/Applied AI components and learning.md`](../reports/Applie
 Implemented 2026-12-12: the §16 kinds, aliases, inference knobs, review queue, fine-tuning, fan-out helper, and preset documents in `src/lib/ai-presets.ts` are in the tree. Shadow traffic, KV-router scoring, and GraphRAG-global remain blocked (§16.18.4).
 
 Where §1–15 describe shipped behavior, this section says exactly what to add,
-in code, in what order — registry entries, vendor kinds, config fields,
+in code, in what order - registry entries, vendor kinds, config fields,
 formulas, readouts, and acceptance tests. The sequenced, copy-paste task
 list for building it (one component per task, dependency-ordered, numbers
 recomputed) is [`FINAL_AI_IMPLEMENTATION_PLAN.md`](./FINAL_AI_IMPLEMENTATION_PLAN.md); this
 section is the specification those tasks implement.
 Status labels used throughout:
-**measured** (primary source), **derived** (arithmetic from cited specs —
+**measured** (primary source), **derived** (arithmetic from cited specs -
 teach as rule-of-thumb), **assumption** (a stated starting value, no source),
 **unmeasured** (no source retrieved; the control ships labelled and must not
 present a fake constant).
 
 **Ground rules (inherited, non-negotiable).** Numbers come only from the
-engine snapshot/tally — no Archflow-side adjustments after the fact. New
+engine snapshot/tally - no Archflow-side adjustments after the fact. New
 behavior lives in vendor behaviour modules, deterministic, config-driven,
 config read live, classification rolls drawn unconditionally at admission.
 Every absolute hardware/price number is a slider carrying a source-and-date
 inspector hint; durable teaching constants are formulas and relative effects
 against named baselines. The catalog already contains two AI-adjacent
-entries — `vector-database` → vendor `vectordb` (AI Infrastructure) and
-`search-index` → vendor `searchindex` — so Vector DB Phase 2 is knobs +
+entries - `vector-database` → vendor `vectordb` (AI Infrastructure) and
+`search-index` → vendor `searchindex` - so Vector DB Phase 2 is knobs +
 learning, not a new component.
 
 ### 16.1 How to add a kind (touchpoint checklist)
 
 For each **new vendor kind**, all of these, in this order:
 
-1. `src/vendor/breakscale/sim/types.ts` — add the name to `NodeKind`;
+1. `src/vendor/breakscale/sim/types.ts` - add the name to `NodeKind`;
    add its fields to `NodeConfig`; add any new readout stats as optional
    fields on `NodeStats` (optional so snapshots stay byte-compatible).
-2. `src/vendor/breakscale/sim/presets.ts` — `defaultConfig` case +
+2. `src/vendor/breakscale/sim/presets.ts` - `defaultConfig` case +
    `DEFAULT_LABEL` entry. Preset comments cite the source of every default.
-3. New or existing behaviour module — one `ComponentBehaviour` object per
+3. New or existing behaviour module - one `ComponentBehaviour` object per
    kind (`src/vendor/breakscale/sim/behaviour-ai.ts` for this family),
    registered via `ALL.push(...AI_BEHAVIOURS)` in `behaviour.ts`.
    `behaviour-ai.ts` is an Archflow-added vendor file: record it in the
    vendor-patch inventory in [`SIMULATION.md`](./SIMULATION.md) and a
    `docs/DECISIONS.md` entry when it lands. Engine (`engine.ts`) is not edited.
-4. `src/vendor/breakscale/components/Canvas.tsx` — `readoutFor` case
+4. `src/vendor/breakscale/components/Canvas.tsx` - `readoutFor` case
    (the switch is exhaustive; TypeScript refuses to compile until added).
-   Plus `src/vendor/breakscale/components/nodeVisuals.ts` — icon, display
+   Plus `src/vendor/breakscale/components/nodeVisuals.ts` - icon, display
    name, and kind-label entries (these feed the canvas `Glyph` chip;
    identity on canvas is glyph + kind label, never color).
-5. `src/lib/registry.ts` — entry `{ type, name, category, icon,
+5. `src/lib/registry.ts` - entry `{ type, name, category, icon,
    description, configSchema, defaultConfig, learning }`; new categories
    already exist (`AI Infrastructure`, `Observability` in
    `registryCategories`), no domain change needed.
-6. `src/lib/sim/topology.ts` — `OUR_TO_THEIRS` entry + a per-kind mapping
+6. `src/lib/sim/topology.ts` - `OUR_TO_THEIRS` entry + a per-kind mapping
    block converting inspector units to vendor units (precedent: breaker
    `%`/seconds block). Add to `LATENCY_KINDS` only if the Resources
    "Typical latency" field should drive `serviceMs`.
-7. `src/features/workspace/Workspace.tsx` — `ConfigFields` branch for the
+7. `src/features/workspace/Workspace.tsx` - `ConfigFields` branch for the
    kind (generic-schema kinds dispatch on vendor kind) and, for any new
    icon string, the lucide import + `ICONS` map entry.
 8. If a new stat shows in the batch "Last simulation" line, plumb it
@@ -838,7 +838,7 @@ For each **new vendor kind**, all of these, in this order:
 **Alias kinds** (ai-gateway, orchestrator, tool-executor, semantic-cache)
 skip steps 1–4: they reuse an existing vendor kind through a second
 registry type in `OUR_TO_THEIRS`. Reverse mapping (`THEIRS_TO_OURS`, used
-for imported vendor topologies) resolves to the first type — acceptable,
+for imported vendor topologies) resolves to the first type - acceptable,
 since Archflow documents always carry their own `registryType`.
 
 ### 16.2 Decision summary
@@ -847,36 +847,36 @@ since Archflow documents always carry their own `registryType`.
 |---|---|---|---|---|
 | Inference Service | `inference-service` | `inference` | **New** `behaviour-ai.ts` | 1 |
 | Embedding Model | `embedding-model` | `embedding` | **New** (serve + surcharge) | 2 |
-| Vector DB / Index | `vector-database` (exists) | `vectordb` (exists) | No — knobs + learning | 2 |
+| Vector DB / Index | `vector-database` (exists) | `vectordb` (exists) | No - knobs + learning | 2 |
 | Hybrid Retriever | `retriever` | `retriever` | **New** (serve, `route: 'none'`) | 2 |
 | Reranker | `reranker` | `reranker` | **New** (serve + surcharge) | 2 |
-| Ingestion Pipeline | — none; composed pattern | Queue + Worker + Embedding + Vector DB (all exist/new) | No | 2 (scenario) |
+| Ingestion Pipeline | - none; composed pattern | Queue + Worker + Embedding + Vector DB (all exist/new) | No | 2 (scenario) |
 | AI Gateway | `ai-gateway` | `apigateway` alias | No (Phase 4: optional new `aigateway` kind) | 1 |
 | Guardrails | `guardrails` | `guardrail` | **New** (passthru gate) | 1 |
 | Evaluator / Evals | `evals` | `evals` | **New** (sampled scorer) | 1 |
 | Observability | `observability` | `observability` | **New** (passthru tap) | 1 |
 | Orchestrator | `orchestrator` | `service` alias | No | 4 |
 | Tool Executor | `tool-executor` | `worker` alias | No | 4 |
-| Prompt/KV cache | fields on Inference | — | No kind (toggle, Phase 3) | 3 |
+| Prompt/KV cache | fields on Inference | - | No kind (toggle, Phase 3) | 3 |
 | Semantic Cache | `semantic-cache` | `cache` alias | No | 5 (advanced) |
-| Fine-tuning Pipeline, Feature Store | — deferred | — | No entry until advanced module | 5+ |
+| Fine-tuning Pipeline, Feature Store | - deferred | - | No entry until advanced module | 5+ |
 
-### 16.3 Phase 0 — measurement substrate (build before any block)
+### 16.3 Phase 0 - measurement substrate (build before any block)
 
 New pure module `src/vendor/breakscale/sim/ai-math.ts`, unit-tested in
 `src/lib/sim/ai-math.test.ts`. No engine involvement; every later kind
 imports from it.
 
-- `MODEL_CARDS`: `{ id, paramsB, layers, kvHeads, headDim }` —
+- `MODEL_CARDS`: `{ id, paramsB, layers, kvHeads, headDim }` -
   `llama31-8b` (8, 32, 8, 128), `llama31-70b` (70, 80, 8, 128),
   `llama2-7b` (7, 32, 32, 128). HF's published 405B KV row is ~2× the
   formula value; teach the formula, do not encode the row.
 - `PRECISION_BYTES`: fp16 2, fp8 1, int4 0.5 bytes/weight.
-  `weightBytes(card, precision) = paramsB × 1e9 × bytes` — exact.
+  `weightBytes(card, precision) = paramsB × 1e9 × bytes` - exact.
 - `kvBytesPerToken(card, kvElemBytes = 2) = 2 × layers × kvHeads × headDim × kvElemBytes`
-  — exact arithmetic. Worked: 8B GQA 131,072 B/token (0.125 MiB),
+  - exact arithmetic. Worked: 8B GQA 131,072 B/token (0.125 MiB),
   70B 327,680 B/token (0.3125 MiB), 7B MHA 524,288 B/token (0.5 MiB).
-- `GPU_TIERS`: `{ id, bandwidthGBs, flopsByPrecision }` —
+- `GPU_TIERS`: `{ id, bandwidthGBs, flopsByPrecision }` -
   A100 {2039, fp16 312 TF dense, int8 624}, H100 {3350, fp16 989.5 TF dense,
   fp8 1979 TF dense} (**measured** published ceilings, NVIDIA).
 - `prefillSeconds(card, promptTokens, tier, precision, mfu)` =
@@ -887,7 +887,7 @@ imports from it.
   `max(weightBytes/BW, 2 × params × batchTokens / (mfu × peakFlops)) + kvReadBytes/BW`
   **[derived]**. Batch-1 anchors: 8B fp16 ≈ 127 tok/s on A100, 209 on H100;
   70B fp8 ≈ 48 tok/s H100 roofline vs **51.14 tok/s measured** on 1×H200
-  (NVIDIA TensorRT-LLM) — label both numbers wherever shown.
+  (NVIDIA TensorRT-LLM) - label both numbers wherever shown.
 - `maxSequences(kvPoolBytes, kvBytesPerToken, contextTokens)` =
   `floor(pool / (bytesPerToken × context))`. Worked (60 GiB pool, 8B):
   4k → ~120 sequences, 32k → ~15, 128k → ~3. The single most teachable
@@ -896,7 +896,7 @@ imports from it.
   `gpuCostPer1M(gpuHourUsd, sustainedTokS) = gpuHourUsd × 1e6 / (3600 × tokS)`.
   Only citable snapshot: GPT-OSS-120B ≈ $0.09/1M tok on H100 vs $0.02 on
   B200 (SemiAnalysis InferenceX, Apr 2026) and CS336 B200 $4.99–7.49/hr
-  (Mar 2026) — encode as labelled example snapshots in inspector hints,
+  (Mar 2026) - encode as labelled example snapshots in inspector hints,
   never as defaults. Price sliders default **0 = unpriced**.
 - Results plumbing: inference stats (`ttftMeanMs`, `tpotMeanMs`,
   out-token rate) must reach both the live snapshot and the batch tally;
@@ -914,31 +914,31 @@ readout; they differ only in how duration is computed.
 `kvPoolGiB` GiB (60); `maxBatchSeqs` 0 = KV-only limit (0);
 `mfuPct` % (40, hint: assumption, measure yours);
 `speculativeDraft` select off|1b|3b|8b (off), factors {1, 3.55, 3.16, 2.63}
-— **measured** at batch 1 on 70B fp8/H200, hint must say "batch-1 gain;
+- **measured** at batch 1 on 70B fp8/H200, hint must say "batch-1 gain;
 shrinks when compute-saturated";
 `chunkedPrefillTokens` 0 = off (Phase B); `prefixCacheHitPct` (Phase 3, §16.11);
 `inputPricePer1M` / `outputPricePer1M` USD (0 = unpriced);
-`gpuHourUsd` (0); `hostedLatencyMs` — hosted-mode base service time,
-preset 800 with hint "placeholder — set from your provider's TTFT table
+`gpuHourUsd` (0); `hostedLatencyMs` - hosted-mode base service time,
+preset 800 with hint "placeholder - set from your provider's TTFT table
 (not yet sourced)"; common knobs via Resources (latency, replicas=instances).
 
-**Behaviour — Phase A (formula duration, ships first).** Self-managed ext
+**Behaviour - Phase A (formula duration, ships first).** Self-managed ext
 pool exactly like `db`/`lambda` (`pump: 'none'`, own FIFO, `serveWithin`
 drains; crash semantics inherit §0: queued work drips, see §6 faults).
 Traits: `blocksOnDownstream: false`, `servesRequests: true`,
 `instanceModel: 'custom'` (one scheduler per GPU instance; no
 crash-instance). `onAdmit` (self-hosted): reserve
 `kvNeed = (promptTokens + outputTokens) × kvBytesPerToken` (conservative
-full-length reservation — stated simplification) and one batch slot;
+full-length reservation - stated simplification) and one batch slot;
 admit iff `activeKv + kvNeed ≤ kvPoolBytes × instances` and
 `activeSeqs < maxBatchSeqs` (when >0), else enqueue (shed at
 `queueLimit`, preset 256). At service start compute, with the batch
 *frozen at start* (Phase A limitation, stated in the inspector):
 `prefillMs = prefillSeconds(...) × 1000 × (1 − prefixCacheHit)`;
 `tpotMs = decodeStepSeconds(batchTokens = activeSeqs, kvRead ≈ activeSeqs × promptTokens × kvBytesPerToken)`
-— the step duration itself (every active sequence gets one token per step,
+- the step duration itself (every active sequence gets one token per step,
 so TPOT is the step time, never divided by batch; batch enters through the
-compute term) — divided by the speculative factor; book
+compute term) - divided by the speculative factor; book
 `ctx.addServiceDelay(req, prefillMs + outputTokens × tpotMs)` over a
 preset `serviceMs: 0` (so `serveWithin`'s gamma draw is 0 and the computed
 duration is the whole service; `slow` fault stretches it per §0).
@@ -947,7 +947,7 @@ Hosted mode: same pool, no KV/batch limits, duration = gamma draw on
 Drain: release KV/slot, book counters `ttftMs` (= prefillMs, or
 hostedLatencyMs in hosted mode), `outTokens`, `inTokens`, queue wait.
 
-**Behaviour — Phase B (step scheduler, replaces duration math).**
+**Behaviour - Phase B (step scheduler, replaces duration math).**
 `serveWithin` is retired in favour of an ext scheduler woken by
 `ctx.wakeAfter(t_step)`: each step advances chunked prefills
 (`chunkedPrefillTokens` cap, 0 = whole prompt) and one decode token per
@@ -960,7 +960,7 @@ This is the only piece of genuinely new engine-facing code in the family
 else in Phase A is reused unchanged.
 
 **Numbers to encode.** KV waste 60–80% → <4% with paging (**measured**,
-vLLM; headline "24×" is vs naïve HF generation — inspector note teaches
+vLLM; headline "24×" is vs naïve HF generation - inspector note teaches
 baselines); weight memory 2/1/0.5 B/param exact (8B = 16/8/4 GB;
 70B = 140/70/35 GB, fp8 is what fits 70B on one 80 GB GPU); batching knee
 emerges from the step formula, never a hand-tuned curve.
@@ -968,13 +968,13 @@ emerges from the step formula, never a hand-tuned curve.
 **Connections/faults.** Terminal by default; upstream blocking kinds
 (service/worker) hold slots for TTFT + full decode, so inference latency
 propagates as slot pressure exactly like a slow db (§3). Crash: ext queue
-drips and fails at completion (§0); KV reservation releases at drain —
+drips and fails at completion (§0); KV reservation releases at drain -
 a crashed inference node therefore frees its pool only as in-flight
 requests drain, which the card's KV meter shows honestly. Pause standard.
 
 **Readout.** Primary: mean TPOT ms ("per token"); beside it mean TTFT ms
 and aggregate output tok/s. Spark: TPOT. Meter/load: KV occupancy
-(`load() = activeKv / poolBytes`) — the KV cliff must be visible before
+(`load() = activeKv / poolBytes`) - the KV cliff must be visible before
 failures start. Stats also expose in/out token rates and cost rate
 (prices × tokens; 0 when unpriced).
 
@@ -992,9 +992,9 @@ hosted mode ignores KV limits entirely.
 ### 16.5 Embedding Model (`embedding-model` → new kind `embedding`, Phase 2)
 
 **Config:** `tokensPerRequest` (500, hint "query ≈ tens, chunk ≈ 500");
-`msPerToken` (0.01, hint: **assumption/unmeasured** — no published p95);
+`msPerToken` (0.01, hint: **assumption/unmeasured** - no published p95);
 `dims` select 384|768|1024|1536|3072 (1536);
-`pricePer1M` USD (0.02 — OpenAI text-embedding-3-small **measured** list;
+`pricePer1M` USD (0.02 - OpenAI text-embedding-3-small **measured** list;
 hint names it + Voyager range $0.02–0.12); Resources latency does **not**
 apply (exclude from `LATENCY_KINDS`), `serviceCv` preset 0.5.
 
@@ -1006,7 +1006,7 @@ only, per §0). `decorateStats`: `tokenRate`, `costRateUsd = tokenRate × priceP
 Non-blocking, terminal unless wired onward (Ingestion, §16.9).
 
 **Readout.** Primary: throughput ("embedded"); beside it token rate and
-cost $/s. Spark: throughput. **Learning seed:** dimension is a price —
+cost $/s. Spark: throughput. **Learning seed:** dimension is a price -
 1536-dim float32 ≈ 6,144 B/vector ≈ 61 GB per 10M vectors (**arithmetic**).
 **Tests:** doubling `tokensPerRequest` doubles mean service time;
 cost rate at 1M tok/s × $0.02 = $0.02/s.
@@ -1019,17 +1019,17 @@ No new behaviour. Add only: registry learning upgrade (below),
 **Config (new):** `indexSizeK` vectors in thousands (preset 1000,
 range 1–100000); `recallTargetPct` (90, range 50–99 → vendor
 `recallTarget` clamped ≤0.99 in topology); `vectorDims` (1536, select as
-§16.5); `quantizationTier` select float32|scalar8|binary (float32) —
+§16.5); `quantizationTier` select float32|scalar8|binary (float32) -
 **display-only**: compression 1× / 4× / 32× (**vendor claims**, Qdrant)
 shown as a computed memory stat, no latency effect claimed.
 **Topology:** `if (kind === "vectordb")` mapping for the four fields.
 
 **Behaviour (unchanged):** mean query cost
-`serviceMs × log2(2 + indexSizeK) / (1 − recallTarget)` — corpus growth
+`serviceMs × log2(2 + indexSizeK) / (1 − recallTarget)` - corpus growth
 logarithmic, recall hyperbolic (0.9 → 10×, 0.99 → 100× at the clamp).
 Preset: 0.5 ms × ~10 × 10 ≈ 50 ms at 1M vectors, 16 slots ≈ 320 rps.
 Memory stat computed in the Archflow tally adapter from config
-(`indexSizeK×1000 × dims × 4B × tierFactor`) — deliberately **not** a
+(`indexSizeK×1000 × dims × 4B × tierFactor`) - deliberately **not** a
 vendor patch to `behaviour-store.ts`.
 
 **Learning gate (inspector, verbatim intent):** "Below ~200,000 tokens
@@ -1044,18 +1044,18 @@ Recall-vs-`ef` taught as measure-on-your-corpus; no p95 constants.
 
 **Config:** `mode` select dense|hybrid (hybrid);
 `contextualEmbeddings` select on|off (on);
-`baseFailurePct` (5.7 — Anthropic setup, hint says so);
+`baseFailurePct` (5.7 - Anthropic setup, hint says so);
 `denseQueryMs` (50, hint: derived from vectordb preset at 1M/0.9);
 `bm25QueryMs` (5, **assumption**); `fusionMs` (1, **assumption**).
 
 **Behaviour:** engine `serve` (capacity 64, queue 512, `serviceMs` 0).
 `onAdmit`: `addServiceDelay(denseQueryMs + (hybrid ? bm25QueryMs : 0) + fusionMs)`,
-return `'serve'`. **`route: () => 'none'`** — downstream wires to a Vector
+return `'serve'`. **`route: () => 'none'`** - downstream wires to a Vector
 DB / Search Index are topology annotation, not calls (calling both would
 double-count latency and fail joins on either side's outage; the latency
 model above *is* the two searches). `decorateStats` publishes
 `modelledFailurePct = baseFailurePct × (contextual ? 3.7/5.7 : 1) × (hybrid ? 2.9/3.7 : 1)`
-— factors are the **measured** Anthropic ladder, encode as named constants
+- factors are the **measured** Anthropic ladder, encode as named constants
 with the source in a comment. Non-blocking.
 
 **Readout.** Primary: modelled failure % ("fail est"); beside it
@@ -1066,19 +1066,19 @@ dense + bm25 + fusion (±10%).
 
 ### 16.8 Reranker (`reranker` → new kind `reranker`, Phase 2)
 
-**Config:** `candidates` (150); `keepTopK` (20 — display/stat only in
+**Config:** `candidates` (150); `keepTopK` (20 - display/stat only in
 Phase 2, no engine effect until a chaining-aware stat exists);
 `tokensPerPair` (500, hint: query + document, **assumption**);
-`msPerToken` (0.002, hint: **unmeasured** — no sourced ms/pair exists;
-set from your benchmark); `pricePer1M` (0.05 — Voyage rerank-3 **measured**
+`msPerToken` (0.002, hint: **unmeasured** - no sourced ms/pair exists;
+set from your benchmark); `pricePer1M` (0.05 - Voyage rerank-3 **measured**
 list); `inputFailurePct` (2.9, hint: from Retriever Anthropic ladder);
-`rerankFactor` (0.655 = 1.9/2.9 — **measured** ratio, exposed not buried).
+`rerankFactor` (0.655 = 1.9/2.9 - **measured** ratio, exposed not buried).
 
 **Behaviour:** engine `serve` (capacity 16, queue 128). `onAdmit`:
 `addServiceDelay(candidates × tokensPerPair × msPerToken)`, `'serve'`.
 `decorateStats`: mean ms from the served-ms counter (graphdb pattern),
 `costRateUsd = throughput × candidates × tokensPerPair × pricePer1M / 1e6`
-(≈ $0.00375/query at defaults — $0.0025 at 100 candidates — **arithmetic** on a measured price),
+(≈ $0.00375/query at defaults - $0.0025 at 100 candidates - **arithmetic** on a measured price),
 `modelledFailurePct = inputFailurePct × rerankFactor`. `route: 'none'`
 (same reasoning as Retriever). Non-blocking.
 
@@ -1088,14 +1088,14 @@ failure reduction (2.9% → 1.9%) and bills per candidate token for it."
 **Tests:** doubling candidates doubles mean service (±10%);
 modelled failure 2.9 × 0.655 ≈ 1.9.
 
-### 16.9 Ingestion Pipeline (composed pattern, Phase 2 — no new kind)
+### 16.9 Ingestion Pipeline (composed pattern, Phase 2 - no new kind)
 
 Do not add a registry entry in Phase 2. Teach it as wiring:
 `Cron/Queue → Worker → (Inference for contextualize) → Embedding → Vector DB`,
 shipped as an example scenario. The knobs already exist: chunk job time =
 Worker `serviceMs`; contextualization on/off = Inference wired in the
 chain, priced at ≈ $1.02 per 1M document tokens (**measured** setup,
-Anthropic assumptions — hint text on the scenario, chunk context
+Anthropic assumptions - hint text on the scenario, chunk context
 ≈50–100 tokens); freshness = Vector DB has no lag model today (known gap,
 state it; Search Index `indexLagMs` is the existing lag teacher).
 Reconsider a dedicated kind only if scenario telemetry proves insufficient.
@@ -1108,12 +1108,12 @@ icon `Route` (add lucide import + `ICONS` entry, §16.1 step 7).
 unchanged (rateLimitRps/burst/slots/queue). Model-tier routing is taught
 by wiring two Inference nodes downstream and setting **edge weights** =
 difficulty split (the `route: 'one'` picker is weighted-random when
-weights differ — document that easy/hard classification is represented by
+weights differ - document that easy/hard classification is represented by
 the split, not modelled per-request). The saturation knee is the lesson:
 token-bucket + slots behave like §13, with the LiteLLM pod data in the
 learning note (p99 overhead 47 ms @100 RPS/pod → 651 ms @200, **measured**
-mock backend — teach the knee, not the absolute).
-**Phase 4 (only if needed):** new `aigateway` kind — per-edge token
+mock backend - teach the knee, not the absolute).
+**Phase 4 (only if needed):** new `aigateway` kind - per-edge token
 buckets in ext + fallback to the *next* edge on failure. Engine retries
 re-send the same edge, so fallback must be behaviour-level re-dispatch
 (precedent: bulkhead waiters + `resumeAdmission`). Do not build before
@@ -1121,18 +1121,18 @@ Phase 4; the alias carries Phase 1 teaching truthfully.
 **Test (Phase 1):** weights 80/20 across two inference nodes split
 downstream throughput ≈ 80/20 (±10%) at low load.
 
-### 16.11 Prompt/KV cache toggle (Phase 3 — Inference fields, not a block)
+### 16.11 Prompt/KV cache toggle (Phase 3 - Inference fields, not a block)
 
 Fields on Inference (§16.4): `prefixCacheHitPct` (0), `cacheTtlSec` (300),
 `cacheReadMultiplier` (0.1), `cacheWriteMultiplier` (1.25),
 `minCacheableTokens` (0, hint: provider minimum, **unmeasured** here).
 Multipliers/TTL are Anthropic prompt-caching **list mechanics** (reads
 0.1×, 5-min writes 1.25×, 1-hour 2×; OpenAI "up to 95%" cached-input
-discount) — hint must name the provider; break-even after one reuse is
+discount) - hint must name the provider; break-even after one reuse is
 arithmetic from them. Effect: prefill term × `(1 − hit)` in both duration
 and cost counters. Context-stuffing scenario (same phase): Inference with
 large `promptTokens` + a Search-Index-free chain; behaviour effect is
-purely linear prefill cost + KV pressure — the U-shaped mid-context
+purely linear prefill cost + KV pressure - the U-shaped mid-context
 recall degradation (**measured**, 2023-era models) is learning-note text
 only, never a silent latency fudge. PagedAttention waste (60–80% → <4%)
 is likewise note + ladder text on the KV pool knob.
@@ -1142,16 +1142,16 @@ is likewise note + ladder text on the KV pool knob.
 Input screen and output check are the same kind placed twice on the
 canvas; the responding model never polices itself.
 
-**Config:** `attackSharePct` (1, hint: **assumption** — your traffic's
+**Config:** `attackSharePct` (1, hint: **assumption** - your traffic's
 abuse share); `detectionPct` (95, hint: **assumption**);
-`falsePositivePct` (4.0 — Llama Guard 3 English-response FPR 0.040
+`falsePositivePct` (4.0 - Llama Guard 3 English-response FPR 0.040
 **measured**; hint cites the other surfaces 0.174 search / 0.125 code);
-screen latency = passthru `serviceMs` preset 0, hint: "**unmeasured** —
+screen latency = passthru `serviceMs` preset 0, hint: "**unmeasured** -
 no sourced guardrail latency; set from your provider".
 
-**Behaviour:** ratelimiter/breaker pattern — traits `servesRequests:
+**Behaviour:** ratelimiter/breaker pattern - traits `servesRequests:
 false`, `pump: 'none'`, `observesOutcome: false`, `route` default `'all'`.
-`onAdmit` draws **two unconditional rolls** (`attackRoll`, `outcomeRoll` —
+`onAdmit` draws **two unconditional rolls** (`attackRoll`, `outcomeRoll` -
 always both, determinism §0): malicious iff `attackRoll < attackShare`;
 blocked iff malicious ∧ `outcomeRoll < detection` → `reject(...,'rejected')`
 (reuse the existing reason; blocked-vs-FP distinction lives in counters,
@@ -1173,7 +1173,7 @@ blocked as FP; measured FPR ≈ knob ±2pp at 10k requests.
 
 **Config:** `sampleRatePct` (10); `tokensPerEval` (1000, **assumption**);
 `judgeMsPerEval` (0 surcharge preset via `serviceMs` 0 + admit surcharge,
-hint **unmeasured**); `judgePricePer1M` (8 — Pinecone eval list price
+hint **unmeasured**); `judgePricePer1M` (8 - Pinecone eval list price
 $8 in / $15 out **measured**; single blended knob with the pair in hint).
 
 **Behaviour:** engine `serve` with wide preset (capacity 256, queue 256)
@@ -1182,7 +1182,7 @@ one unconditional roll; sampled iff `roll < sampleRate` →
 `addServiceDelay(judgeMsPerEval)`, book `scored` counter, `'serve'`
 otherwise too (slot released pre-downstream like db). `decorateStats`:
 `scoredRate`, `costRateUsd = scoredRate × tokensPerEval × judgePricePer1M / 1e6`
-(eval tokens bill at full price — the lesson). Limitation, stated in
+(eval tokens bill at full price - the lesson). Limitation, stated in
 learning text: inline scoring is modelled as delay + cost on sampled
 requests; true offline evals are the Cron → Queue → Worker → Inference
 pattern (§16.9 style), evaluator–optimizer loops ≥2× calls per task.
@@ -1196,7 +1196,7 @@ Spark: scored rate. **Tests:** sampleRate 10 at 1000 rps → scored ≈100/s
 
 **Config:** `sampleRatePct` (100); overhead = engine-serve surcharge like
 Evals, preset `serviceMs` 0, hint: "logging-callback overhead measured
-≈0 on a mock backend (LiteLLM) — set from your trace pipeline".
+≈0 on a mock backend (LiteLLM) - set from your trace pipeline".
 
 **Behaviour:** identical structure to Evals (§16.13) with
 `traces` counter and `traceRate` stat; wide preset capacity 4096.
@@ -1210,9 +1210,9 @@ OpenTelemetry GenAI attribute names go in learning text, not code.
 `orchestrator` → `service`, `tool-executor` → `worker`; registry +
 learning text only. Workflows-before-autonomy is the learning spine
 (chaining, routing, parallel, evaluator–optimizer, then ReAct-style loop
-with a hard iteration cap — the engine's 32-hop `depth` ceiling silently
+with a hard iteration cap - the engine's 32-hop `depth` ceiling silently
 bounds loops; say so). The quantitative display is learning text, not a
-fake stat: success ≈ `p^steps` **[derived]** — p=0.95, 10 steps ≈ 0.60,
+fake stat: success ≈ `p^steps` **[derived]** - p=0.95, 10 steps ≈ 0.60,
 20 steps ≈ 0.36. Tool-schema quality knob = learning text (better tool
 definitions removed whole error classes in Anthropic's SWE-bench work).
 Revisit a real `orchestrator` kind only when loop/step telemetry is
@@ -1223,7 +1223,7 @@ designed; do not ship display-only step knobs on the service alias.
 `semantic-cache` → `cache` alias (existing keyed/probabilistic model is
 the substrate; similarity threshold maps pedagogically to Keys held).
 Learning must warn: near-duplicate ≠ identical; GPTCache "10×/100×" is
-marketing, no production hit/false-hit rates sourced — ship qualitative
+marketing, no production hit/false-hit rates sourced - ship qualitative
 only. Fine-tuning Pipeline and Feature Store: **no registry entry** until
 an advanced module exists (CS336 assignment-scale projects; classical-ML
 comparison scenario). Model Registry: shrinks to config/version text in
@@ -1240,14 +1240,14 @@ advanced. `pnpm lint`, typecheck, `pnpm test`, production build green at
 each phase gate; desktop + narrow canvas inspected; keyboard/focus
 untouched by this spec (no new chrome).
 
-**Explicitly unmeasured — ship labelled, re-source before teaching:**
+**Explicitly unmeasured - ship labelled, re-source before teaching:**
 hosted-API $/1M ranges and provider TTFT/speed tables (Artificial
 Analysis / LMSYS), MLPerf Inference numbers, chunked-prefill quantified
 gains, embedding p95/tok/s, reranker ms/token-pair, ANN p95 at
 10M–100M vectors, guardrail latency, semantic-cache production rates,
 GPU-hour prices beyond the dated snapshots in §16.3.
 
-### 16.18 Extended catalogue — second-wave components (researched Dec 2026)
+### 16.18 Extended catalogue - second-wave components (researched Dec 2026)
 
 Thirty-six further candidates were evaluated against the same discipline
 as §16.2 (full notes: `research_notes/Applied AI components and learning/extended_serving.md`,
@@ -1297,7 +1297,7 @@ capstone (maps to Phases 1 / 2 / 1-knobs / 4 / 5 in §16.17).
 | Model registry / catalog | Alias + pin knob | S3-lite / S5 | db+objectstore pattern; Inference `modelVersionPin` |
 | Data labelling queue | Composition preset | S4 | Queue + Human Review Queue kind (§16.18.3) |
 
-**Cross-cutting prerequisite — a true fan-out edge.** Edge `weight` today
+**Cross-cutting prerequisite - a true fan-out edge.** Edge `weight` today
 *selects* a share of traffic for `route:'one'` kinds; it never multiplies a
 request. Six candidates need one-to-many detached copies with independent
 outcomes (HyDE multi-query, per-claim citation checks, shadow traffic,
@@ -1305,28 +1305,28 @@ STT chunking, GraphRAG map-reduce, translation 1→N). Precedent exists in
 `transcoder.renditions` (detached emits per job). Implementable primitive,
 Phase 4, no engine edit: a behaviour-level helper in `behaviour-ai.ts`
 (working name `fanoutDetached`) that, on service completion, emits one
-detached copy per configured output count/edge — pubsub/transcoder
-pattern — while the parent resolves on its own result. Until it lands,
+detached copy per configured output count/edge - pubsub/transcoder
+pattern - while the parent resolves on its own result. Until it lands,
 those candidates ship as presets whose fan-out count is a *cost/latency
 model* on the parent kind, labelled as such, never as silent topology.
 
 #### 16.18.1 Own-block components (deep specs)
 
-**PII Redaction — `pii-redaction` → new kind `redactor` (S3, Phase 1-knobs wave).**
+**PII Redaction - `pii-redaction` → new kind `redactor` (S3, Phase 1-knobs wave).**
 Registry: name "PII Redaction", category **AI Infrastructure**, icon
 `Fingerprint` (add lucide import + `ICONS`), configSchema `generic`,
 kind label `PII REDACTOR`. Unlike Guardrails (pass/block), this kind
 *transforms*: the request always proceeds; what leaves differs.
-Config: `entitiesPerRequest` (2, **assumption** — let the learner set
-their corpus density); `detectionRecallPct` (90, **assumption** — no
+Config: `entitiesPerRequest` (2, **assumption** - let the learner set
+their corpus density); `detectionRecallPct` (90, **assumption** - no
 published Presidio recall; docs give F2 guidance only);
 `overRedactPct` (5, **assumption**); `msPerToken` (0.01 surcharge,
 **unmeasured**, hint says so); `vaultEnabled` select on|off (pseudonymised
-tokens instead of masking — side-edge to a Cache preset in topology text).
+tokens instead of masking - side-edge to a Cache preset in topology text).
 Behaviour: engine `serve` (capacity 64, queue 512, `serviceMs` 0);
 `onAdmit` draws two unconditional rolls. Sim modelling choice (labelled
 in the inspector): draw `entityRoll`, leak iff
-`entityRoll < clamp01(entitiesPerRequest/10) × (1 − recall)` — the
+`entityRoll < clamp01(entitiesPerRequest/10) × (1 − recall)` - the
 honest output is the measured `leakRate` counter, not the formula; draw
 `fpRoll`, over-redact iff `fpRoll < overRedactPct/100` (both counters
 only; the request itself is never rejected by this kind). Surcharge
@@ -1334,7 +1334,7 @@ only; the request itself is never rejected by this kind). Surcharge
 `promptTokens`-style knob, default 500, reuse Inference naming).
 `decorateStats`: `leakRate` (leaked ÷ passed), `redactedRate`,
 `overRedactRate`. Placements taught identically: pre-ingestion,
-pre-LLM egress, pre-logging — same kind, three wires.
+pre-LLM egress, pre-logging - same kind, three wires.
 Readout: primary leak % ("leak"), beside it redacted/s and over-redact %;
 spark leak; meter = surcharge occupancy (held share via slots).
 Learning seed: "Redaction trades leaks against over-redaction; the knob
@@ -1342,41 +1342,41 @@ pair (recall, over-redact) is the whole design." Tests: recall 0 →
 every entity-bearing request leaks; recall 100 + overRedact 0 → leak 0;
 measured leakRate tracks knob ±2pp at 10k requests.
 
-**Human-in-the-Loop Review Queue — `human-review` → new kind `reviewqueue` (S4, Phase 4).**
+**Human-in-the-Loop Review Queue - `human-review` → new kind `reviewqueue` (S4, Phase 4).**
 Registry: name "Human Review Queue", category **Messaging**, icon
-`UserCheck`, kind label `HUMAN REVIEW` (11 chars — fits). Why its own
+`UserCheck`, kind label `HUMAN REVIEW` (11 chars - fits). Why its own
 kind and not a Worker preset: the resource is people with indefinite
 waits (LangGraph interrupts checkpoint and wait indefinitely; resume
-replays the node — idempotency is the lesson), so timeout/escalation
+replays the node - idempotency is the lesson), so timeout/escalation
 semantics differ from machine jobs.
 Config: `reviewers` (slots/instance via existing capacity×instances;
-preset capacity 5 — hint: Langfuse judge concurrency default 5 is
+preset capacity 5 - hint: Langfuse judge concurrency default 5 is
 **vendor-stated** for machine judges, humans are yours to set);
-`reviewSec` (120, **assumption/unmeasured** — no sourced human review
-time exists); `escalateAfterSec` (0 = never — indefinite is the default
+`reviewSec` (120, **assumption/unmeasured** - no sourced human review
+time exists); `escalateAfterSec` (0 = never - indefinite is the default
 lesson); `accuracyPct` (98, **assumption**, display/stat only Phase 4).
 Behaviour: worker discipline clone (`pullsFromQueues: true`,
-`pump: 'sources'`, blocks on downstream) in `behaviour-ai.ts` — reuse
+`pump: 'sources'`, blocks on downstream) in `behaviour-ai.ts` - reuse
 Worker pull mechanics exactly; difference is policy: queued items never
 expire except via `escalateAfterSec` (wake-timer rejection reusing
 `'acquire-timeout'`), and `decorateStats` publishes queue wait from
 source-queue `enterMs`. Staffing law in learning text (Little):
 `reviewers ≥ λ_flag × E[review_time]`.
-Readout: primary backlog waiting (source-queue depth, worker pattern) —
+Readout: primary backlog waiting (source-queue depth, worker pattern) -
 survives glance tier as the only honest headline; beside it reviewed/s
 and busy %; spark backlog.
 Tests: reviewers 1 × reviewSec 60 at 0.05/s flags → backlog grows
 linearly; escalateAfterSec fires rejections at the deadline; crash
 loses nothing queued (source queue survives, §9).
 
-**Fine-tuning Pipeline — `fine-tuning` → new kind `finetune` (S5, Phase 5, palette-gated advanced).**
+**Fine-tuning Pipeline - `fine-tuning` → new kind `finetune` (S5, Phase 5, palette-gated advanced).**
 Registry: name "Fine-tuning", category **AI Infrastructure**, icon
-`GraduationCap` (already imported for the learn UI — add to `ICONS`),
+`GraduationCap` (already imported for the learn UI - add to `ICONS`),
 kind label `FINE-TUNE`, `stage: 'advanced'` (§16.19 gating).
 Job-level, not request-level: behaves like Transcoder (pulls jobs,
 detached outputs). Config: `gpuSlots` (capacity preset 2);
 `trainingTokens` (10,000,000); `epochs` (3); `tokPerSecPerGpu` (20,000,
-**assumption** — set from your trainer); `pricePer1MTokens` (0 = unpriced;
+**assumption** - set from your trainer); `pricePer1MTokens` (0 = unpriced;
 hint: OpenAI historical fine-tune $3–25/1M tokens **measured**, closed to
 new users); `checkpointEveryFrac` (0.25 → detached checkpoint emits to
 Object Storage via transcoder-style `emitDetached`).
@@ -1385,22 +1385,22 @@ Behaviour: `pullsFromQueues`, blocks; on start compute
 via `addServiceDelay` over `serviceMs` 0; drain books
 `costUsd = tokens×epochs×price/1e6` counter and `jobsDone`.
 `decorateStats`: `costPerRunUsd`, and learning-only stat
-`inferencePremiumPct` = 50 (fine-tuned gpt-4.1 inference 1.5× base —
+`inferencePremiumPct` = 50 (fine-tuned gpt-4.1 inference 1.5× base -
 **measured** list ratio, display). Worked: 10M×3ep at $3–25/1M = $90–750/run (**derived** from measured band).
 Readout: primary in-flight jobs ("training"); beside it $/run estimate
 and jobs/hr; spark in-flight (transcoder pattern).
-Learning seed: "A fine-tune is a billed training job plus an eval gate —
+Learning seed: "A fine-tune is a billed training job plus an eval gate -
 the gateway at inference time charges 1.5× for the result."
 Tests: doubling epochs doubles jobMs; cost counter matches formula;
 checkpoints emitted = 1/frac per job.
 
-**GraphRAG (global) — own kind, DEFERRED until fan-out primitive (§16.18.1 prerequisite).**
+**GraphRAG (global) - own kind, DEFERRED until fan-out primitive (§16.18.1 prerequisite).**
 Do not build in Phase 4. Sketch for Phase 5: indexing is a map-reduce
 job (worker fan-out over chunks → community summarisation) modelled as
 Transcoder-like detached fan-out; per-query the global mode reads
 summaries for ~2.6% of corpus tokens vs 73.5% local (**measured**
 arXiv:2404.16130 ratios on a ~1M-token podcast corpus; indexing
-281 min there is config-bound — teach the *ratio*, never the minutes).
+281 min there is config-bound - teach the *ratio*, never the minutes).
 Local KG supervision ships now as a preset: `graphdb` (traversal
 `serviceMs × 3^(depth−1)`, an ArchFlow modelling choice) + `vectordb`.
 
@@ -1411,43 +1411,43 @@ Phase 1–4 additions to already-specified kinds; topology mapping blocks
 follow the §16.1 pattern (inspector unit → vendor unit).
 
 - **Prompt version pin** (Inference, S3): `promptVersion` text/select
-  (default `@latest`); `promptCacheTtlSec` (60 — Langfuse **vendor-stated**
+  (default `@latest`); `promptCacheTtlSec` (60 - Langfuse **vendor-stated**
   default; uncached fetch mean 39 ms / p99 69 ms **measured** on their
   cloud, 1,000 runs). Behaviour effect: on cache miss add
   `promptFetchMs` surcharge knob (default 39, hint = that measurement +
   "your SDK may differ"); rollback propagation ≤ TTL is learning text +
   a `staleServes` counter (requests served past a version flip within TTL).
 - **Spend cap** (AI Gateway/`apigateway`, S3): `budgetUsdPerWindow` (0 =
-  off), `budgetWindowSec` (3600), `flushIntervalSec` (60 — LiteLLM
+  off), `budgetWindowSec` (3600), `flushIntervalSec` (60 - LiteLLM
   **vendor-stated**; exceed = HTTP 422 there). Behaviour: ext dollar
-  bucket — pre-check estimated request cost (price knobs; inert when
+  bucket - pre-check estimated request cost (price knobs; inert when
   unpriced, say so), post-deduct actual **once per request** in
   `onDownstreamResult` (on success, or on the final attempt where
-  attempt ≥ retries — never per attempt, or retries double-charge; the
+  attempt ≥ retries - never per attempt, or retries double-charge; the
   patch also sets `observesOutcome: true` on apigateway so the hook is
   guaranteed per attempt); strictest scope wins (global < key < user is
-  learning text — one bucket in sim). Overshoot is the lesson:
+  learning text - one bucket in sim). Overshoot is the lesson:
   worst case ≈ `rps × flushInterval × $/request` (**derived**; $60 at
   100 rps × $0.01). Reject reason reuse `'rejected'`, counter
-  `budgetRejectRate`. This is a patch to the apigateway behaviour —
+  `budgetRejectRate`. This is a patch to the apigateway behaviour -
   inventory it (§16.1 step 3).
 - **Abuse bands** (AI Gateway, S3): `abuseBlockAbovePct` (90),
   `abuseChallengeAbovePct` (50) on a 0–1 score roll (reCAPTCHA v3 shape:
-  score 0–1, token TTL 2 min — **vendor-stated**; default threshold 0.5
+  score 0–1, token TTL 2 min - **vendor-stated**; default threshold 0.5
   there). Bands: allow / challenge (add `challengeMs` surcharge knob,
   **unmeasured**) / block (`'rejected'`). Roll unconditional; score
-  distribution itself is **unmeasured** — uniform roll, labelled.
+  distribution itself is **unmeasured** - uniform roll, labelled.
 - **Drift monitor mode** (Evals, S3–S4): `mode` select inline|deferred.
   Deferred = sampling gate pass-through into Queue → judge Worker pool →
   Learning stat is `driftScore` display from Evidently **library
   defaults** (KS χ² p<0.05 ≤1k rows; Wasserstein/JS ≥0.1 >1k; drift when
-  ≥50% columns drift — encode as labelled defaults, not measurements).
+  ≥50% columns drift - encode as labelled defaults, not measurements).
   Judge economics taught with numbers: $/day = traces × sample% × $/eval
   (100k × 1% × $0.05 = $50/day, **derived**); 5 concurrent × 3 s ≈
   6,000 evals/hr ceiling (**derived** from vendor-stated concurrency);
   margin of error ±9.8 pts @n=100 → ±3.1 @n=1,000 (**derived** stats).
 - **Model version pin** (Inference, S3-lite): `modelVersionPin` text
-  (`@champion` default); same pointer-flip pattern as prompt pin —
+  (`@champion` default); same pointer-flip pattern as prompt pin -
   teach once, apply twice. Full registry remains a db+objectstore
   composition (S5), no kind.
 - **Streaming** (Inference, S1): `streamOutput` bool. Effect is
@@ -1460,7 +1460,7 @@ follow the §16.1 pattern (inspector unit → vendor unit).
 - **Batch pricing** (Inference, S2): `pricingMode` interactive|batch;
   batch multiplies cost counters ×0.5 (**measured** OpenAI + Anthropic
   docs, both) and replaces TTFT display with completion-window stat
-  (`deadlineHours` knob, default 24 — **measured** expiry; Anthropic
+  (`deadlineHours` knob, default 24 - **measured** expiry; Anthropic
   "most <1h" is vendor-stated). Latency itself unchanged (queue owns it).
 - **Tensor-parallel fit** (Inference, S5): `gpusPerReplica` select
   1|2|4|8. Substrate adds `gpuMemGiB` per tier (A100/H100 = 80).
@@ -1468,19 +1468,19 @@ follow the §16.1 pattern (inspector unit → vendor unit).
   `weightBytes ≤ gpuMem × gpus` and headroom after KV reserve; TP also
   divides per-GPU KV need in Phase B scheduler (per-rank KV independence).
   No latency fudge in Phase A. (Derived reference only: TP8 prefill
-  all-reduce ≈3.76 GB/GPU/step — do not encode without a link model.)
+  all-reduce ≈3.76 GB/GPU/step - do not encode without a link model.)
 - **Disaggregation flag** (Inference, S5): `phase` select
   colocated|prefill|decode on two wired nodes; prefill node's completion
   hands to decode node with a transfer surcharge at decode admission
   `kvBytes(promptTokens) / interconnectGBs` (`interconnectGBs` knob
-  default 100, hint: **assumption** — 8B/4k ≈ 0.5 GiB ≈ 5.4 ms at that
+  default 100, hint: **assumption** - 8B/4k ≈ 0.5 GiB ≈ 5.4 ms at that
   rate, **derived**). DistServe 7.4×/12.6×, Splitwise 1.4× @ −20% cost
-  are **measured paper claims** — scenario/learning text only.
+  are **measured paper claims** - scenario/learning text only.
 - **Structured output** (Inference, S2): `enforceSchema` bool.
   Constrained decoding guarantees schema adherence on supported schemas
-  (**vendor claim**); first-request compile latency is **unmeasured** —
+  (**vendor claim**); first-request compile latency is **unmeasured** -
   encode zero delta, hint says so. Citations + structured outputs = hard
-  400 at Anthropic (**measured** behaviour) — learning text. Optional
+  400 at Anthropic (**measured** behaviour) - learning text. Optional
   validate-retry is a preset loop, not part of the toggle.
 - **Vision sizing** (Inference, S5 deferred): `imageCount`,
   `imageWidthPx`, `imageHeightPx` default 0. Visual tokens billed into
@@ -1488,12 +1488,12 @@ follow the §16.1 pattern (inspector unit → vendor unit).
   `ceil(w/28)×ceil(h/28)`, caps 1,568 / 4,784 px-edge tiers; OpenAI
   `85 + 170×tiles`. Worked: 1000×1000 ≈ 1,296 tokens (**derived**,
   matches vendor example). Effect: promptTokens += visual tokens at
-  admission; nothing else changes — that is the honest model.
+  admission; nothing else changes - that is the honest model.
 - **STT/TTS sizing** (Inference presets, S5 deferred): service time
   scales with duration/chars instead of tokens. Prices (**measured**
   list): transcription $0.003–0.006/min batch, $0.017/min live; 25 MB
   file cap → chunk fan-out (needs §16.18 prerequisite); TTS $15/$30 per
-  1M chars (tts-1/hd). Real-time factor / speaking rate **unmeasured** —
+  1M chars (tts-1/hd). Real-time factor / speaking rate **unmeasured** -
   `audioSecPerReq` / `charsPerReq` knobs with learner-set rates.
 
 #### 16.18.3 Presets and compositions (scenario wiring, no new kinds)
@@ -1504,20 +1504,20 @@ are learning-text or stat-model inputs, never silent engine constants.
 - **Query rewriting / HyDE** (S2-late): Inference (rewrite) → fan-out M →
   Retriever. HyDE **measured** (arXiv:2212.10496, DL19): nDCG@10
   44.5 → 61.3, recall@1k 74.6 → 88.0 (Contriever; generator-size effect
-  Flan-T5-11B 48.9 vs GPT-175B 61.3 — model size is a knob with teeth).
-  RAG-Fusion wall-time 1.77× is a single deployment (n=10) — label it
+  Flan-T5-11B 48.9 vs GPT-175B 61.3 - model size is a knob with teeth).
+  RAG-Fusion wall-time 1.77× is a single deployment (n=10) - label it
   single-case. Production p95 for rewriting **unmeasured**.
 - **Parent–child retrieval** (S2): Ingestion config (parent 2048 /
-  child 512 / grandchild 128 tokens — LlamaIndex **measured** example
+  child 512 / grandchild 128 tokens - LlamaIndex **measured** example
   defaults) + parents in `database`; honest verdict in learning text:
-  pairwise preference 0.525, correctness 4.267 vs 4.208 flat — roughly
+  pairwise preference 0.525, correctness 4.267 vs 4.208 flat - roughly
   even, not a universal win.
 - **Corrective/Self-RAG** (S4): Orchestrator pattern + evaluator
   `service`. CRAG **measured** (arXiv:2401.15884): evaluator accuracy
   84.3% vs ChatGPT 58.0% on PopQA; 52.8 → CRAG 59.8 → Self-CRAG 61.8;
-  generation-only 0.363 s → 0.512 s (retrieval excluded — say so).
+  generation-only 0.363 s → 0.512 s (retrieval excluded - say so).
   Self-RAG as Inference mode knobs: retrieval threshold 0.2, beam 2,
-  top-5 (its **measured config** values — cite as config, not results).
+  top-5 (its **measured config** values - cite as config, not results).
 - **Citation checking** (S3): Guardrails/Evals preset; per-claim fan-out
   (needs prerequisite). Motivation **measured** (ALCE, arXiv:2305.14627):
   best models lack complete citation support ~50% of the time on ELI5.
@@ -1526,7 +1526,7 @@ are learning-text or stat-model inputs, never silent engine constants.
   `vectordb`+`database` + background `worker` writes. Learning numbers:
   MemGPT DMR 32.1% → 92.5% with tiered memory (**measured**, paper);
   Mem0 +26% relative / p95 1.44 s vs ~17 s full-context is
-  **vendor-authored** on a LOCOMO subset — label authorship.
+  **vendor-authored** on a LOCOMO subset - label authorship.
 - **Sandbox tool** (S4): Tool Executor preset on `serverless`/`worker`
   with hard caps. **Measured** vendor limits: Anthropic 5 GiB RAM /
   1 CPU / 90 s per cell / $0.05/container-hr after free allotment;
@@ -1540,7 +1540,7 @@ are learning-text or stat-model inputs, never silent engine constants.
   expected outputs. Response rates **unmeasured** (scenario slider).
 - **Labelling queue** (S4): message-queue → Human Review Queue kind
   (§16.18.1) with `redundancyK` annotators/item; agreement κ is a
-  display stat only (no engine truth) — feeds datasets + judge calibration.
+  display stat only (no engine truth) - feeds datasets + judge calibration.
 - **Dataset versioning** (S3-late): knob-level learning on db/object-
   storage; delta-vs-snapshot example **derived** (pure data, indexes
   excluded): 100k docs × 2 KB × 30 versions @1% churn ≈ 0.06 GB delta
@@ -1554,7 +1554,7 @@ are learning-text or stat-model inputs, never silent engine constants.
   Evals gate + Cron promote/abort recipe (Argo-style 10% → pause → 20%
   **vendor-stated** exemplar). Sample-size lesson (**derived**):
   Δ=1pt @ p=0.10 needs ≈14,700/arm (z=1.96/0.84) ⇒ the 1% canary arm at
-  10 rps offered fills in ≈1.7 days (the bottleneck arm) —
+  10 rps offered fills in ≈1.7 days (the bottleneck arm) -
   "why canaries feel inconclusive" is the teaching point. Shadow
   (discarded-response copy) is **deferred** (§16.18.4).
 - **GPU autoscaler** (S3): existing `autoscaler` beside Inference;
@@ -1565,7 +1565,7 @@ are learning-text or stat-model inputs, never silent engine constants.
 #### 16.18.4 Deferred pending prerequisites (explicit, not silent)
 
 - **Shadow traffic**: needs detached fan-out (one real call + one
-  discarded copy) — inline fan-out joins would fail the real request
+  discarded copy) - inline fan-out joins would fail the real request
   when the shadow target fails. Unblocks with the §16.18 prerequisite.
 - **KV-cache-aware router scorer**: Phase 4 ships registry alias
   `kv-router` → `lb` (least-loaded picker + learning text: a prefix hit
@@ -1574,7 +1574,7 @@ are learning-text or stat-model inputs, never silent engine constants.
   but baseline-dependent). A true scorer needs an inventoried engine
   patch: extend `BehaviourCtx` with a scored-pick hook + prefix-residency
   map fed by the router's `onDownstreamResult`. Phase 5, with patch
-  inventory entry — not before.
+  inventory entry - not before.
 - **Feature Store**: S5 classical-ML-vs-LLM comparison scenario only.
   Feast's own guidance: pure-LLM apps without features need none;
   feature latency **unmeasured**. No palette entry.
@@ -1590,12 +1590,12 @@ mid-number); two secondary cells anchored to opposite edges; one
 full-width load meter with warn tick; a four-column stats footer
 (utilisation / queue / p95 / throughput) in the drawer; area-filled
 sparkline with endpoint dot. Below 70% zoom the same card degrades to
-glance tiers (chip+name+primary+meter, then name+primary only) — so the
+glance tiers (chip+name+primary+meter, then name+primary only) - so the
 **primary readout is the component's identity at small zoom and must be
 one short figure or word** (budget: about as long as "23ms" or "3/5").
 Identity is glyph + kind label only: no per-kind color is added for any
 wave-2 kind, color on canvas remains state (selection, health, faults,
-traffic outcomes). Typography and tokens unchanged — Geist/UI scale,
+traffic outcomes). Typography and tokens unchanged - Geist/UI scale,
 tabular numbers, semantic tokens, both themes.
 
 **Per-kind UI decisions** (library = palette entry; canvas = vendor
@@ -1614,14 +1614,14 @@ primitives only):
 | Semantic Cache (alias) | Own entry, advanced | Caching | `Gauge` (reuse) | shares `CACHE` | = cache readout (hit / p99 / served) | miss rate (existing) |
 
 Alias honesty: on canvas an alias card is indistinguishable from its
-host kind except the user-named label — differentiation lives in the
+host kind except the user-named label - differentiation lives in the
 library, inspector learning text, and kind label of the *host*. Do not
 fake distinct glyphs for aliases; the teaching point is "same machine,
 different job".
 
 **Knobs/toggles appear only in the inspector** (Configuration section,
 existing `NumberField`/`SelectField` primitives with hint text carrying
-source/date/unmeasured labels — the hint is where provenance lives, not
+source/date/unmeasured labels - the hint is where provenance lives, not
 the canvas). Card-visible exceptions, each deliberate:
 - Inference `streamOutput` on → primary readout swaps total→TTFT
   ("first token"); both figures remain in the drawer stats (§16.18.2).
@@ -1637,18 +1637,18 @@ the canvas). Card-visible exceptions, each deliberate:
 **Strip kinds:** none of wave 2. The per-unit strip band stays reserved
 for shard/replica/broker-style multi-unit kinds; review queue and
 fine-tuning keep the secondary row (their a/b cells above) rather than
-drawing per-reviewer/per-GPU strips — strips are for units you compare,
+drawing per-reviewer/per-GPU strips - strips are for units you compare,
 and these are pools you size.
 
 **Advanced gating (new, minimal):** add optional
 `stage?: "core" | "later" | "advanced"` to `ComponentDefinition`
 (`src/lib/domain.ts`) + registry entries; library renders an 11px
 uppercase `ADVANCED` `SurfaceLabel` beside the name for `advanced`
-(text style only, no color, no lock — a learner may place it today and
+(text style only, no color, no lock - a learner may place it today and
 read why they shouldn't yet). Marks: Fine-tuning, Semantic Cache,
 KV Router. Everything else wave-2 defaults to core/later unmarked.
 This is the only schema addition wave 2 needs; categories are **not**
-extended — the nine existing `registryCategories` cover all placements
+extended - the nine existing `registryCategories` cover all placements
 above (Human Review in Messaging beside Queue/Worker is intentional:
 it is staffed infrastructure, not a model).
 
@@ -1656,7 +1656,7 @@ it is staffed infrastructure, not a model).
 first): Learning (what/why/behaviour/use-cases/pros/cons/performance/
 failure scenarios/real examples from registry `learning`) →
 Configuration (fields in §16.18.1) → Resources only where meaningful
-(redactor: latency/replicas ignored — say so in hint; reviewqueue:
+(redactor: latency/replicas ignored - say so in hint; reviewqueue:
 replicas = reviewer instances, latency field ignored in favour of
 `reviewSec`; finetune: replicas field ignored in favour of `gpuSlots`)
 → Last simulation (batch counters per §16.18.1 stats). Number stability
@@ -1665,11 +1665,11 @@ long labels ("over-redact") go in captions, never values.
 
 **Icon risk note:** lucide exports named above (`Fingerprint`,
 `UserCheck`, `Route`) must exist in the installed `lucide-react`
-version — a wrong name fails at compile via the `ICONS` import, which
+version - a wrong name fails at compile via the `ICONS` import, which
 is the safe failure mode; verify at implementation, fall back to `Box`
 rather than guessing twice. Canvas glyphs for new vendor kinds come
 from `nodeVisuals.ts` entries (§16.1 step 4) drawn in the same
-stroke/currentColor style — no filled or colored glyphs.
+stroke/currentColor style - no filled or colored glyphs.
 
 ### 16.20 Later-stage learning path (Steps 9–14)
 
@@ -1681,7 +1681,7 @@ identifiers verified in the research notes.
 
 | Step | Resource | Teaches | Unlocks |
 |---|---|---|---|
-| 9 | Ops wrapper, empirically: Langfuse pagination/judge docs (prompt fetch/TTL, judge concurrency — vendor-stated numbers in §16.18.2); LiteLLM benchmarks + budgets docs ([docs.litellm.ai](https://docs.litellm.ai/)); Evidently drift defaults (library defaults, §16.18.2) | Prompts as versioned config, dollars as a rate limit, drift as a monitored statistic, redaction vs blocking | Prompt pin, spend cap, abuse bands, Evals deferred/drift mode, **PII Redaction** |
+| 9 | Ops wrapper, empirically: Langfuse pagination/judge docs (prompt fetch/TTL, judge concurrency - vendor-stated numbers in §16.18.2); LiteLLM benchmarks + budgets docs ([docs.litellm.ai](https://docs.litellm.ai/)); Evidently drift defaults (library defaults, §16.18.2) | Prompts as versioned config, dollars as a rate limit, drift as a monitored statistic, redaction vs blocking | Prompt pin, spend cap, abuse bands, Evals deferred/drift mode, **PII Redaction** |
 | 10 | Advanced retrieval: HyDE ([arXiv:2212.10496](https://arxiv.org/abs/2212.10496)); RAG-Fusion ([arXiv:2402.03367](https://arxiv.org/abs/2402.03367)); CRAG ([arXiv:2401.15884](https://arxiv.org/abs/2401.15884)); ALCE citations ([arXiv:2305.14627](https://arxiv.org/abs/2305.14627)); LlamaIndex parent-child docs | Rewriting queries, correcting retrieval, verifying citations; every gain quoted with its baseline and n | Query-rewrite + corrective-RAG presets, citation checker preset, parent-child Ingestion config |
 | 11 | Agents with tools, memory, humans: MemGPT (tiered memory; DMR measured), LangGraph interrupt/checkpoint docs, Anthropic/OpenAI sandbox + web-search docs (Dec 2026 snapshots) | Tools are budgeted external calls; memory is tiered storage, not prompt stuffing; humans are a staffed queue with indefinite waits | **Human Review Queue**, session/long-term memory presets, sandbox + web tool presets |
 | 12 | Multimodality economics: vendor STT/TTS/vision pricing + token formulas (measured list, §16.18.2) | Non-text inputs are still tokens with a sizing formula | Inference vision toggle, STT/TTS presets (all deferred-module behaviour) |
@@ -1690,7 +1690,7 @@ identifiers verified in the research notes.
 
 Gate between stages is the same as before: a stage's blocks appear in
 the palette (or as presets) only when the previous stage's misconception
-is breakable on canvas — e.g. Step 10 presets are pointless until the
+is breakable on canvas - e.g. Step 10 presets are pointless until the
 5.7% → 1.9% ladder (Phase 2) can be reproduced, and Step 13's phase
 flag until TTFT/TPOT separation (Phase 0/1) is trusted.
 
@@ -1707,14 +1707,14 @@ These fall out of the shared mechanics; each is pinned by a scenario in
 - **Fan-out join.** Default routing calls *every* downstream in parallel and
   fails if any fails; latency is own-time + slowest child. Fan-out is for
   replication-style feeds downstream of stores, and for deliberately parallel
-  calls — it is not load balancing. Load balancing is the LB/gateway
+  calls - it is not load balancing. Load balancing is the LB/gateway
   single-pick kinds.
 - **Cache-aside multiplication.** Hit rates multiply across layers
   (CDN 0.92 × cache 0.8 ⇒ origin sees ~1.6%). Misses pay the full downstream
   path; hits cost only the cache’s own ~2–3ms lookup.
 - **Queue decoupling.** A queue breaks the slot-holding chain: producers see
   a ~1ms ack, consumers pull at their own pace, and overload becomes queue
-  depth (visible) instead of caller failures — until the buffer fills, when
+  depth (visible) instead of caller failures - until the buffer fills, when
   producers shed. Worker failures after ack are invisible to producers.
 - **Pull vs push.** Workers pull from wired queues by structure,
   oldest-first across queues; queue→worker edges are not request paths, so
@@ -1726,30 +1726,30 @@ These fall out of the shared mechanics; each is pinned by a scenario in
   Object store: bucket *before* slots (a shed request still burned its token).
   Cache: error rolls before the hit decision.
 - **Timeouts don’t cancel work.** A timed-out call keeps running abandoned,
-  holding its downstream slot — with retries this is retry amplification,
+  holding its downstream slot - with retries this is retry amplification,
   measurable as downstream attempts ≈ (1 + retries) × offered against a dead
   dependency, and bounded only by a breaker in front.
 - **Crash asymmetry.** Engine queues die instantly on crash; self-managed
   pools (db, replica) survive and drip through full service times,
   succeeding if healed in time. Planning for “crash = instant fail” is wrong
-  for half the catalog — the card’s queue depth after a crash tells you which
+  for half the catalog - the card’s queue depth after a crash tells you which
   kind you’re looking at.
 - **Proportions at the tiers.** Throughput ceilings compose as
   `instances × capacity / serviceMs` per tier, minus lock/queue terms:
   a chain is as fast as its slowest tier’s *effective* ceiling, where a
   blocking tier’s effective service time includes its downstream waits.
   Sizing one tier in isolation (more db instances against a lock-bound write
-  share, more server replicas against a saturated db) moves nothing — the
+  share, more server replicas against a saturated db) moves nothing - the
   bottleneck readout names the binding tier.
 
 ## Designing applied-AI components on this foundation
 
-The full build-ready specification — per-component config fields, vendor
+The full build-ready specification - per-component config fields, vendor
 behaviour mechanics, formulas with measured/derived/unmeasured labels,
-readouts, touchpoint checklist, and acceptance tests — is §16 above.
+readouts, touchpoint checklist, and acceptance tests - is §16 above.
 The one-line summary of that audit: the vendor already ships the
 `vectordb` mechanic, so Vector DB is knobs + learning; Inference needs
-genuinely new behaviour (prefill/decode under a KV-memory pool — the gamma
+genuinely new behaviour (prefill/decode under a KV-memory pool - the gamma
 service-time model cannot express the batching knee or the KV cliff);
 everything else is either a small new passthru/serve behaviour or an
 alias/composed pattern. Encode the sourced numbers, label the rest
@@ -1757,6 +1757,6 @@ unmeasured in the inspector rather than inventing constants.
 
 **Design rule that fell out of this audit:** new behavior belongs in the
 vendor behavior modules (upstream-style, deterministic, config-driven) behind
-the same `buildTopology` mapping — never in Archflow-side adjustments to
+the same `buildTopology` mapping - never in Archflow-side adjustments to
 numbers after the fact. Every number on a card should trace to a snapshot or
 tally field (see `docs/SIMULATION.md`).

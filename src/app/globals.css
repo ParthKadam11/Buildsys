@@ -1154,7 +1154,7 @@ kbd,
 /* At rest the description wraps to two lines (the text is the content).
    Hover must never resize the row box: shrinking padding/height on hover
    moves the row's bottom edge out from under the pointer, which drops
-   hover, which re-expands the row — a flicker loop. So the desc gets a
+   hover, which re-expands the row - a flicker loop. So the desc gets a
    fixed two-line box (uniform rows, clamp switches inside it), and hover
    animates only compositor properties: background/border on the row,
    opacity + scale on the + indicator at the trailing edge. */
@@ -1171,7 +1171,7 @@ kbd,
 /* The row itself is the design-system button (a native <button>): the whole
    surface adds on click/Enter and drags onto the canvas. The trailing +
    lives in flow as a small bordered indicator square (control radius,
-   surface fill) — always occupying its slot, so hover animates only
+   surface fill) - always occupying its slot, so hover animates only
    opacity/transform/background and can never move layout. Hovering the
    indicator itself fills it primary; pressing the row settles it to 0.88. */
 .library-add-indicator {
@@ -1805,7 +1805,7 @@ kbd,
   text-transform: uppercase;
 }
 
-/* Three clusters — load control, live metrics, transport controls — read as
+/* Three clusters - load control, live metrics, transport controls - read as
    groups by space first (12px between, 6px within a cluster) and one hairline
    each, never a box inside the pill. */
 .transport-load-cluster { display: flex; flex: 0 1 auto; min-width: 0; align-items: center; gap: 12px; }
@@ -1910,7 +1910,7 @@ kbd,
 }
 
 /* Metrics read as five stacked label-over-value stats (the canvas drawer
-   footer pattern), separated by space alone — no inset box inside the pill. */
+   footer pattern), separated by space alone - no inset box inside the pill. */
 .transport-metrics {
   display: flex;
   flex: 0 0 auto;
@@ -2033,7 +2033,7 @@ kbd,
   width: min(var(--lib-w, 264px), 80vw);
   /* The library aside is itself the floating card (inset top/bottom define
      its height). .side-panel's height:100% would stretch it a full viewport
-     height from its top offset and clip the bottom — the inspector avoids
+     height from its top offset and clip the bottom - the inspector avoids
      this by wrapping its panel inside the floating card. Match that. */
   height: auto;
 }

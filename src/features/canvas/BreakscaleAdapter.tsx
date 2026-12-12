@@ -5,7 +5,7 @@
  *
  * The canvas itself (rendering, pan/zoom, selection, connectors, traffic
  * dots, minimap, node cards) is BreakScale's, vendored under
- * `src/vendor/breakscale/` (MIT — see `src/vendor/breakscale/LICENSE`).
+ * `src/vendor/breakscale/` (MIT - see `src/vendor/breakscale/LICENSE`).
  * This file is the only seam: it maps our registry document to their
  * Topology, drives their Engine hot-swapped via setTopology (which
  * preserves runtime state across edits), and forwards gestures back as

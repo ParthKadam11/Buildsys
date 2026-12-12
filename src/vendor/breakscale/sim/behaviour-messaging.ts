@@ -844,7 +844,7 @@ const apigateway: ComponentBehaviour = {
     return 'serve';
   },
 
-  /* Archflow patch: deduct once — success, or failure on the final attempt. */
+  /* Archflow patch: deduct once - success, or failure on the final attempt. */
   onDownstreamResult(ctx, state, req, ok) {
     const cost = Math.max(0, state.config.requestCostUsd ?? 0);
     if (!(cost > 0)) return;

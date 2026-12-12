@@ -27,7 +27,7 @@ const geistMono = localFont({
 });
 
 export const metadata: Metadata = {
-  title: "Archflow — Build systems to understand them",
+  title: "Archflow - Build systems to understand them",
   description: "Learn system design by building systems, not just reading about them.",
 };
 

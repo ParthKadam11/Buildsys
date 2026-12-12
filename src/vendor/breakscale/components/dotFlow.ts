@@ -4,7 +4,7 @@
  *
  * WHAT A DOT MEANS. A busier wire carries more dots (see dotRate) and they
  * travel a little faster on screen, so wires can be ranked by eye; the exact
- * rate is the wire's label. Speed tracks throughput only, never latency —
+ * rate is the wire's label. Speed tracks throughput only, never latency -
  * drawing latency as speed would invent a picture the engine never measured.
  * Colour and the way a dot ends its trip are the measured part: they come
  * from the engine's per-edge outcome tally.

@@ -24,7 +24,7 @@
 }
 
 /* Archflow patch: chapter headings inside the single ordered list. A
-   beginner reads top to bottom — Foundations first, then Applied AI —
+   beginner reads top to bottom - Foundations first, then Applied AI -
    with no tab choice to make before starting. */
 .lp-chapter {
   display: flex;

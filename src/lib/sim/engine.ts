@@ -7,7 +7,7 @@ import { buildTopology, OUR_TO_THEIRS } from "./topology";
 /**
  * Batch simulation: the vendored BreakScale engine run headlessly to
  * completion. This replaces Archflow's original hand-rolled engine, whose
- * queueing/cache/async semantics had drifted from the live canvas — batch
+ * queueing/cache/async semantics had drifted from the live canvas - batch
  * and live now run the identical engine through the identical topology
  * builder, so the same document, seed and settings give the same numbers.
  *
@@ -196,7 +196,7 @@ export function simulateArchitecture(document: WorkspaceDocument, options: Simul
   }
 
   // Every per-node number below is the vendor snapshot's own measurement at
-  // the end of the run — no sampling, occupancy math, or other derivations
+  // the end of the run - no sampling, occupancy math, or other derivations
   // on the Archflow side.
   const nodes: NodeSimStats[] = document.nodes.map((node) => {
     const st = finalSnap.nodes[node.id];

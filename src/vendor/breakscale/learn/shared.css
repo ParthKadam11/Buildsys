@@ -75,7 +75,7 @@
    -------------------------------------------------------------------------- */
 
 /* A panel is a single surface. It may contain rows. A row may not contain
-   another bordered box — one nesting level, maximum.
+   another bordered box - one nesting level, maximum.
 
    BOUNDARY RULE for the whole system:
      - whitespace         is the default separator. Try it first.
@@ -155,7 +155,7 @@
 }
 
 /* Explanatory prose. This app teaches, so help text is a first-class element
-   with a real measure limit and open leading — not a cramped afterthought. */
+   with a real measure limit and open leading - not a cramped afterthought. */
 .prose {
   font-size: var(--fs-sm);
   font-weight: var(--fw-body);
@@ -206,7 +206,7 @@
 }
 
 /* A unit suffix rides at the dim step beside its value, never at the value's
-   size — that is what keeps "1.2 k/s" from reading as two competing numbers. */
+   size - that is what keeps "1.2 k/s" from reading as two competing numbers. */
 .unit {
   font-size: var(--fs-sm);
   font-weight: var(--fw-body);
@@ -215,11 +215,11 @@
 }
 
 /* ==========================================================================
-   Kind identity mapping — the SOLE owner of kind -> colour.
+   Kind identity mapping - the SOLE owner of kind -> colour.
 
    Any element carrying [data-kind] resolves that kind's four role tokens
-   into four locals. Everything downstream — the canvas node and all its
-   states, the palette chip, the inspector header — is then written against
+   into four locals. Everything downstream - the canvas node and all its
+   states, the palette chip, the inspector header - is then written against
    --k-fill / --k-line / --k-stroke / --k-ink and is completely kind-
    agnostic.
 
@@ -471,7 +471,7 @@
 }
 
 /* Status modifiers. Applied to the number itself, never to its container.
-   At 'ok' nothing is coloured — a healthy screen is entirely neutral, which
+   At 'ok' nothing is coloured - a healthy screen is entirely neutral, which
    is what gives --warn and --danger their meaning when they do appear.
 
    These set a CUSTOM PROPERTY as well as `color`, and every typographic
@@ -479,7 +479,7 @@
    <its default>)`. That indirection is the whole point: a status class and
    a primitive like .row-v are both single class selectors, so whichever is
    written later in the file wins the cascade. Setting `color` alone meant
-   `.row-v.is-danger` silently rendered in plain --text — the one moment the
+   `.row-v.is-danger` silently rendered in plain --text - the one moment the
    UI must shout, it whispered. A custom property is not subject to that
    race: it flows to the descendant regardless of rule order, so the fix
    cannot rot the next time a primitive is added below this block. */
@@ -549,7 +549,7 @@
 }
 
 /* --------------------------------------------------------------------------
-   Buttons — sole definition. Do not re-declare .btn in a component file.
+   Buttons - sole definition. Do not re-declare .btn in a component file.
 
    SIZING. Default height 36px, comfortably above the 32px floor. Primary
    actions use .btn-lg at 44px. Icon-only buttons are square at 36px so the
@@ -610,7 +610,7 @@
   box-shadow: 0 0 0 4px var(--accent-ring);
 }
 
-/* Primary. At most one is visible at a time. 44px tall — this is the action
+/* Primary. At most one is visible at a time. 44px tall - this is the action
    the student is meant to take. */
 .btn-primary {
   background: var(--accent);
@@ -640,7 +640,7 @@
   background: var(--surface);
 }
 
-/* Ghost. No surface and no outline until hovered — for dense toolbars where
+/* Ghost. No surface and no outline until hovered - for dense toolbars where
    a row of outlined buttons would read as a fence. */
 .btn-ghost {
   background: transparent;
@@ -756,7 +756,7 @@
 }
 
 /* --------------------------------------------------------------------------
-   Slider — the app's primary control, and the only thing on screen the
+   Slider - the app's primary control, and the only thing on screen the
    student directly manipulates continuously. It must feel precise and
    pleasant to drag.
 

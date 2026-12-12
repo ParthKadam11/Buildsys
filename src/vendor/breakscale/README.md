@@ -1,6 +1,6 @@
 # Vendored BreakScale canvas + simulation stack
 
-Copied from https://github.com/workersio/breakscale (MIT License — see
+Copied from https://github.com/workersio/breakscale (MIT License - see
 `LICENSE` in this directory) at the maintainer’s request to found Archflow’s
 canvas on their established implementation, then tweak from there.
 

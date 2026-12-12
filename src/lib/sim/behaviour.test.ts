@@ -725,7 +725,7 @@ describe("upstream defaults and config mapping", () => {
  * Whole-system designs: complete architectures whose behaviour
  * emerges from how the tiers compose (per the system-design skill:
  * start from the workload estimate, then add exactly the tiers the
- * estimate calls for — cache for reads, queue for async work,
+ * estimate calls for - cache for reads, queue for async work,
  * replicas for read scale, breakers/limits for protection).
  * ------------------------------------------------------------------ */
 describe("system designs end to end", () => {
@@ -1523,7 +1523,7 @@ describe("more reliability and pattern behaviours", () => {
     );
     // TTFT is now measured to the first token (queue + one scheduler step):
     // a full hit removes the 166ms prefill term, leaving only the ~4.8ms
-    // single-step floor — still >30x below the uncached prefill.
+    // single-step floor - still >30x below the uncached prefill.
     expect(snap.nodes.inf?.ttftMeanMs ?? 99).toBeLessThan(20);
   });
 

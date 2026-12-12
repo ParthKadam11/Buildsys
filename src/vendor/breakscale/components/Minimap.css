@@ -42,7 +42,7 @@
   pointer-events: none;
 }
 
-/* Archflow patch: minimap marks are neutral too — no per-kind colour
+/* Archflow patch: minimap marks are neutral too - no per-kind colour
    anywhere on the canvas. */
 .mm-node {
   --k-line: var(--border-strong);

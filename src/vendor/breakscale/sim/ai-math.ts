@@ -5,12 +5,12 @@
  * applied-AI kind imports from here. Units are in the names.
  *
  * Sources (Dec 2026 plan §1):
- * - KV bytes/token: 2·L·KVH·HD·bytes — exact arithmetic from published
+ * - KV bytes/token: 2·L·KVH·HD·bytes - exact arithmetic from published
  *   Llama 3.1 8B/70B and Llama 2 7B shapes.
  * - GPU ceilings: NVIDIA published dense peaks (A100 2039 GB/s, 312 TF fp16;
  *   H100 3350 GB/s, 989.5 TF fp16, 1979 TF fp8).
  * - Speculative factors: NVIDIA TensorRT-LLM 70B fp8 1×H200 batch-1
- *   (51.14 tok/s; +1B 3.55×, +3B 3.16×, +8B 2.63×) — batch-1 measured.
+ *   (51.14 tok/s; +1B 3.55×, +3B 3.16×, +8B 2.63×) - batch-1 measured.
  */
 
 export type Precision = 'fp16' | 'fp8' | 'int4';
@@ -32,7 +32,7 @@ export interface GpuTier {
   gpuMemGiB: number;
 }
 
-/** Hugging Face / Meta published shapes. 405B KV row is ~2× this formula — not encoded. */
+/** Hugging Face / Meta published shapes. 405B KV row is ~2× this formula - not encoded. */
 export const MODEL_CARDS: Record<ModelCardId, ModelCard> = {
   'llama31-8b': { id: 'llama31-8b', paramsB: 8, layers: 32, kvHeads: 8, headDim: 128 },
   'llama31-70b': { id: 'llama31-70b', paramsB: 70, layers: 80, kvHeads: 8, headDim: 128 },
@@ -46,7 +46,7 @@ export const PRECISION_BYTES: Record<Precision, number> = {
 };
 
 /**
- * NVIDIA published dense ceilings. A100 has no FP8 tensor cores — its fp8
+ * NVIDIA published dense ceilings. A100 has no FP8 tensor cores - its fp8
  * column is the INT8 peak (624 TF) as a stand-in. int4 has no published
  * dense Tensor Core peak, so it conservatively reuses the fp8 peak (decode
  * int4 gains come from halved weight bytes, not from a FLOPS claim).
@@ -109,7 +109,7 @@ export function prefillSeconds(
 
 /**
  * Step time: max(weight/BW, 2·N·tok_step/(MFU·FLOPS)) + kvRead/BW.
- * TPOT is this duration — never divided by batch. Batch enters tok_step.
+ * TPOT is this duration - never divided by batch. Batch enters tok_step.
  */
 export function decodeStepSeconds(
   card: ModelCard,

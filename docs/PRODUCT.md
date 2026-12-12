@@ -2,7 +2,7 @@
 
 **Archflow** teaches system design by letting people build systems. The main
 workspace is a visual architecture canvas, supported by a searchable component
-library and a contextual inspector with short learning notes — not a
+library and a contextual inspector with short learning notes - not a
 general-purpose dashboard and not a chatbot.
 
 ## The user loop
@@ -15,7 +15,7 @@ general-purpose dashboard and not a chatbot.
    slider until queues form and the system breaks; inject a crash or slowdown
    and watch the failure propagate (or get contained by a breaker you added).
 5. Run a batch simulation from the bottom panel for exact totals and
-   percentiles. Return later — the document and panel layout persist locally.
+   percentiles. Return later - the document and panel layout persist locally.
 
 ## Component families
 
@@ -31,7 +31,7 @@ content in the registry (`src/lib/registry.ts`):
 - **Reliability:** Rate Limiter, Circuit Breaker
 
 Observability and AI Infrastructure exist as honestly-empty categories
-("planned" in the library) — no component is implied there yet.
+("planned" in the library) - no component is implied there yet.
 
 ## Simulation is the core promise
 

@@ -69,7 +69,7 @@ export function glanceLayout(s: number): GlanceLayout {
   const nameSize = GLANCE_NAME_PX * s;
   const valueSize = GLANCE_VALUE_PX * s;
   const capSize = GLANCE_CAP_PX * s;
-  // One block in screen px — name, value, meter — centred in the card and
+  // One block in screen px - name, value, meter - centred in the card and
   // scaled as a unit, so zooming never pulls the pieces apart or swaps tiers.
   // At the s clamp (1 / FIT_MIN_NARROW) the block is 103 of 104.
   const top = Math.max(0, (NODE_H - BLOCK_PX * s) / 2);

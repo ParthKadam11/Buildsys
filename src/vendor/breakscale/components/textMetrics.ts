@@ -4,7 +4,7 @@
  * WHY THIS EXISTS.
  *
  * Every label on a node used to be fitted with a fixed advance-width
- * constant — one number standing in for the width of any character. That is
+ * constant - one number standing in for the width of any character. That is
  * wrong in both directions at once, because the sans stack is proportional:
  *
  *   measured at 14px/550, the actual per-character advance
@@ -14,7 +14,7 @@
  * was tuned to be safe for capitals, which meant:
  *
  *   - "WWWWWWWWWWWWWWWW" cleared a 15-character budget untouched and then
- *     rendered 209.7px wide against 144px of room — 65px of overhang,
+ *     rendered 209.7px wide against 144px of room - 65px of overhang,
  *     straight through the status mark and out of the node.
  *   - "llllllllllllllll" was truncated at 15 characters despite the whole
  *     string measuring 59.4px, wasting 85px of the room it had.

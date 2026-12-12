@@ -1,7 +1,7 @@
 # Simulation
 
 Archflow's simulation is the **vendored BreakScale engine**
-(`src/vendor/breakscale/sim/`, MIT — workersio/breakscale), driven through one
+(`src/vendor/breakscale/sim/`, MIT - workersio/breakscale), driven through one
 shared seam for both the live canvas and the server batch API. The vendored
 `sim/` files are identical to upstream except inventoried Archflow patches: load-balancer health-check routing in
 `sim/engine.ts`, the API-gateway spend-cap and abuse-band patch in
@@ -24,7 +24,7 @@ by both modes:
 - Registry kinds map to vendor kinds (`server → service`, `database → db`,
   `serverless → lambda`, …); unmapped kinds fall back to `service`.
 - Every node starts from the vendor preset defaults (`defaultConfig(kind)` from
-  `sim/presets.ts` — the exact knobs a freshly dropped upstream node carries),
+  `sim/presets.ts` - the exact knobs a freshly dropped upstream node carries),
   then inspector config fields override them one-to-one (capacity, queue limit,
   error rate, service variation, timeout/retries, cache keyed model, breaker
   threshold/window/open/probes, token-bucket rate/burst, gateway auth, lambda
@@ -47,7 +47,7 @@ The adapter owns one engine instance and drives it exactly like upstream’s App
   frame-size advances at 0.5/1/2/4× with an 8ms frame budget; a `SpeedMeter`
   reports the achieved speed when the machine cannot sustain the chosen one.
 - Snapshots render at 10Hz; transport metrics are the snapshot’s system
-  figures (windowed rates/percentiles — upstream’s own definitions).
+  figures (windowed rates/percentiles - upstream’s own definitions).
 - Config-only edits (load slider, inspector knobs) go through
   `engine.updateNodeConfig(...)`; structural edits hot-swap via
   `engine.setTopology(...)`. Both preserve runtime state.
@@ -65,7 +65,7 @@ engine headlessly in 100ms steps to `durationSec`, and reads the engine tally
 
 - `offered/completed/failed` and per-reason failure counts are tally-exact.
 - Latency percentiles and mean are computed from every successful request’s
-  measured end-to-end latency in the tally — never estimated.
+  measured end-to-end latency in the tally - never estimated.
 - Per-node rows report the final snapshot verbatim (utilisation, queue depth,
   p50, hit rate, lifetime completed/failed).
 - `acceptedAsync` = tally jobs queued + broker completions;
@@ -77,7 +77,7 @@ engine headlessly in 100ms steps to `durationSec`, and reads the engine tally
 ## API
 
 - `GET /api/health` → `{ ok: true, service: "archflow-simulation" }`
-- `POST /api/simulate` — JSON in, simulation result out:
+- `POST /api/simulate` - JSON in, simulation result out:
 
 ```json
 {

@@ -6,7 +6,7 @@
   theme script, global tokens (`globals.css`), and the two API routes
   (`api/health`, `api/simulate`).
 - **Workspace feature** (`src/features/workspace/Workspace.tsx`) composes the
-  whole shell — topbar, library, canvas, inspector, bottom dock, dialogs — and
+  whole shell - topbar, library, canvas, inspector, bottom dock, dialogs - and
   is the only module that knows the overall panel layout.
 - **Component registry** (`src/lib/registry.ts`, schemas in `src/lib/domain.ts`)
   is the source of truth for component identity, category, icon, defaults,
@@ -24,7 +24,7 @@
 - **Simulation** (`src/lib/sim/`) contains the shared topology builder
   (`topology.ts`), the batch driver (`engine.ts`, vendor engine + tally), and
   the behaviour/contract test suites. The engine itself is vendored upstream
-  code — see `docs/SIMULATION.md`.
+  code - see `docs/SIMULATION.md`.
 - **Workspace state** (`src/store/workspace.ts`) is Zustand: document, undo/
   redo stacks, activity log, and save status. Ephemeral UI state (selection,
   panels, theme, sound, dialogs) lives in `Workspace.tsx` or its own small

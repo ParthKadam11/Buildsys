@@ -41,7 +41,7 @@ just by being listed.
 - **Backend persistence & collaboration:** replace the localStorage adapter
   only after document identity, conflict semantics, and offline behavior are
   decided.
-- **Applied AI infrastructure:** shipped as registry kinds and aliases —
+- **Applied AI infrastructure:** shipped as registry kinds and aliases -
   inference, embedding, retriever, reranker, evals, guardrails, redaction,
   observability, AI gateway, review queue, fine-tuning, plus KV-router and
   semantic-cache aliases. Unmeasured knobs stay labelled. Not shipped:

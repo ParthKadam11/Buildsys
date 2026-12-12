@@ -12,8 +12,8 @@ interface is workspace chrome around the canvas.
 
 ## 2. Registry as the extension boundary
 
-Component metadata — defaults, config fields, connection policy, learning
-content — lives in one registry (`src/lib/registry.ts`). Library, inspector,
+Component metadata - defaults, config fields, connection policy, learning
+content - lives in one registry (`src/lib/registry.ts`). Library, inspector,
 and canvas render from it. Adding a component is a registry entry plus (when
 its vendor kind has a different name) one line in the kind map in
 `src/lib/sim/topology.ts`; canvas rendering and simulation stay generic.
@@ -69,7 +69,7 @@ by breakage.
 ## 8. Geist is self-hosted
 
 Geist Sans (UI/display) and Geist Mono (numbers/code) are bundled woff2 files
-with real 400/500/600 faces and synthesis disabled — no runtime font fetch, no
+with real 400/500/600 faces and synthesis disabled - no runtime font fetch, no
 synthesized weights, system fallback stack for resilience.
 
 ## 9. Theme via a `data-theme` attribute on `<html>`
@@ -83,7 +83,7 @@ token sets with no flash. Dark remains the default theme.
 ## 10. Neutral canvas chrome
 
 Canvas components carry no per-kind color anywhere (cards, minimap, legend):
-identity is icon + written kind label. Color on the canvas means state only —
+identity is icon + written kind label. Color on the canvas means state only -
 selection, health, faults, link validity, traffic outcomes. Differentiation
 by tint was tried twice (vendor pastel palette, Archflow category palette)
 and removed both times: it added noise without adding information.

@@ -5,7 +5,7 @@
 
 :root {
   /* ------------------------------------------------------------------------
-     Type scale — six steps, all integers.
+     Type scale - six steps, all integers.
      Nothing outside this table may set a font-size anywhere in the codebase.
 
        T1  11  550  uppercase  labels, eyebrows, axis captions
@@ -53,7 +53,7 @@
   --fw-num: 650;
 
   /* ------------------------------------------------------------------------
-     Spacing — strict 4px grid, eight tokens.
+     Spacing - strict 4px grid, eight tokens.
 
        4   number-to-unit gap, icon-to-text, tick clearance
        8   compact control padding, stacked legend rows
@@ -80,7 +80,7 @@
        10   panels, nodes
        14   large containers, modals
        999  pills and circular thumbs */
-  /* A small filled mark — an 8px legend swatch or band sample — where the
+  /* A small filled mark - an 8px legend swatch or band sample - where the
      6px --r-sm would round it almost to a circle and stop reading as a
      square. Proportional to the mark, not to a panel. */
   --r-mark: 2px;
@@ -101,7 +101,7 @@
      MEASURED, not assumed: offsetWidth - clientWidth on .ins-scroll is 8px
      with `scrollbar-width: thin`. Anything that must line up with the
      CONTENT of a scrolling column, rather than with the column's box, has to
-     add this — otherwise it sits exactly this far out, which is how the
+     add this - otherwise it sits exactly this far out, which is how the
      inspector's footer button ended up 8px past every value above it. */
   --scrollbar-w: 8px;
 
@@ -160,7 +160,7 @@
   --ease-out: cubic-bezier(0.16, 0.84, 0.44, 1);
 
   /* ------------------------------------------------------------------------
-     Neutral ramp — warm paper.
+     Neutral ramp - warm paper.
      Hue 75 (warm yellow-orange) at very low chroma. Warmth is what separates
      "paper" from "clinical white"; the chroma is kept under 0.014 so it never
      reads as beige or as a colour cast.
@@ -173,13 +173,13 @@
   --surface: #fffdfa; /* chrome panels: palette, inspector, metrics */
   --surface-2: #f7f3ee; /* inputs, recessed rows, meter troughs */
   --surface-3: #f0ece5; /* pressed states, table header bands */
-  --border: #e8e2da; /* hairline divider — 1.20:1 on bg, deliberately quiet */
-  --border-strong: #8e8a83; /* button and input outline — 3.21:1 on bg */
+  --border: #e8e2da; /* hairline divider - 1.20:1 on bg, deliberately quiet */
+  --border-strong: #8e8a83; /* button and input outline - 3.21:1 on bg */
 
   /* Canvas rules. Both must recede almost to invisibility: a ruled field
      reads as a workspace, a loud one competes with the diagram. */
-  --grid-line: #f1ece6; /* 32px hairline rules — 1.10:1 on bg */
-  --grid-major: #e7e2dc; /* every 4th rule, 128px — 1.21:1 on bg */
+  --grid-line: #f1ece6; /* 32px hairline rules - 1.10:1 on bg */
+  --grid-major: #e7e2dc; /* every 4th rule, 128px - 1.21:1 on bg */
   --grid-dot: var(--grid-line); /* retained alias */
 
   /* Neutral line ramp for edges, ports, arrowheads and neutral chart series.
@@ -201,7 +201,7 @@
   --cat-rust: #962905;
 
   /* ------------------------------------------------------------------------
-     Text ramp. Cool-leaning ink (hue 264) against warm paper — the slight
+     Text ramp. Cool-leaning ink (hue 264) against warm paper - the slight
      temperature opposition is what makes the text read as ink on stock
      rather than as a wash of the same colour.
 
@@ -226,7 +226,7 @@
   --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23626770' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
 
   /* ------------------------------------------------------------------------
-     Accent — a single warm-leaning indigo. Four permitted uses, all meaning
+     Accent - a single warm-leaning indigo. Four permitted uses, all meaning
      "you did this": the focus ring, selection, the slider fill, .btn-primary.
      A data series may never wear the selection hue.
 
@@ -283,7 +283,7 @@
      held to 3:1 on the canvas and on every section tint a wire can cross
      (theme.contrast.test.ts).
      Archflow patch: traffic-light semantics instead of upstream's neutral
-     ok — green got through, yellow caution (refused at the door, retried,
+     ok - green got through, yellow caution (refused at the door, retried,
      still pending), red failed or lost. The mark tokens are the measured
      >=3:1 graphics variants in both themes above/below. */
   --flow-ok: var(--ok-mark);
@@ -294,7 +294,7 @@
   --flow-pending: var(--warn-mark);
 
   /* ==========================================================================
-     PER-KIND COLOUR SYSTEM — the heart of the redesign.
+     PER-KIND COLOUR SYSTEM - the heart of the redesign.
 
      DERIVATION RULE. Each of the 33 kinds owns exactly ONE hue angle. The
      three roles are then generated at a FIXED lightness and chroma that is
@@ -312,7 +312,7 @@
 
      Because L and C are constant, all 33 have equal visual weight.
 
-     HUE FAMILIES — related kinds sit on adjacent hues, so a student learns
+     HUE FAMILIES - related kinds sit on adjacent hues, so a student learns
      the neighbourhood as well as the individual piece. All 33 kinds are
      generated from the rule above; none falls back to grey.
 
@@ -327,7 +327,7 @@
                     graphdb 184, objectstore 196, coldstorage 214
                       a green-teal shelf, held clear of the core data blues
        messaging    streambroker 334, pubsub 346, websocket 358, lambda 12
-                    cron 100  (a clock, not a message — olive with control)
+                    cron 100  (a clock, not a message - olive with control)
        control      autoscaler 118, loadshedder 132, ratelimiter 145
                     breaker 25, bulkhead 38   (the two hard stops, in red)
                     region 340, apigateway 240, sidecar 88
@@ -347,7 +347,7 @@
      family rather than 33 unrelated stickers.
      ========================================================================== */
 
-  /* Traffic — violets through to the edge */
+  /* Traffic - violets through to the edge */
   --kind-client-fill: #f2effe;
   --kind-client-line: #b09de9;
   --kind-client-stroke: #866fc2;
@@ -368,7 +368,7 @@
   --kind-edgecompute-stroke: #00967c;
   --kind-edgecompute-ink: #115d4d;
 
-  /* Compute — blues, with the two queues on the violet side */
+  /* Compute - blues, with the two queues on the violet side */
   --kind-service-fill: #eaf2ff;
   --kind-service-line: #85abf0;
   --kind-service-stroke: #567fca;
@@ -394,7 +394,7 @@
   --kind-transcoder-stroke: #7b73c7;
   --kind-transcoder-ink: #4c4977;
 
-  /* Data — cyan-blues, cache the one warm outlier */
+  /* Data - cyan-blues, cache the one warm outlier */
   --kind-db-fill: #e4f4fd;
   --kind-db-line: #57b8e3;
   --kind-db-stroke: #008cb9;
@@ -420,7 +420,7 @@
   --kind-shard-stroke: #00919e;
   --kind-shard-ink: #005b64;
 
-  /* Specialised stores — a cool green-teal shelf, distinct from core data */
+  /* Specialised stores - a cool green-teal shelf, distinct from core data */
   --kind-objectstore-fill: #e2f6f6;
   --kind-objectstore-line: #3ec0c1;
   --kind-objectstore-stroke: #009394;
@@ -451,7 +451,7 @@
   --kind-coldstorage-stroke: #0090a6;
   --kind-coldstorage-ink: #025a69;
 
-  /* Messaging — magenta-pinks */
+  /* Messaging - magenta-pinks */
   --kind-streambroker-fill: #fbecf7;
   --kind-streambroker-line: #d590c8;
   --kind-streambroker-stroke: #ac619f;
@@ -477,7 +477,7 @@
   --kind-cron-stroke: #928100;
   --kind-cron-ink: #595019;
 
-  /* Control — greens and olives, with the two hard stops in red */
+  /* Control - greens and olives, with the two hard stops in red */
   --kind-ratelimiter-fill: #e9f5e9;
   --kind-ratelimiter-line: #7dbd7f;
   --kind-ratelimiter-stroke: #4b934f;
@@ -646,7 +646,7 @@
   --surface-2: #25242b;
   --surface-3: #2f2e36;
   --border: #302f38; /* 1.37:1 on bg, matching the light theme's quiet hairline */
-  --border-strong: #6a6878; /* button and input outline — 3.11:1 on surface */
+  --border-strong: #6a6878; /* button and input outline - 3.11:1 on surface */
 
   --grid-line: #1e1d23; /* 1.08:1 on bg */
   --grid-major: #26252c; /* 1.19:1 on bg */

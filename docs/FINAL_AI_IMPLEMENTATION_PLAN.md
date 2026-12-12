@@ -1,4 +1,4 @@
-# Final plan — applied AI components (canonical)
+# Final plan - applied AI components (canonical)
 
 The single executable plan for building every applied-AI component in
 [`COMPONENTS.md`](./COMPONENTS.md) §16. It **supersedes**
@@ -6,14 +6,14 @@ The single executable plan for building every applied-AI component in
 archive): same components, leaner grouping (one task per host kind,
 knobs bundled into their host), with every number recomputed and every
 behaviour ambiguity from the drafts resolved below. If this plan and
-§16 disagree, stop and report — §16 is the deep spec, this is the
+§16 disagree, stop and report - §16 is the deep spec, this is the
 verified distillation; a disagreement is a bug in one of them.
 
 How to run it (Cursor or any agent): paste the bootstrap prompt (§3),
 then one task prompt at a time, in order. One task = one commit with the
 given subject. Verify with the task's commands before committing.
 
-## 1. Verified numbers (recomputed Dec 2026 — encode exactly these)
+## 1. Verified numbers (recomputed Dec 2026 - encode exactly these)
 
 | Quantity | Formula | Value | Label |
 |---|---|---|---|
@@ -26,7 +26,7 @@ given subject. Verify with the task's commands before committing.
 | Prefill time | 2·N·S / (MFU·peakFLOPS) | 8B/4k/H100 fp16 @MFU0.4 = 0.166 s; 70B/4k = 1.45 s | derived (MFU stated) |
 | Step time | max(weight/BW, 2·N·tok_step/(MFU·FLOPS)) + kvRead/BW | 8B fp16 H100: bandwidth-bound until batch ≈118, then compute-bound | derived |
 | KV concurrency @60 GiB, 8B | floor(pool/(BPT·ctx)) | 4k→120, 32k→15, 128k→3 sequences; 70B@4k→48 | derived, exact |
-| Paging waste | — | 60–80% → <4%; 2–4× vs tuned baselines (not "24×") | measured (vLLM) |
+| Paging waste | - | 60–80% → <4%; 2–4× vs tuned baselines (not "24×") | measured (vLLM) |
 | Retrieval ladder (Anthropic acct) | failure % | 5.7 → 3.7 contextual → 2.9 +BM25 → 1.9 +rerank(150→20) | measured setup |
 | Ladder factors | ratios | 0.649, 0.784, 0.655 | derived from above |
 | Vector memory | dims×4B×N | 1536d f32 ×10M = 61.4 GB; SQ 4×, binary 32× compression | arithmetic / vendor |
@@ -47,25 +47,25 @@ given subject. Verify with the task's commands before committing.
 
 ## 2. Corrections baked into this plan (earlier drafts were wrong)
 
-1. **TPOT is the step duration — never divided by batch.** Batch enters
+1. **TPOT is the step duration - never divided by batch.** Batch enters
    through the compute term of `t_step`; dividing by batch wrongly predicts
    latency *falls* as batch grows.
 2. **Reranker at defaults costs $0.00375/query** (150×500 tok), not $0.0025
    (that figure is for 100 candidates).
-3. **Spend cap deducts once per request** — success, or final attempt
+3. **Spend cap deducts once per request** - success, or final attempt
    (`attempt ≥ retries`); never per attempt. The apigateway patch must also
    set `observesOutcome: true` (mechanics in F12).
 4. **Canary:** ≈14,700/arm with stated z-values; time is set by the
    bottleneck (canary) arm ≈1.7 days, not total samples ÷ total rate.
 5. **Dataset delta:** 0.06 GB pure data (indexes excluded), not 0.26 GB.
 6. **Review-queue service time** is a deterministic `addServiceDelay` at
-   job start (F14), not a gamma `serviceMs` draw — no ambiguity allowed.
+   job start (F14), not a gamma `serviceMs` draw - no ambiguity allowed.
 7. **Embedding `dims`** is informational (must match Vector DB in a
    scenario); it has zero engine effect. **Retriever** has exactly one
    dense-latency knob (`denseQueryMs`); it does not re-run the vectordb
    corpus formula (no double modelling; `route:'none'`).
 8. **Speculative decoding:** divide decode time by the measured batch-1
-   factor as-is, hint-labelled "overstates at large batch" — no invented
+   factor as-is, hint-labelled "overstates at large batch" - no invented
    decay curve.
 
 ## 3. Global rules
@@ -101,7 +101,7 @@ Phase B scheduler isolated at F13; blocked items last and explicit.
 
 ## 4. Tasks
 
-### F0 — `ai-math` substrate · depends: — · spec §16.3
+### F0 - `ai-math` substrate · depends: - · spec §16.3
 Files: new `src/vendor/breakscale/sim/ai-math.ts`; tests `src/lib/sim/ai-math.test.ts`.
 Content: MODEL_CARDS (8B 32/8/128, 70B 80/8/128, 7B 32/32/128), PRECISION_BYTES
 {2,1,0.5}, GPU_TIERS (A100 2039GB/s fp16 312TF; H100 3350 fp16 989.5TF fp8 1979TF
@@ -113,7 +113,7 @@ step batch1 8Bfp16H100 = 4.78ms ±10%; gpuCost $2@2000tok/s = $0.278 ±1%.
 Verify: `pnpm exec vitest run src/lib/sim/ai-math.test.ts && pnpm typecheck`.
 Commit: `feat: add ai-math substrate with kv and roofline formulas`
 
-### F1 — `stage` field + ADVANCED badge · depends: — · spec §16.19
+### F1 - `stage` field + ADVANCED badge · depends: - · spec §16.19
 Files: `src/lib/domain.ts`, `src/features/workspace/Workspace.tsx`.
 Add `stage?: "core"|"later"|"advanced"` to ComponentDefinition; library renders
 11px uppercase `ADVANCED` SurfaceLabel beside name for advanced (text only, no
@@ -121,7 +121,7 @@ lock, no color). No registry entries changed.
 Verify: `pnpm typecheck && pnpm test`.
 Commit: `feat: add component stage badge for advanced palette entries`
 
-### F2 — Observability kind · depends: — · spec §16.14
+### F2 - Observability kind · depends: - · spec §16.14
 New kind `observability` in `behaviour-ai.ts` (create file; register
 `AI_BEHAVIOURS` in `behaviour.ts`). Engine `serve`, preset cap 4096/queue 1024/
 serviceMs 0. `onAdmit`: one unconditional roll; sampled (`roll < sampleRatePct`)
@@ -134,7 +134,7 @@ sample50 traceRate ≈ 0.5×offered ±5%.
 Verify: `pnpm exec vitest run src/lib/sim/behaviour.test.ts -t observability && pnpm typecheck && pnpm test`.
 Commit: `feat: add observability tap component`
 
-### F3 — Evals kind (inline) · depends: F2 pattern · spec §16.13
+### F3 - Evals kind (inline) · depends: F2 pattern · spec §16.13
 Kind `evals`, same serve+surcharge shape. Fields: sampleRatePct 10,
 tokensPerEval 1000 (assumption hint), judgeMsPerEval 0 (unmeasured hint),
 judgePricePer1M 8 (hint: Pinecone $8/$15 list). Preset 256/256.
@@ -144,7 +144,7 @@ Tests: sample10 @1000rps → scored 100/s ±5%; sample0 → zero added mean dela
 Verify: `-t evals` + typecheck + test.
 Commit: `feat: add evals sampling component`
 
-### F4 — Guardrails kind · depends: F2 pattern · spec §16.12
+### F4 - Guardrails kind · depends: F2 pattern · spec §16.12
 Kind `guardrail`: passthru gate (`servesRequests:false, pump:'none'`).
 Fields: attackSharePct 1 (assumption), detectionPct 95 (assumption),
 falsePositivePct 4.0 (hint: Llama Guard 3 EN-response FPR measured; 0.174
@@ -159,21 +159,21 @@ Tests: share100+detect100 → all blocked, downstream arrivals 0; share0+fpr100
 Verify: `-t guardrail` + typecheck + test.
 Commit: `feat: add guardrails screening gate`
 
-### F5 — PII Redaction kind · depends: F4 · spec §16.18.1
+### F5 - PII Redaction kind · depends: F4 · spec §16.18.1
 Kind `redactor`: engine serve 64/512, serviceMs 0. Fields: entitiesPerRequest 2,
-detectionRecallPct 90, overRedactPct 5 (all hinted assumptions — no published
+detectionRecallPct 90, overRedactPct 5 (all hinted assumptions - no published
 Presidio recall), tokensApprox 500, msPerToken 0.01 (unmeasured hint),
 vaultEnabled on|off (learning text). `onAdmit`: two unconditional rolls;
 leak iff entityRoll < clamp01(entities/10)×(1−recall) (labelled sim modelling
 choice); overRedact iff fpRoll < overRedactPct. Never rejects.
 Surcharge tokensApprox×msPerToken. Stats: leakRate, redactedRate, overRedactRate.
-Icon `Fingerprint` — STOP and report if the lucide export is missing; do not
+Icon `Fingerprint` - STOP and report if the lucide export is missing; do not
 substitute silently. Readout: leak% · redacted/s · over-redact%; spark leak.
 Tests: recall0 → entity-bearing leak; recall100+fpr0 → leak 0; leakRate ±2pp @10k.
 Verify: `-t redactor` + typecheck + test.
 Commit: `feat: add pii redaction transform component`
 
-### F6 — Inference Service Phase A ◆ · depends: F0 · spec §16.4
+### F6 - Inference Service Phase A ◆ · depends: F0 · spec §16.4
 Kind `inference` in `behaviour-ai.ts`. Self-managed ext pool (db/lambda pattern:
 `pump:'none'`, own FIFO, drains via `serveWithin`), `instanceModel:'custom'`,
 no crash-instance. Config (inspector→vendor): mode hosted|selfHosted,
@@ -184,22 +184,22 @@ outputPricePer1M 0 (unpriced), gpuHourUsd 0.
 Admission (self-hosted): reserve `kvNeed=(prompt+output)×kvBytesPerToken(card)`
 and 1 batch slot; admit iff `activeKv+kvNeed ≤ kvPoolBytes×instances` and
 `activeSeqs < maxBatchSeqs` (if >0) else FIFO queue (shed at preset queueLimit 256).
-At start (batch frozen — stated limit): `dur = prefillMs + outputTokens×tpotMs`
+At start (batch frozen - stated limit): `dur = prefillMs + outputTokens×tpotMs`
 with `tpotMs = decodeStepSeconds(tokens_step=activeSeqs incl. self,
-kvRead=activeSeqs×promptTokens×kvBytesPerToken)` — **no division by batch** —
+kvRead=activeSeqs×promptTokens×kvBytesPerToken)` - **no division by batch** -
 then `/speculativeFactor`; book via `addServiceDelay` over preset serviceMs 0.
 Hosted: same pool, no KV/batch limits, gamma duration on hostedLatencyMs.
 Drain: release KV/slot; counters ttftMs (=prefillMs; hosted: hostedLatencyMs draw),
 inTokens, outTokens. Stats: ttftMeanMs, tpotMeanMs, in/outTokRate, costRateUsd;
 `load()` = KV occupancy. Readout: TPOT ms/token · TTFT ms · agg tok/s; spark TPOT;
 meter = KV occupancy. Icon `BrainCircuit` (verify export; stop if missing).
-Tests: §1 values — TPOT 8Bfp16H100 batch1 4.78ms ±15%; 70Bfp8 20.9ms ±15%;
+Tests: §1 values - TPOT 8Bfp16H100 batch1 4.78ms ±15%; 70Bfp8 20.9ms ±15%;
 KV cliff 120 admits @4k then queue, 3 @128k; prefill 0.166s ±10% excl. queue;
 int4 TPOT ≈ fp8/2 ±10% batch1; speculative 1b ≈3.55× ±10% batch1; hosted ignores KV.
 Verify: `-t inference` + `pnpm lint && pnpm typecheck && pnpm test && pnpm build`.
 Commit: `feat: add inference service with kv pool admission`
 
-### F7 — Inference knobs: pins, streaming, batch, schema, cache · depends: F6 · spec §16.18.2, §16.11
+### F7 - Inference knobs: pins, streaming, batch, schema, cache · depends: F6 · spec §16.18.2, §16.11
 One task, fields only on `inference`: promptVersion + promptCacheTtlSec 60 +
 promptFetchMs 39 (hint measured Langfuse mean; staleServes counter);
 modelVersionPin `@champion`; streamOutput (readout primary swaps to TTFT;
@@ -212,7 +212,7 @@ stream on → readout primary = ttftMeanMs; hit100 → prefill term 0.
 Verify: `-t inference` + typecheck + test.
 Commit: `feat: add inference pins modes and prompt cache fields`
 
-### F8 — Embedding Model kind · depends: — · spec §16.5
+### F8 - Embedding Model kind · depends: - · spec §16.5
 Kind `embedding`: engine serve 32/256; `onAdmit addServiceDelay(
 tokensPerRequest×msPerToken)` (500 × 0.01, hinted assumption/unmeasured);
 serviceCv preset 0.5; dims select informational only (§2.7); pricePer1M 0.02
@@ -223,20 +223,20 @@ Tests: tokens ×2 → mean service ×2 ±10%; costRate @1Mtok/s = $0.02/s ±5%.
 Verify: `-t embedding` + typecheck + test.
 Commit: `feat: add embedding model component`
 
-### F9 — Vector DB knobs + learning · depends: — · spec §16.6
+### F9 - Vector DB knobs + learning · depends: - · spec §16.6
 No behaviour change. ConfigFields vectordb: indexSizeK 1000 (1–100000),
 recallTargetPct 90 (50–99 → vendor clamped ≤0.99), vectorDims 1536,
 quantizationTier float32|scalar8|binary (display-only 1×/4×/32×).
 topology.ts vectordb mapping block. Memory stat in `src/lib/sim/engine.ts`
-tally from config (`K×1000×dims×4B×tierFactor`) — no vendor patch. Learning:
+tally from config (`K×1000×dims×4B×tierFactor`) - no vendor patch. Learning:
 <200k-token in-prompt gate; pgvector small-scale note (§16.6 verbatim intent).
 Tests: recall .99/.90 queryCost ratio 10 ±5%; K 1000→100000 ratio 1.67 ±5%.
 Verify: `-t vector` + typecheck + test.
 Commit: `feat: add vector db index knobs and memory stat`
 
-### F10 — Hybrid Retriever kind · depends: F9 · spec §16.7
+### F10 - Hybrid Retriever kind · depends: F9 · spec §16.7
 Kind `retriever`: engine serve 64/512 serviceMs 0; `route:'none'` (downstream
-wires are annotation, zero calls — test asserts). `onAdmit` surcharge =
+wires are annotation, zero calls - test asserts). `onAdmit` surcharge =
 denseQueryMs 50 (hint derived from vectordb preset) + hybrid?bm25QueryMs 5 +
 fusionMs 1 (assumptions hinted); contextualEmbeddings toggle; baseFailurePct 5.7.
 `decorateStats modelledFailurePct = base × (ctx? 3.7/5.7 : 1) × (hybrid? 2.9/3.7 : 1)`
@@ -246,7 +246,7 @@ wired downstream receives 0 calls.
 Verify: `-t retriever` + typecheck + test.
 Commit: `feat: add hybrid retriever component`
 
-### F11 — Reranker kind ◆ · depends: F10 · spec §16.8
+### F11 - Reranker kind ◆ · depends: F10 · spec §16.8
 Kind `reranker`: engine serve 16/128; surcharge `candidates×tokensPerPair×
 msPerToken` (150×500×0.002; msPerToken hinted unmeasured). keepTopK 20
 display-only. pricePer1M 0.05 (Voyage measured). inputFailurePct 2.9,
@@ -258,7 +258,7 @@ cost/query @defaults = $0.00375 ±5% (costRate/throughput).
 Verify: `-t rerank` + lint + typecheck + test + build.
 Commit: `feat: add reranker component`
 
-### F12 — AI Gateway alias + spend cap/abuse + agent aliases · depends: F6 (scenario) · spec §16.10, §16.18.2, §16.15
+### F12 - AI Gateway alias + spend cap/abuse + agent aliases · depends: F6 (scenario) · spec §16.10, §16.18.2, §16.15
 (a) Registry `ai-gateway` → `apigateway`, AI Infrastructure, icon `Route`
 (verify export), learning: edge-weight tier split, LiteLLM knee (47ms@100 →
 651ms@200 RPS/pod measured mock). (a2) Same-pattern alias entries needed by
@@ -268,8 +268,8 @@ numbers, 32-hop ceiling named; icons `Workflow`/`Cog` reuse). (b) Patch `apigate
 (`Archflow patch` comment + SIMULATION.md inventory same commit): set
 `observesOutcome: true`; spend-cap ext bucket (budgetUsdPerWindow 0=off,
 budgetWindowSec 3600, flushIntervalSec 60): pre-check estimated cost (inert
-when prices 0 — hint), **post-deduct once per request** in
-`onDownstreamResult` — success deducts actual; failure deducts only when
+when prices 0 - hint), **post-deduct once per request** in
+`onDownstreamResult` - success deducts actual; failure deducts only when
 `attempt ≥ retries`; reject `'rejected'` + budgetRejectRate. Abuse bands:
 unconditional score roll; allow/challenge(+challengeMs surcharge, unmeasured)/
 block at pct thresholds (hint reCAPTCHA defaults vendor-stated).
@@ -279,9 +279,9 @@ block band rejects before downstream.
 Verify: `-t gateway` + typecheck + test.
 Commit: `feat: add ai gateway spend cap abuse bands and agent aliases`
 
-### F13 — Inference Phase B step scheduler ◆ · depends: F6 · spec §16.4 Phase B
+### F13 - Inference Phase B step scheduler ◆ · depends: F6 · spec §16.4 Phase B
 Replace/augment Phase A duration with ext scheduler: jobs in ext pool;
-`wakeAfter(t_step)` loop — each step advances prefill chunks
+`wakeAfter(t_step)` loop - each step advances prefill chunks
 (chunkedPrefillTokens cap, 0=whole prompt) then one decode token per active
 sequence; TTFT booked at first token; KV reserved as tokens-so-far grows,
 released at finish; queue admission on free slot/KV. Config
@@ -292,7 +292,7 @@ TPOT p50 with 1×32k prefill + decoders ≤ un-chunked TPOT; KV cliff identical.
 Verify: `-t inference` + lint + typecheck + test + build.
 Commit: `feat: add step scheduler to inference service`
 
-### F14 — Human Review Queue kind ◆ · depends: F2 · spec §16.18.1
+### F14 - Human Review Queue kind ◆ · depends: F2 · spec §16.18.1
 Kind `reviewqueue`: Worker-clone pull discipline in `behaviour-ai.ts`
 (pullsFromQueues, blocks). Service time: **deterministic**
 `addServiceDelay(reviewSec×1000)` at job start over preset serviceMs 0
@@ -306,7 +306,7 @@ escalation fires at deadline ±5%; crash loses nothing queued (source queue surv
 Verify: `-t review` + lint + typecheck + test + build.
 Commit: `feat: add human review queue component`
 
-### F15 — Fan-out primitive + retrieval presets · depends: F11, F14 · spec §16.18, §16.18.3
+### F15 - Fan-out primitive + retrieval presets · depends: F11, F14 · spec §16.18, §16.18.3
 (a) `fanoutDetached` helper in `behaviour-ai.ts` (transcoder pattern):
 detached emits per configured count/edge; parent resolves independently.
 (b) Example architectures + learning text (no other code): query-rewrite/HyDE
@@ -318,7 +318,7 @@ retriever arrivals ≈M× ±10%; parent succeeds when one fan-out child fails.
 Verify: `-t fan-out|rewrite` + typecheck + test.
 Commit: `feat: add fan-out detached helper and retrieval presets`
 
-### F16 — Agent/ops presets pack · depends: F3, F4, F14, F15 · spec §16.18.3
+### F16 - Agent/ops presets pack · depends: F3, F4, F14, F15 · spec §16.18.3
 Examples + learning only (plus two small host knobs):
 - Corrective RAG preset (evaluator service loop; CRAG measured numbers);
   Self-RAG **mode on Inference** (threshold 0.2/topK 5 config labels; branch
@@ -340,34 +340,34 @@ Verify: `-t preset|drift|corrective` + typecheck + test.
 Commit: `docs: add agent memory and operations preset architectures`
 (split into two commits if the diff grows unwieldy: `feat: add self-rag mode to inference service` for the knob, then the docs commit.)
 
-### F17 — Phase flag + tensor-parallel fit · depends: F13 · spec §16.18.2
+### F17 - Phase flag + tensor-parallel fit · depends: F13 · spec §16.18.2
 Inference config: `phase` colocated|prefill|decode; `gpusPerReplica` 1|2|4|8;
 `interconnectGBs` 100 (hint assumption). Substrate: gpuMemGiB 80/tier (in F0 if
 not present). Decode admission adds transfer surcharge
 `kvBytes(promptTokens, card)/interconnectGBs` (decode node config must mirror
-prefill card/promptTokens — scenario discipline in learning text).
+prefill card/promptTokens - scenario discipline in learning text).
 `decorateStats fitsOnGpus`: `weightBytes ≤ gpuMem×gpus` (health danger when
 false per §16.19). Tests: 70Bfp16 fits=false @1GPU, true @2; transfer ≈5.4ms
 ±10% @8B/4k/100GB/s; colocated unchanged.
 Verify: `-t tensor|phase|disagg` + typecheck + test.
 Commit: `feat: add tensor parallel fit and prefill decode phases`
 
-### F18 — Vision/STT/TTS sizing modes · depends: F6 · spec §16.18.2
+### F18 - Vision/STT/TTS sizing modes · depends: F6 · spec §16.18.2
 Inference fields: imageCount/imageWidthPx/imageHeightPx (visual tokens via
 Anthropic formula caps 1568/4784 added to promptTokens at admission);
 audioSecPerReq, charsPerReq (duration/char-scaled surcharge knobs; price hints
-measured list — STT $0.003–0.006/min batch, $0.017 live; TTS $15/$30 per 1M chars;
+measured list - STT $0.003–0.006/min batch, $0.017 live; TTS $15/$30 per 1M chars;
 rates unmeasured sliders). No new kinds.
 Tests: 1000×1000 → +1,296 prompt tokens ±2% (cost counter); media cost uses
 char/minute prices when set.
 Verify: `-t vision|speech` + typecheck + test.
 Commit: `feat: add vision and speech sizing modes to inference`
 
-### F19 — Fine-tuning kind (advanced) ◆ · depends: F1, F0 · spec §16.18.1
+### F19 - Fine-tuning kind (advanced) ◆ · depends: F1, F0 · spec §16.18.1
 Kind `finetune`: transcoder-pattern pull worker (pullsFromQueues, blocks).
 Fields: trainingTokens 10M, epochs 3, tokPerSecPerGpu 20000 (assumption hint),
 pricePer1M 0 (hint $3–25 measured historical), checkpointEveryFrac 0.25.
-Parallelism divisor = effectiveCapacity (capacity×instances) — spec it so.
+Parallelism divisor = effectiveCapacity (capacity×instances) - spec it so.
 At start: `jobMs = trainingTokens×epochs/(tokPerSecPerGpu×effectiveCapacity)×1000`
 via addServiceDelay over serviceMs 0; checkpoint detached emits via F15 helper
 pattern; drain books costUsd counter. Stats: costPerRunUsd, inferencePremiumPct
@@ -377,7 +377,7 @@ Tests: epochs×2 → jobMs×2 ±10%; cost = formula ±1%; checkpoints/job = 1/fr
 Verify: `-t finetune` + lint + typecheck + test + build.
 Commit: `feat: add fine-tuning pipeline component`
 
-### F20 — Registry-only aliases · depends: F12 · spec §16.16, §16.18.3, §16.15
+### F20 - Registry-only aliases · depends: F12 · spec §16.16, §16.18.3, §16.15
 Entries only (learning text is the work): `kv-router`→`lb` (advanced stage;
 hit-worth 166ms/1449ms derived text; scorer explicitly blocked, §5) and
 `semantic-cache`→`cache` (advanced; probabilistic/keyed substrate, marketing
@@ -386,8 +386,8 @@ in F12.) Tests: each resolves to host kind; advanced stage set on both.
 Verify: typecheck + test.
 Commit: `feat: add kv router semantic cache and agent palette entries`
 
-### F21 — BLOCKED gates (no code without sign-off) · spec §16.18.4
-Checklist only — stop and report per item:
+### F21 - BLOCKED gates (no code without sign-off) · spec §16.18.4
+Checklist only - stop and report per item:
 1. **Shadow traffic**: needs F15 fan-out (done?) + discarded-response design
    that cannot fail the real call.
 2. **KV-router scorer**: needs inventoried engine patch (BehaviourCtx scored
@@ -397,7 +397,7 @@ If an item's prerequisites are newly met AND the human approves: draft it as
 F21a/F21b with its own numeric tests; inventory any vendor patch in
 `docs/SIMULATION.md`. Otherwise: no changes, no commit.
 
-### F22 — Final sweep ◆ · depends: all
+### F22 - Final sweep ◆ · depends: all
 - `docs/SIMULATION.md`: patch inventory complete (behaviour-ai.ts, apigateway
   patch, any F21 patch); new stats fields listed.
 - `docs/DECISIONS.md`: behaviour-ai.ts, apigateway patch, stage field entries.
