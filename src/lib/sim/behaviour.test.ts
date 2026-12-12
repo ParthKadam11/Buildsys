@@ -1380,6 +1380,15 @@ describe("more reliability and pattern behaviours", () => {
     expect(out.primary.label).toBe("first token");
   });
 
+  it("aliases resolve kv router and semantic cache", async () => {
+    const { theirKindFor } = await import("./topology");
+    const { getComponentDefinition } = await import("../registry");
+    expect(theirKindFor("kv-router")).toBe("lb");
+    expect(theirKindFor("semantic-cache")).toBe("cache");
+    expect(getComponentDefinition("kv-router")?.stage).toBe("advanced");
+    expect(getComponentDefinition("semantic-cache")?.stage).toBe("advanced");
+  });
+
   it("finetune: doubling epochs doubles job time", () => {
     const mk = (epochs: number) =>
       liveSnap(
