@@ -918,7 +918,7 @@ export default function Workspace() {
                         <span className="transport-label">Failing</span>
                         <strong className="code-value" data-alert={simMetrics ? (simMetrics.errorRate > 0.05 ? "true" : simMetrics.errorRate > 0.01 ? "warn" : undefined) : undefined}>{simMetrics ? `${(simMetrics.errorRate * 100).toFixed(1)}%` : "-"}</strong>
                       </span>
-                      <span className="transport-metric" title="Requests lost per second right now (offered minus goodput, windowed - it clears when the run recovers)">
+                      <span className="transport-metric" title="Requests failing per second right now (windowed offered rate x failing share - queued requests still in flight are not lost)">
                         <span className="transport-label">Lost</span>
                         <strong className="code-value" data-alert={simMetrics ? (simMetrics.errorRate > 0.05 ? "true" : simMetrics.errorRate > 0.01 ? "warn" : undefined) : undefined}>{simMetrics ? <>{Math.round(simMetrics.lostRps)}<span className="transport-unit">/s</span></> : "-"}</strong>
                       </span>

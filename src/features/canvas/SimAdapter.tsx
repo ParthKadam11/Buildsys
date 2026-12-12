@@ -34,7 +34,7 @@ export interface SimMetrics {
   p95: number;
   goodputRps: number;
   offeredRps: number;
-  /** Windowed lost rate (offered − goodput), not a lifetime average. */
+  /** Windowed lost rate (offered × failing share), not a lifetime average. */
   lostRps: number;
   errorRate: number;
   totalRequests: number;
@@ -120,7 +120,10 @@ export const SimAdapter = forwardRef<SimHandle, AdapterProps>(function SimAdapte
       p95: next.system.p95,
       goodputRps: next.system.goodputRps,
       offeredRps: next.system.offeredRps,
-      lostRps: Math.max(0, next.system.offeredRps - next.system.goodputRps),
+      // Offered x failing share, not offered - goodput: the gap also counts
+      // requests still in flight (queued, about to succeed), which read as
+      // "lost" during any saturation build-up while failing stayed 0%.
+      lostRps: next.system.offeredRps * next.system.errorRate,
       errorRate: next.system.errorRate,
       totalRequests: next.system.totalRequests,
       totalFailed: next.system.totalFailed,

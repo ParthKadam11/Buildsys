@@ -56,6 +56,107 @@ describe("server saturation is not an alarm", () => {
   });
 });
 
+describe("saturation alone never paints danger, for any kind", () => {
+  const saturated = [
+    ["lb", { utilization: 0.95 }],
+    ["cache", { utilization: 0.95, hitRate: 0.8 }],
+    ["shard", { maxShardUtilization: 0.95 }],
+    ["db", { utilization: 0.95 }],
+    ["worker", { utilization: 0.95 }],
+    ["embedding", { utilization: 0.95 }],
+    ["reranker", { utilization: 0.95 }],
+    ["retriever", { utilization: 0.95, modelledFailurePct: 2 }],
+    ["reviewqueue", { utilization: 0.95 }],
+    ["finetune", { utilization: 0.95 }],
+  ] as const;
+  for (const [kind, patch] of saturated) {
+    it(`${kind} at 95% load with no errors reads warn, not danger`, () => {
+      const cfg = defaultConfig(kind);
+      expect(readoutFor(kind, stats(patch), cfg).health).toBe("warn");
+    });
+  }
+
+  it("a voice queue 95% full reads warn, not danger", () => {
+    const cfg = { ...defaultConfig("queue"), queueLimit: 100 };
+    expect(readoutFor("queue", stats({ queued: 95, inFlight: 0 }), cfg).health).toBe("warn");
+  });
+
+  it("an autoscaler chasing its setpoint reads warn, not danger", () => {
+    const s = stats({ watchedUtil: 0.7, setpoint: 0.7, targetInstances: 4, watchedInstances: 2, scalePhase: "warming" });
+    expect(readoutFor("autoscaler", s, defaultConfig("autoscaler")).health).toBe("warn");
+  });
+});
+
+describe("by-design refusals warn first, danger only at real impact share", () => {
+  it("object storage slowdowns: small share warns, dominant share is danger", () => {
+    const cfg = defaultConfig("objectstore");
+    expect(readoutFor("objectstore", stats({ slowdownRate: 1, throughput: 99 }), cfg).health).toBe("warn");
+    expect(readoutFor("objectstore", stats({ slowdownRate: 50, throughput: 50 }), cfg).health).toBe("danger");
+  });
+
+  it("cold storage quota refusals: small share warns", () => {
+    const cfg = defaultConfig("coldstorage");
+    expect(readoutFor("coldstorage", stats({ throttledRate: 1, throughput: 99 }), cfg).health).toBe("warn");
+    expect(readoutFor("coldstorage", stats({ throttledRate: 60, throughput: 40 }), cfg).health).toBe("danger");
+  });
+
+  it("websocket connection refusals: small share warns", () => {
+    const cfg = defaultConfig("websocket");
+    const s = stats({ connectionsOpen: 50, maxConnections: 100, connectRate: 99, connectionRejectRate: 1 });
+    expect(readoutFor("websocket", s, cfg).health).toBe("warn");
+  });
+
+  it("lambda throttles: small share warns", () => {
+    const cfg = defaultConfig("lambda");
+    const s = stats({ throttledRate: 1, throughput: 99, runningNow: 10 });
+    expect(readoutFor("lambda", s, cfg).health).toBe("warn");
+  });
+
+  it("bulkhead refusals: small share warns", () => {
+    const cfg = defaultConfig("bulkhead");
+    const s = stats({ bulkheadInFlight: 5, bulkheadLimit: 10, bulkheadRejectedRate: 1, throughput: 99 });
+    expect(readoutFor("bulkhead", s, cfg).health).toBe("warn");
+  });
+
+  it("stream retention drops: small share warns, dominant share is danger", () => {
+    const cfg = defaultConfig("streambroker");
+    const small = stats({ consumerLag: 10, retentionDropRate: 1, deliveryRate: 99, queueLimit: 1000 });
+    expect(readoutFor("streambroker", small, cfg).health).toBe("warn");
+    const big = stats({ consumerLag: 10, retentionDropRate: 50, deliveryRate: 50, queueLimit: 1000 });
+    expect(readoutFor("streambroker", big, cfg).health).toBe("danger");
+  });
+
+  it("retry queue dead letters: small share warns", () => {
+    const cfg = defaultConfig("retryqueue");
+    const s = stats({ deadLetterRate: 1, deliveredRate: 99, queued: 5 });
+    expect(readoutFor("retryqueue", s, cfg).health).toBe("warn");
+  });
+
+  it("write-behind flush failures: small share warns", () => {
+    const cfg = defaultConfig("writebehind");
+    const s = stats({ flushFailRate: 1, flushedRate: 99 });
+    expect(readoutFor("writebehind", s, cfg).health).toBe("warn");
+  });
+
+  it("load shedder high-priority cuts: small share warns", () => {
+    const cfg = defaultConfig("loadshedder");
+    const s = stats({ highSheddedRate: 1, highAdmittedRate: 99, lowSheddedRate: 0 });
+    expect(readoutFor("loadshedder", s, cfg).health).toBe("warn");
+  });
+
+  it("but a limiter refusing the majority still reads danger", () => {
+    const cfg = defaultConfig("ratelimiter");
+    const s = stats({ throttledRate: 60, admittedRate: 40 });
+    expect(readoutFor("ratelimiter", s, cfg).health).toBe("danger");
+  });
+
+  it("but an open breaker still reads danger", () => {
+    const cfg = defaultConfig("breaker");
+    const s = stats({ breakerState: "open", rejectedRate: 10 });
+    expect(readoutFor("breaker", s, cfg).health).toBe("danger");
+  });
+});
+
 describe("inference pool saturation is not an alarm", () => {
   const cfg = { ...defaultConfig("inference"), inferenceMode: "selfHosted" as const };
 

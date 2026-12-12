@@ -820,6 +820,19 @@ function worstHealth(a: Health, b: Health): Health {
 }
 
 /**
+ * Archflow patch: health from an impact share - bad events over the flow
+ * they belong to. Any occurrence warns (it is visible in the numbers);
+ * danger needs a meaningful share (10%+ of the flow actually lost or
+ * refused), so a by-design throttle or a handful of drops on a healthy
+ * stream no longer paints the card red.
+ */
+function impactHealth(bad: number, good: number): Health {
+  if (!(bad > 0)) return 'ok';
+  const share = bad / (bad + Math.max(0, good));
+  return share >= 0.1 ? 'danger' : 'warn';
+}
+
+/**
  * The share of a blocking node's slots that are taken, working or waiting on
  * a call it made, or `util` for a node that cannot wait (the field is absent).
  */
@@ -1140,7 +1153,7 @@ export function readoutFor(
             ? { value: formatRate(slowdown), label: 'refused' }
             : { value: formatCount(s.queued), label: 'waiting' },
         load: util,
-        health: slowdown > 0 ? 'danger' : healthOfLoad(util),
+        health: worstHealth(healthOfLoad(util), impactHealth(slowdown, s.throughput)),
         spark: slowdown > 0 ? slowdown : util,
         sparkUnit: slowdown === 0,
         losing: losing || slowdown > 0,
@@ -1330,7 +1343,7 @@ export function readoutFor(
             ? { value: formatRate(denied), label: 'refused' }
             : { value: formatCount(s.inFlight), label: 'jobs' },
         load: util,
-        health: denied > 0 ? 'danger' : healthOfLoad(util),
+        health: worstHealth(healthOfLoad(util), impactHealth(denied, s.throughput)),
         spark: util,
         sparkUnit: true,
         losing: losing || denied > 0,
@@ -1377,7 +1390,7 @@ export function readoutFor(
             : { value: formatRate(s.deliveryRate), label: 'deliver' },
         b: { value: formatRate(s.throughput), label: 'publish' },
         load: fill,
-        health: dropRate > 0 ? 'danger' : healthOfLoad(fill),
+        health: worstHealth(healthOfLoad(fill), impactHealth(dropRate, s.deliveryRate ?? 0)),
         spark: lag,
         sparkUnit: false,
         losing: dropRate > 0 || losing,
@@ -1414,7 +1427,7 @@ export function readoutFor(
             ? { value: formatRate(refused), label: 'refused' }
             : { value: formatRate(s.connectRate), label: 'new' },
         load: fill,
-        health: refused > 0 ? 'danger' : healthOfLoad(fill),
+        health: worstHealth(healthOfLoad(fill), impactHealth(refused, s.connectRate ?? 0)),
         spark: fill,
         sparkUnit: true,
         losing: refused > 0,
@@ -1489,10 +1502,10 @@ export function readoutFor(
             ? { value: formatRate(throttled), label: 'refused' }
             : { value: formatCount(s.warmIdle), label: 'warm' },
         load: fill,
-        health:
-          throttled > 0
-            ? 'danger'
-            : worstHealth(healthOfLoad(fill), cold > 0.5 ? 'warn' : 'ok'),
+        health: worstHealth(
+          worstHealth(healthOfLoad(fill), cold > 0.5 ? 'warn' : 'ok'),
+          impactHealth(throttled, s.throughput),
+        ),
         spark: cold,
         sparkUnit: true,
         losing: throttled > 0,
@@ -1534,7 +1547,7 @@ export function readoutFor(
         a: { value: formatRate(refused), label: 'refused' },
         b: p99Cell(s),
         load: fill,
-        health: refused > 0 ? 'danger' : healthOfLoad(fill),
+        health: worstHealth(healthOfLoad(fill), impactHealth(refused, s.throughput)),
         spark: fill,
         sparkUnit: true,
         losing: refused > 0,
@@ -1553,10 +1566,10 @@ export function readoutFor(
         a: { value: formatRate(s.deliveredRate), label: 'deliver' },
         b: { value: formatRate(redeliver), label: 'retry' },
         load: fill,
-        health:
-          deadRate > 0
-            ? 'danger'
-            : worstHealth(healthOfLoad(fill), redeliver > 0 ? 'warn' : 'ok'),
+        health: worstHealth(
+          worstHealth(healthOfLoad(fill), redeliver > 0 ? 'warn' : 'ok'),
+          impactHealth(deadRate, s.deliveredRate ?? 0),
+        ),
         spark: dead,
         sparkUnit: false,
         losing: deadRate > 0 || losing,
@@ -1595,7 +1608,7 @@ export function readoutFor(
         // Utilisation here genuinely means buffer fill (measured 0.146 with
         // 44 dirty writes), so the meter keeps it.
         load: util,
-        health: failRate > 0 ? 'danger' : healthOfLoad(util),
+        health: worstHealth(healthOfLoad(util), impactHealth(failRate, s.flushedRate ?? 0)),
         spark: s.dirtyWrites ?? 0,
         sparkUnit: false,
         losing: losing || failRate > 0,
@@ -1618,7 +1631,7 @@ export function readoutFor(
             ? { value: formatRate(highShed), label: 'high cut' }
             : { value: formatCount(s.tokens), label: 'tokens' },
         load: tokenPressure(s.tokens, burst, flowing),
-        health: highShed > 0 ? 'danger' : lowShed > 0 ? 'warn' : 'ok',
+        health: worstHealth(impactHealth(highShed, highIn), lowShed > 0 ? 'warn' : 'ok'),
         spark: lowShed + highShed,
         sparkUnit: false,
         losing: lowShed + highShed > 0,

@@ -63,10 +63,19 @@ function group(n: number): string {
 
 export type Health = 'ok' | 'warn' | 'danger';
 
-/** Utilization / saturation in 0..1. */
+/**
+ * Utilization / saturation in 0..1.
+ *
+ * Archflow patch: load alone never reads danger. Saturation is pressure,
+ * not failure - a node can be pinned at capacity and still serving every
+ * request (queue absorbing, pool admitting in turns). Danger red is
+ * reserved for actual user impact: the error channel (`healthOfErr`),
+ * impact shares in the Canvas readouts, and hard down states. Load caps
+ * at warn from 70% up, however high it climbs.
+ */
 export const healthOfLoad = (u: number | null | undefined): Health => {
   const v = finite(u);
-  return v === null ? 'ok' : v >= 0.9 ? 'danger' : v >= 0.7 ? 'warn' : 'ok';
+  return v === null ? 'ok' : v >= 0.7 ? 'warn' : 'ok';
 };
 
 /** Error fraction in 0..1. A single fail in a quiet window is not danger. */
