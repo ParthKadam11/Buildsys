@@ -721,6 +721,8 @@ function baseConfig(kind: NodeKind): Omit<NodeConfig, keyof typeof EXTRA_DEFAULT
         cacheReadMultiplier: 0.1,
         cacheWriteMultiplier: 1.25,
         minCacheableTokens: 0,
+        stepScheduler: 'steps',
+        chunkedPrefillTokens: 0,
       };
     case 'embedding':
       // tokens 500: query ≈ tens, chunk ≈ 500. msPerToken 0.01 unmeasured.

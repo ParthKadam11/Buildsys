@@ -315,6 +315,8 @@ export function buildTopology(document: WorkspaceDocument, options: TopologyOpti
       if (typeof cfg.cacheReadMultiplier === "number") config.cacheReadMultiplier = cfg.cacheReadMultiplier;
       if (typeof cfg.cacheWriteMultiplier === "number") config.cacheWriteMultiplier = cfg.cacheWriteMultiplier;
       if (typeof cfg.minCacheableTokens === "number") config.minCacheableTokens = cfg.minCacheableTokens;
+      if (cfg.stepScheduler === "formula" || cfg.stepScheduler === "steps") config.stepScheduler = cfg.stepScheduler;
+      if (typeof cfg.chunkedPrefillTokens === "number") config.chunkedPrefillTokens = cfg.chunkedPrefillTokens;
       if (config.inferenceMode === "hosted") config.serviceMs = Math.max(0, config.hostedLatencyMs ?? 800);
       else config.serviceMs = 0;
     }

@@ -615,6 +615,8 @@ export interface NodeConfig {
   cacheReadMultiplier?: number;
   cacheWriteMultiplier?: number;
   minCacheableTokens?: number;
+  stepScheduler?: 'formula' | 'steps';
+  chunkedPrefillTokens?: number;
   tokensPerRequest?: number;
   dims?: number;
   pricePer1M?: number;

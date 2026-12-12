@@ -174,6 +174,19 @@ const redactor: ComponentBehaviour = {
   },
 };
 
+interface InfJob {
+  req: ReqLike;
+  prompt: number;
+  outTok: number;
+  prefilled: number;
+  decoded: number;
+  prefillMs: number;
+  decodeSum: number;
+  decodeSteps: number;
+  startedAt: number;
+  fetchMs: number;
+}
+
 interface InfExt {
   busy: number;
   queue: (ReqLike | null)[];
@@ -182,6 +195,14 @@ interface InfExt {
   activeSeqs: number;
   promptCachedAt: number;
   promptVersionSeen: string;
+  jobs: InfJob[];
+  ticking: boolean;
+  ttftSum: number;
+  tpotSum: number;
+  totalSum: number;
+  finishedN: number;
+  stepJobs: InfJob[];
+  stepDur: number;
 }
 
 function infExt(state: NodeStateLike): InfExt {
@@ -202,6 +223,9 @@ function tierOf(state: NodeStateLike) {
 }
 function hosted(state: NodeStateLike): boolean {
   return state.config.inferenceMode === 'hosted';
+}
+function stepsMode(state: NodeStateLike): boolean {
+  return !hosted(state) && state.config.stepScheduler !== 'formula';
 }
 function kvNeed(state: NodeStateLike): number {
   const prompt = Math.max(0, num(state.config.promptTokens, 1000));
@@ -246,7 +270,7 @@ function startInf(
   const fetchMs = Math.max(0, num(state.config.promptFetchMs, 39));
   const cachedFresh = ctx.now - ext.promptCachedAt <= ttlMs && ext.promptVersionSeen === version;
   if (!cachedFresh && missRoll < 1) {
-    if (fetchMs > 0) ctx.addServiceDelay(req, fetchMs);
+    if (fetchMs > 0 && !stepsMode(state)) ctx.addServiceDelay(req, fetchMs);
     ext.promptCachedAt = ctx.now;
     if (ext.promptVersionSeen && ext.promptVersionSeen !== version) {
       ctx.countCustom(state, 'staleServes', 1);
@@ -255,32 +279,110 @@ function startInf(
   } else if (ext.promptVersionSeen && ext.promptVersionSeen !== version) {
     ctx.countCustom(state, 'staleServes', 1);
   }
+  let fetchAdd = 0;
+  if (!cachedFresh && fetchMs > 0) fetchAdd = fetchMs;
   if (hosted(state)) {
     ctx.countCustom(state, 'ttftMs', Math.max(0, num(state.config.hostedLatencyMs, 800)));
     ctx.countCustom(state, 'tpotMs', 0);
     ctx.countCustom(state, 'totalMs', Math.max(0, num(state.config.hostedLatencyMs, 800)));
-  } else {
-    const card = cardOf(state);
-    const precision = precOf(state);
-    const tier = tierOf(state);
-    let prefillMs = prefillSeconds(card, prompt, tier, precision, mfu) * 1000;
-    prefillMs *= 1 - (cacheHit ? 1 : 0);
-    const kv = kvBytesPerToken(card);
-    const batch = Math.max(1, ext.activeSeqs);
-    let tpotMs =
-      decodeStepSeconds(card, precision, tier, batch, batch * prompt * kv, mfu) * 1000;
-    const draft = state.config.speculativeDraft ?? 'off';
-    const factor = SPECULATIVE_FACTOR[draft] ?? 1;
-    tpotMs = tpotMs / Math.max(1, factor);
-    ctx.addServiceDelay(req, prefillMs + outTok * tpotMs);
-    ctx.countCustom(state, 'ttftMs', prefillMs);
-    ctx.countCustom(state, 'tpotMs', tpotMs);
-    ctx.countCustom(state, 'totalMs', prefillMs + outTok * tpotMs);
+    ctx.countCustom(state, 'starts', 1);
+    ctx.countCustom(state, 'inTokens', prompt);
+    ctx.countCustom(state, 'outTokens', outTok);
+    ctx.serveWithin(state, req, drained);
+    return;
   }
+  const card = cardOf(state);
+  const precision = precOf(state);
+  const tier = tierOf(state);
+  let prefillMs = prefillSeconds(card, prompt, tier, precision, mfu) * 1000;
+  prefillMs *= cacheHit ? 0 : 1;
+  if (stepsMode(state)) {
+    ctx.countCustom(state, 'starts', 1);
+    ctx.countCustom(state, 'inTokens', prompt);
+    ctx.countCustom(state, 'outTokens', outTok);
+    ext.jobs.push({
+      req,
+      prompt,
+      outTok,
+      prefilled: 0,
+      decoded: 0,
+      prefillMs,
+      decodeSum: 0,
+      decodeSteps: 0,
+      startedAt: ctx.now,
+      fetchMs: fetchAdd,
+    });
+    if (!ext.ticking) {
+      ext.ticking = true;
+      ext.stepJobs = ext.jobs.slice();
+      ext.stepDur = stepMs(state, ext);
+      ctx.wakeAfter(state, req, fetchAdd + ext.stepDur);
+    }
+    return;
+  }
+  const kv = kvBytesPerToken(card);
+  const batch = Math.max(1, ext.activeSeqs);
+  let tpotMs =
+    decodeStepSeconds(card, precision, tier, batch, batch * prompt * kv, mfu) * 1000;
+  const draft = state.config.speculativeDraft ?? 'off';
+  const factor = SPECULATIVE_FACTOR[draft] ?? 1;
+  tpotMs = tpotMs / Math.max(1, factor);
+  ctx.addServiceDelay(req, prefillMs + outTok * tpotMs);
+  ctx.countCustom(state, 'ttftMs', prefillMs);
+  ctx.countCustom(state, 'tpotMs', tpotMs);
+  ctx.countCustom(state, 'totalMs', prefillMs + outTok * tpotMs);
   ctx.countCustom(state, 'starts', 1);
   ctx.countCustom(state, 'inTokens', prompt);
   ctx.countCustom(state, 'outTokens', outTok);
   ctx.serveWithin(state, req, drained);
+}
+
+function stepMs(state: NodeStateLike, ext: InfExt): number {
+  const card = cardOf(state);
+  const precision = precOf(state);
+  const tier = tierOf(state);
+  const mfu = Math.max(0.01, num(state.config.mfuPct, 40) / 100);
+  const chunkCap = Math.max(0, Math.floor(num(state.config.chunkedPrefillTokens, 0)));
+  let prefillTok = 0;
+  let decodeTok = 0;
+  let prefillOnlyMs = 0;
+  const kv = kvBytesPerToken(card);
+  let kvBytes = 0;
+  for (const job of ext.jobs) {
+    const left = Math.max(0, job.prompt - job.prefilled);
+    if (left > 0) {
+      const take = chunkCap > 0 ? Math.min(chunkCap, left) : left;
+      prefillTok += take;
+      prefillOnlyMs = Math.max(prefillOnlyMs, job.prefillMs * (take / Math.max(1, job.prompt)));
+    } else if (job.decoded < job.outTok) {
+      decodeTok += 1;
+    }
+    kvBytes += (job.prefilled + job.decoded) * kv;
+  }
+  const tokens = Math.max(1, prefillTok + decodeTok);
+  let step =
+    decodeStepSeconds(card, precision, tier, tokens, kvBytes, mfu) * 1000;
+  if (prefillTok > 0 && decodeTok === 0) step = Math.max(step, prefillOnlyMs);
+  else if (prefillTok > 0) step = Math.max(step, prefillOnlyMs);
+  const draft = state.config.speculativeDraft ?? 'off';
+  const factor = SPECULATIVE_FACTOR[draft] ?? 1;
+  if (decodeTok > 0 && prefillTok === 0) step = step / Math.max(1, factor);
+  return Math.max(0.01, step);
+}
+
+function finishJob(ctx: BehaviourCtx, state: NodeStateLike, job: InfJob): void {
+  const ttft = job.prefilled >= job.prompt ? job.prefillMs + job.fetchMs : ctx.now - job.startedAt;
+  const tpot = job.decodeSteps > 0 ? job.decodeSum / job.decodeSteps : 0;
+  const ext = infExt(state);
+  ext.finishedN++;
+  ext.ttftSum += ttft;
+  ext.tpotSum += tpot;
+  ext.totalSum += Math.max(0, ctx.now - job.startedAt);
+  ctx.countCustom(state, 'finished', 1);
+  ctx.countCustom(state, 'ttftMs', ttft);
+  ctx.countCustom(state, 'tpotMs', tpot);
+  ctx.countCustom(state, 'totalMs', Math.max(0, ctx.now - job.startedAt));
+  ctx.serveWithin(state, job.req, infDrained);
 }
 
 const infDrained = (ctx: BehaviourCtx, state: NodeStateLike, _req: ReqLike): void => {
@@ -325,6 +427,14 @@ const inference: ComponentBehaviour = {
     activeSeqs: 0,
     promptCachedAt: -1e12,
     promptVersionSeen: '',
+    jobs: [],
+    ticking: false,
+    ttftSum: 0,
+    tpotSum: 0,
+    totalSum: 0,
+    finishedN: 0,
+    stepJobs: [],
+    stepDur: 0,
   }),
 
   onDiscard(ctx, state) {
@@ -333,9 +443,56 @@ const inference: ComponentBehaviour = {
     const head = ext.head;
     ext.queue = [];
     ext.head = 0;
+    ext.ticking = false;
+    const jobs = ext.jobs;
+    ext.jobs = [];
+    for (const job of jobs) ctx.fail(job.req, 'no-route', 0);
     for (let i = head; i < q.length; i++) {
       if (q[i]) ctx.fail(q[i]!, 'no-route', 0);
     }
+  },
+
+  onWake(ctx, state, req) {
+    const ext = infExt(state);
+    if (!ext.ticking) return;
+    if (!ext.jobs.some((job) => job.req === req)) {
+      if (ext.jobs.length === 0) {
+        ext.ticking = false;
+        return;
+      }
+      ext.stepJobs = ext.jobs.slice();
+      ext.stepDur = stepMs(state, ext);
+      ctx.wakeAfter(state, ext.jobs[0].req, ext.stepDur);
+      return;
+    }
+    const elapsed = ext.stepDur > 0 ? ext.stepDur : stepMs(state, ext);
+    const chunkCap = Math.max(0, Math.floor(num(state.config.chunkedPrefillTokens, 0)));
+    const done: InfJob[] = [];
+    const active = ext.stepJobs.length > 0 ? ext.stepJobs : ext.jobs;
+    for (const job of active) {
+      if (!ext.jobs.includes(job)) continue;
+      if (job.prefilled < job.prompt) {
+        const left = job.prompt - job.prefilled;
+        const take = chunkCap > 0 ? Math.min(chunkCap, left) : left;
+        job.prefilled += take;
+      } else if (job.decoded < job.outTok) {
+        job.decoded += 1;
+        job.decodeSum += elapsed;
+        job.decodeSteps += 1;
+      }
+      if (job.prefilled >= job.prompt && job.decoded >= job.outTok) done.push(job);
+    }
+    if (done.length > 0) {
+      ext.jobs = ext.jobs.filter((job) => !done.includes(job));
+      for (const job of done) finishJob(ctx, state, job);
+    }
+    if (ext.jobs.length === 0) {
+      ext.ticking = false;
+      return;
+    }
+    ext.stepJobs = ext.jobs.slice();
+    ext.stepDur = stepMs(state, ext);
+    ctx.wakeAfter(state, ext.jobs[0].req, ext.stepDur);
   },
 
   onAdmit(ctx, state, req): AdmitAction {
@@ -373,8 +530,13 @@ const inference: ComponentBehaviour = {
     stats.inFlight = ext.busy;
     stats.queued = ext.queue.length - ext.head;
     const started = ctx.counterRate(state, 'starts');
-    stats.ttftMeanMs = started > 0 ? ctx.counterRate(state, 'ttftMs') / started : 0;
-    stats.tpotMeanMs = started > 0 ? ctx.counterRate(state, 'tpotMs') / started : 0;
+    if (stepsMode(state) && ext.finishedN > 0) {
+      stats.ttftMeanMs = ext.ttftSum / ext.finishedN;
+      stats.tpotMeanMs = ext.tpotSum / ext.finishedN;
+    } else {
+      stats.ttftMeanMs = started > 0 ? ctx.counterRate(state, 'ttftMs') / started : 0;
+      stats.tpotMeanMs = started > 0 ? ctx.counterRate(state, 'tpotMs') / started : 0;
+    }
     stats.inTokRate = ctx.counterRate(state, 'inTokens');
     stats.outTokRate = ctx.counterRate(state, 'outTokens');
     const inn = stats.inTokRate ?? 0;
@@ -393,7 +555,9 @@ const inference: ComponentBehaviour = {
     }
     if (state.config.pricingMode === 'batch') cost *= 0.5;
     stats.costRateUsd = cost;
-    stats.totalMeanMs = started > 0 ? ctx.counterRate(state, 'totalMs') / started : 0;
+    stats.totalMeanMs = stepsMode(state) && ext.finishedN > 0
+      ? ext.totalSum / ext.finishedN
+      : started > 0 ? ctx.counterRate(state, 'totalMs') / started : 0;
     stats.staleServes = ctx.counterRate(state, 'staleServes');
     stats.kvOccupancy = hosted(state) ? 0 : ext.activeKv / Math.max(1, kvCap(ctx, state));
   },

@@ -1346,7 +1346,7 @@ describe("more reliability and pattern behaviours", () => {
       ),
       opts({ trafficRps: 4, durationSec: 6 }),
     );
-    expect((miss.nodes.inf?.p50 ?? 0) - (hit.nodes.inf?.p50 ?? 0)).toBeGreaterThan(40);
+    expect((miss.nodes.inf?.ttftMeanMs ?? 0) - (hit.nodes.inf?.ttftMeanMs ?? 0)).toBeGreaterThan(40);
   });
 
   it("inference: batch pricing is half of interactive for the same tokens", () => {
@@ -1378,6 +1378,22 @@ describe("more reliability and pattern behaviours", () => {
     const cfg = { ...defaultConfig("inference"), streamOutput: true };
     const out = readoutFor("inference", snap.nodes.inf!, cfg);
     expect(out.primary.label).toBe("first token");
+  });
+
+  it("inference: chunked prefill keeps decoder TPOT at or under unchunked", () => {
+    const mk = (chunk: number) =>
+      liveSnap(
+        doc(
+          [node("client", "c"), withConfig(node("inference-service", "inf", 200), { promptTokens: 16384, outputTokens: 64, maxBatchSeqs: 2, chunkedPrefillTokens: chunk, stepScheduler: "steps" })],
+          [["c", "inf"]],
+        ),
+        opts({ trafficRps: 6, durationSec: 16 }),
+      ).nodes.inf?.tpotMeanMs ?? 0;
+    const whole = mk(0);
+    const chunked = mk(512);
+    expect(whole).toBeGreaterThan(0);
+    expect(chunked).toBeGreaterThan(0);
+    expect(chunked).toBeLessThanOrEqual(whole * 1.02);
   });
 
   it("inference: prefix hit 100% zeros the prefill term", () => {
