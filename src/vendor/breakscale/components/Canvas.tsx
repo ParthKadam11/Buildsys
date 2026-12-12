@@ -4339,8 +4339,8 @@ export const NodeView = memo(function NodeView({
           affordance, revealed on hover/focus/selection via CSS. */}
       {resizable && (
         <>
-          <circle className="cv-resize-hit" cx={W - 2} cy={H - 2} r={11} data-resize={node.id} />
-          <path className="cv-resize-grip" d={`M${W - 11},${H - 2} H${W - 2} V${H - 11}`} />
+          <circle className="cv-resize-hit" cx={W - 2} cy={bodyH - 2} r={11} data-resize={node.id} />
+          <path className="cv-resize-grip" d={`M${W - 11},${bodyH - 2} H${W - 2} V${bodyH - 11}`} />
         </>
       )}
     </g>
