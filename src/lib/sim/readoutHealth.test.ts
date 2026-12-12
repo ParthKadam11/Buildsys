@@ -200,6 +200,45 @@ describe("drawer footer shows only metrics that apply to the kind", () => {
   });
 });
 
+describe("activity is not an alarm for quality-gated kinds", () => {
+  it("guardrail: blocking attacks at the measured 4% FPR reads ok", () => {
+    const cfg = defaultConfig("guardrail");
+    const calm = stats({ blockedRate: 5, fprMeasured: 0.04, passedRate: 90 });
+    expect(readoutFor("guardrail", calm, cfg).health).toBe("ok");
+    expect(readoutFor("guardrail", stats({ blockedRate: 5, fprMeasured: 0.15 }), cfg).health).toBe("warn");
+    expect(readoutFor("guardrail", stats({ blockedRate: 5, fprMeasured: 0.25 }), cfg).health).toBe("danger");
+  });
+
+  it("redactor: the expected ~2% leak at default recall reads ok", () => {
+    const cfg = defaultConfig("redactor");
+    expect(readoutFor("redactor", stats({ leakRate: 0.019, utilization: 0.1 }), cfg).health).toBe("ok");
+    expect(readoutFor("redactor", stats({ leakRate: 0.08 }), cfg).health).toBe("warn");
+    expect(readoutFor("redactor", stats({ leakRate: 0.2 }), cfg).health).toBe("danger");
+  });
+
+  it("sidecar: one upstream failure does not warn; halfway to ejection does", () => {
+    const cfg = defaultConfig("sidecar");
+    const one = stats({ breakerState: "closed", consecutiveFails: 1, upstreamFailRate: 1 });
+    expect(readoutFor("sidecar", one, cfg).health).toBe("ok");
+    const half = stats({ breakerState: "closed", consecutiveFails: 3, upstreamFailRate: 1 });
+    expect(readoutFor("sidecar", half, cfg).health).toBe("warn");
+  });
+});
+
+describe("inference sparkline follows the displayed latency", () => {
+  it("hosted spark is TTFT, not the structurally-zero TPOT", () => {
+    const cfg = { ...defaultConfig("inference"), inferenceMode: "hosted" as const };
+    const s = stats({ ttftMeanMs: 800, tpotMeanMs: 0 });
+    expect(readoutFor("inference", s, cfg as NodeConfig).spark).toBe(800);
+  });
+
+  it("self-hosted spark stays TPOT", () => {
+    const cfg = { ...defaultConfig("inference"), inferenceMode: "selfHosted" as const };
+    const s = stats({ ttftMeanMs: 200, tpotMeanMs: 12 });
+    expect(readoutFor("inference", s, cfg as NodeConfig).spark).toBe(12);
+  });
+});
+
 describe("inference pool saturation is not an alarm", () => {
   const cfg = { ...defaultConfig("inference"), inferenceMode: "selfHosted" as const };
 

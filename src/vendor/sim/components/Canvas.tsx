@@ -1540,7 +1540,7 @@ export function readoutFor(
         health:
           state === 'open'
             ? 'danger'
-            : state === 'half-open' || strain > 0
+            : state === 'half-open' || strain >= 0.5
               ? 'warn'
               : 'ok',
         spark: fails,
@@ -1749,7 +1749,10 @@ export function readoutFor(
           { label: 'caught/s', value: formatRate(Math.max(0, blocked - (s.reviewQueueRate ?? 0))) },
         ],
         load: fpr,
-        health: fpr > 0.2 ? 'danger' : blocked > 0 ? 'warn' : 'ok',
+        /* Archflow patch: blocking attacks is the job, not a warning sign.
+           Health follows the false-positive quality rate instead, so a
+           guardrail at its measured 4% FPR reads calm, not permanent warn. */
+        health: fpr > 0.2 ? 'danger' : fpr > 0.1 ? 'warn' : 'ok',
         spark: blocked,
         sparkUnit: false,
         losing: blocked > 0,
@@ -1766,7 +1769,10 @@ export function readoutFor(
         b: { value: formatPct(over), label: 'over-redact' },
         chips: [{ label: 'passed/s', value: formatRate(s.passedRate ?? 0) }],
         load: util,
-        health: leak > 0.05 ? 'danger' : leak > 0 ? 'warn' : healthOfLoad(util),
+        /* Archflow patch: at default recall the expected leak is ~2%, so
+           any-leak warn fired permanently. Warn from 5% missed entities,
+           danger from 15% - the rates a student should actually act on. */
+        health: leak > 0.15 ? 'danger' : leak > 0.05 ? 'warn' : healthOfLoad(util),
         spark: leak,
         sparkUnit: false,
         losing: leak > 0,
@@ -1802,7 +1808,10 @@ export function readoutFor(
            is not failing. Danger stays for a model that cannot fit, or
            for actual errors - saturation alone caps at warn. */
         health: s.fitsOnGpus === false ? 'danger' : worstHealth(kv >= 0.7 ? 'warn' : 'ok', healthOfErr(s.errorRate)),
-        spark: tpot,
+        /* Archflow patch: the sparkline follows the displayed latency -
+           hosted/streaming headlines TTFT, and their TPOT is structurally
+           zero, which used to draw a flat line for a busy dummy. */
+        spark: hostedMode || stream ? ttft : tpot,
         sparkUnit: true,
         losing,
       };

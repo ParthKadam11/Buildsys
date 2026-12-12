@@ -191,6 +191,10 @@ Danger red is reserved for actual impact: an error share at or above 10%,
 refusals/drops/failures at or above 10% of their flow (`impactHealth` in
 the Canvas readouts), an active fault mark, or a hard down state (open
 breaker, dark region, majority-refused gate, non-fitting Inference model).
+Quality-gated kinds key health off their quality rate, not their activity
+(Guardrail on false-positive rate, Redactor on leak rate), and the
+Inference sparkline plots the displayed latency (TTFT when hosted or
+streaming, TPOT otherwise - hosted TPOT is structurally zero).
 
 The anatomy below predates the compact card; row sizes now live in
 `Canvas.css` (`.cv-card`, `.cv-drawer`).
@@ -389,7 +393,7 @@ and inventoried here so upgrades can re-apply them deliberately:
 | `tokens.css` | Dark block scoped to `:root:not([data-theme="light"])` so the vendor light theme serves light mode; traffic-dot flow colors remapped to green/yellow/red mark tokens |
 | `learn/interview/LearnPicker.tsx`, `learn/interview/questions.ts`, `learn/exampleTask.ts` | Applied AI lessons merged into the single ordered path (chapter headings, no tabs); generic `stat` probe for AI readout fields |
 | `sim/engine.ts` | Edge selection excludes crashed/restarting backends when a live alternative exists (health-check routing; falls back to the dead target when all are down, so failures still read `crashed`) |
-| `components/Canvas.tsx` | `zoomLeadingActions` slot (Undo/Redo in the zoom cluster); idle hint line removed; HTML card (foreignObject) replacing SVG text; glance tiers with chip + kind; per-kind card widths (`cardWidthFor`) and per-component drawer stat chips (`Readout.chips`); danger red requires impact - saturation caps at warn via the shared load classifier, and refusal/drop/failure dangers are share-based (`impactHealth`, 10% of flow); drawer footer shows only per-kind applicable cells (`FOOTER_CELLS`) |
+| `components/Canvas.tsx` | `zoomLeadingActions` slot (Undo/Redo in the zoom cluster); idle hint line removed; HTML card (foreignObject) replacing SVG text; glance tiers with chip + kind; per-kind card widths (`cardWidthFor`) and per-component drawer stat chips (`Readout.chips`); danger red requires impact - saturation caps at warn via the shared load classifier, and refusal/drop/failure dangers are share-based (`impactHealth`, 10% of flow); drawer footer shows only per-kind applicable cells (`FOOTER_CELLS`); Guardrail/Redactor health keyed to FPR/leak quality rates and Inference spark follows the displayed latency (TTFT hosted/streaming) |
 | `components/Canvas.css` | Neutral `[data-kind]` mapping (no per-kind color); card-component styles; sparkline area/endpoint; port centre dots |
 | `components/format.ts` | `healthOfLoad` caps at warn: load/saturation never paints danger alone, so every load-driven meter/dot/strip cell follows the same impact rule |
 | `components/glance.ts` | Distributed two-line layout with meter anchor |
