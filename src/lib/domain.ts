@@ -73,6 +73,8 @@ export interface ComponentDefinition {
   configSchema: ComponentConfigSchemaKey;
   defaultConfig: Record<string, unknown>;
   learning: LearningContent;
+  /** Palette placement. Absent means core. Advanced is a text badge only. */
+  stage?: "core" | "later" | "advanced";
 }
 
 export const nodeDataSchema = z.object({

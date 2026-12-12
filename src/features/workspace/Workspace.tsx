@@ -971,7 +971,12 @@ export default function Workspace() {
                           >
                             <span className="library-item-icon" aria-hidden="true"><Icon size={18} strokeWidth={1.75} /></span>
                             <span className="library-item-text">
-                              <span className="library-item-name">{item.name}</span>
+                              <span className="library-item-name">
+                                {item.name}
+                                {item.stage === "advanced" ? (
+                                  <span className="ui-label library-item-stage">ADVANCED</span>
+                                ) : null}
+                              </span>
                               <span className="library-item-desc">{item.description}</span>
                             </span>
                             <span className="library-add-indicator" aria-hidden="true"><Plus size={14} strokeWidth={2} /></span>
