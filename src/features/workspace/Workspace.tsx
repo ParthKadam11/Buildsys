@@ -6,7 +6,7 @@ import {
   Ellipsis, GraduationCap, ListEnd, Loader2, Magnet, Monitor, Moon, Network, PackageOpen, PanelBottom,
   PanelLeft, PanelRight, Pause, Play, Plus, Redo2, RotateCcw, Search, Server, ShieldAlert, Sun, Trash2, Undo2, Volume2, VolumeX, Waypoints,
   Workflow, X, Zap, Scaling, Earth, Grid3x3, Share2, Snowflake, Sparkles, Radio, Cable, Container,
-  Clock, Columns3, RotateCw, Film, Cloud, PenLine, TrendingDown, type LucideIcon,
+  Clock, Columns3, RotateCw, Film, Cloud, PenLine, TrendingDown, Fingerprint, type LucideIcon,
 } from "lucide-react";
 import type { ArchflowEdge, ArchflowNode, ComponentDefinition, WorkspaceDocument } from "../../lib/domain";
 import { componentCategories } from "../../lib/domain";
@@ -62,7 +62,7 @@ const ICONS: Record<string, LucideIcon> = {
   Monitor, Network, Waypoints, Server, Cog, Zap, Database, Copy, Gauge,
   ListEnd, Workflow, PackageOpen, Globe2, GaugeCircle, ShieldAlert, Box,
   Scaling, Earth, Grid3x3, Activity, Share2, Snowflake, Sparkles, Radio, Cable, Container,
-  Clock, Columns3, RotateCw, Film, Cloud, PenLine, TrendingDown, Search,
+  Clock, Columns3, RotateCw, Film, Cloud, PenLine, TrendingDown, Search, Fingerprint,
 };
 
 export function componentIcon(type: string): LucideIcon {
@@ -1607,6 +1607,20 @@ function ConfigFields({ schemaKey, config, onChange, kind }: { schemaKey: string
         {numField("maxConcurrency", "Max concurrency", undefined, 1, 10000, fb("maxConcurrency", 40), "Beyond this the platform throttles; there is no queue.")}
         {numField("serviceCv", "Work variation", undefined, 0, 5, fb("serviceCv", 0.5))}
         {errorField()}
+      </div>
+    );
+  }
+  if (kind === "redactor") {
+    return (
+      <div className="inspector-fields">
+        {numField("entitiesPerRequest", "Entities per request", undefined, 0, 50, 2, "Assumption — set from your corpus density.")}
+        {numField("detectionRecallPct", "Detection recall", "%", 0, 100, 90, "Assumption — no published Presidio recall.")}
+        {numField("overRedactPct", "Over-redact", "%", 0, 100, 5, "Assumption — benign tokens masked by mistake.")}
+        {numField("tokensApprox", "Tokens", undefined, 0, 100000, 500, "Tokens the redactor scans per request.")}
+        {numField("msPerToken", "Time per token", "ms", 0, 10, 0.01, "Unmeasured — set from your redactor.")}
+        <SelectField label="Vault" value={str("vaultEnabled", "off")} options={[{ label: "Off (mask)", value: "off" }, { label: "On (pseudonym)", value: "on" }]} onValueChange={(v) => onChange("vaultEnabled", v)} hint="On stores a reversible token; off masks. Learning only — no latency change." />
+        {capacityFields(true)}
+        {queueField()}
       </div>
     );
   }

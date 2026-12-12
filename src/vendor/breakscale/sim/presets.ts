@@ -654,6 +654,26 @@ function baseConfig(kind: NodeKind): Omit<NodeConfig, keyof typeof EXTRA_DEFAULT
         detection: 0.95,
         falsePositive: 0.04,
       };
+    case 'redactor':
+      // entities/recall/over-redact are assumptions — no published Presidio recall.
+      // msPerToken 0.01 unmeasured. vaultEnabled is learning-only.
+      return {
+        capacity: 64,
+        serviceMs: 0,
+        serviceCv: 0.3,
+        queueLimit: 512,
+        hitRate: 0,
+        errorRate: 0,
+        timeoutMs: 0,
+        retries: 0,
+        rps: 0,
+        entitiesPerRequest: 2,
+        detectionRecall: 0.9,
+        overRedact: 0.05,
+        tokensApprox: 500,
+        msPerToken: 0.01,
+        vaultEnabled: false,
+      };
     default:
       return {
         capacity: 1,
@@ -706,6 +726,7 @@ const DEFAULT_LABEL: Record<NodeKind, string> = {
   observability: 'Observability',
   evals: 'Evals',
   guardrail: 'Guardrails',
+  redactor: 'PII Redaction',
 };
 
 let nodeCounter = 0;

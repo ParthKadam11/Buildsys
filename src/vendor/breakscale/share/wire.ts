@@ -112,6 +112,7 @@ const KINDS = [
   'observability',
   'evals',
   'guardrail',
+  'redactor',
 ] as const satisfies readonly NodeKind[];
 
 /** Every kind the wire can name; exported so a test can prove it is complete. */
@@ -161,6 +162,7 @@ const LABELS: Readonly<Record<NodeKind, string>> = {
   observability: 'Observability',
   evals: 'Evals',
   guardrail: 'Guardrails',
+  redactor: 'PII Redaction',
 };
 
 type ConfigField = keyof NodeConfig;
@@ -251,6 +253,12 @@ const FIELDS = [
   'attackShare',
   'detection',
   'falsePositive',
+  'entitiesPerRequest',
+  'detectionRecall',
+  'overRedact',
+  'tokensApprox',
+  'msPerToken',
+  'vaultEnabled',
 ] as const satisfies readonly ConfigField[];
 
 /** Every field the wire can carry; exported so a test can prove it is complete. */
@@ -393,6 +401,7 @@ const SCHEMA: Record<NodeKind, readonly ConfigField[]> = {
   observability: ['sampleRate', 'overheadMs', ...COMMON, ...CORRECTNESS],
   evals: ['sampleRate', 'tokensPerEval', 'judgeMsPerEval', 'judgePricePer1M', ...COMMON, ...CORRECTNESS],
   guardrail: ['attackShare', 'detection', 'falsePositive', ...COMMON],
+  redactor: ['entitiesPerRequest', 'detectionRecall', 'overRedact', 'tokensApprox', 'msPerToken', 'vaultEnabled', ...COMMON, ...CORRECTNESS],
 };
 
 /** Per-kind schema; exported for the size benchmark and its tests. */

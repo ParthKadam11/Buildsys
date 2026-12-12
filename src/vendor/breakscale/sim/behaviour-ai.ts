@@ -121,4 +121,45 @@ const guardrail: ComponentBehaviour = {
   },
 };
 
-export const AI_BEHAVIOURS: ComponentBehaviour[] = [observability, evals, guardrail];
+const redactor: ComponentBehaviour = {
+  kind: 'redactor',
+  blocksOnDownstream: false,
+  servesRequests: true,
+  instanceModel: 'slots',
+  scaleField: 'instances',
+  generatesLoad: false,
+  pullsFromQueues: false,
+  buffersForConsumers: false,
+  pump: 'own',
+  creditsJoinCompletion: true,
+
+  onAdmit(ctx: BehaviourCtx, state: NodeStateLike, req: ReqLike) {
+    const entityRoll = ctx.roll();
+    const fpRoll = ctx.roll();
+    const entities = Math.max(0, num(state.config.entitiesPerRequest, 2));
+    const recall = clamp01(num(state.config.detectionRecall, 0.9));
+    const over = clamp01(num(state.config.overRedact, 0.05));
+    const leakP = clamp01(entities / 10) * (1 - recall);
+    if (entityRoll < leakP) ctx.countCustom(state, 'leaked', 1);
+    else ctx.countCustom(state, 'redacted', 1);
+    if (fpRoll < over) ctx.countCustom(state, 'overRedact', 1);
+    const tokens = Math.max(0, num(state.config.tokensApprox, 500));
+    const ms = Math.max(0, num(state.config.msPerToken, 0.01));
+    if (tokens * ms > 0) ctx.addServiceDelay(req, tokens * ms);
+    return 'serve';
+  },
+
+  onServiceComplete(ctx: BehaviourCtx, state: NodeStateLike) {
+    ctx.countCustom(state, 'passed', 1);
+    return 'downstream';
+  },
+
+  decorateStats(ctx: BehaviourCtx, state: NodeStateLike, stats: NodeStats): void {
+    const passed = ctx.counterRate(state, 'passed');
+    stats.leakRate = passed > 0 ? ctx.counterRate(state, 'leaked') / passed : 0;
+    stats.redactedRate = ctx.counterRate(state, 'redacted');
+    stats.overRedactRate = passed > 0 ? ctx.counterRate(state, 'overRedact') / passed : 0;
+  },
+};
+
+export const AI_BEHAVIOURS: ComponentBehaviour[] = [observability, evals, guardrail, redactor];

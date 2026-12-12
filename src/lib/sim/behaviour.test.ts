@@ -1189,4 +1189,38 @@ describe("more reliability and pattern behaviours", () => {
     expect((snap.nodes.g?.totalFailed ?? 0) + (snap.nodes.g?.totalCompleted ?? 0)).toBeGreaterThan(9000);
     expect(Math.abs((snap.nodes.g?.fprMeasured ?? 0) - 0.04)).toBeLessThan(0.02);
   });
+
+  it("redactor: recall 0 with 10 entities leaks every request", () => {
+    const snap = liveSnap(
+      doc(
+        [node("client", "c"), withConfig(node("pii-redaction", "r", 200), { entitiesPerRequest: 10, detectionRecallPct: 0, overRedactPct: 0, msPerToken: 0 }), node("server", "s", 400)],
+        [["c", "r"], ["r", "s"]],
+      ),
+      opts({ trafficRps: 80, durationSec: 8 }),
+    );
+    expect(snap.nodes.r?.leakRate ?? 0).toBeGreaterThan(0.95);
+  });
+
+  it("redactor: recall 100 and over-redact 0 books leak 0", () => {
+    const snap = liveSnap(
+      doc(
+        [node("client", "c"), withConfig(node("pii-redaction", "r", 200), { entitiesPerRequest: 10, detectionRecallPct: 100, overRedactPct: 0, msPerToken: 0 }), node("server", "s", 400)],
+        [["c", "r"], ["r", "s"]],
+      ),
+      opts({ trafficRps: 80, durationSec: 8 }),
+    );
+    expect(snap.nodes.r?.leakRate ?? 1).toBe(0);
+  });
+
+  it("redactor: leakRate tracks the knob within 2pp at 10k", () => {
+    const snap = liveSnap(
+      doc(
+        [node("client", "c"), withConfig(node("pii-redaction", "r", 200), { entitiesPerRequest: 2, detectionRecallPct: 90, overRedactPct: 0, msPerToken: 0 }), node("server", "s", 400)],
+        [["c", "r"], ["r", "s"]],
+      ),
+      opts({ trafficRps: 250, durationSec: 40 }),
+    );
+    const expected = (2 / 10) * (1 - 0.9);
+    expect(Math.abs((snap.nodes.r?.leakRate ?? 0) - expected)).toBeLessThan(0.02);
+  });
 });

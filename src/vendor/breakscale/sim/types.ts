@@ -34,7 +34,8 @@ export type NodeKind =
   | 'loadshedder'
   | 'observability'
   | 'evals'
-  | 'guardrail';
+  | 'guardrail'
+  | 'redactor';
 
 /** Tunable knobs per node kind. Not every field applies to every kind. */
 export interface NodeConfig {
@@ -577,6 +578,12 @@ export interface NodeConfig {
   attackShare?: number;
   detection?: number;
   falsePositive?: number;
+  entitiesPerRequest?: number;
+  detectionRecall?: number;
+  overRedact?: number;
+  tokensApprox?: number;
+  msPerToken?: number;
+  vaultEnabled?: boolean;
 
   /* ---- db: write lock contention ------------------------------------- *
    * Reads share the slot pool freely. Writes also contend with each other:
@@ -1417,6 +1424,9 @@ export interface NodeStats {
   fprMeasured?: number;
   reviewQueueRate?: number;
   passedRate?: number;
+  leakRate?: number;
+  redactedRate?: number;
+  overRedactRate?: number;
 }
 
 /** End-to-end results measured at the client. */

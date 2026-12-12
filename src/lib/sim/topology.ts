@@ -46,6 +46,7 @@ export const OUR_TO_THEIRS: Record<string, NodeKind> = {
   observability: "observability",
   evals: "evals",
   guardrails: "guardrail",
+  "pii-redaction": "redactor",
 };
 
 const THEIRS_TO_OURS: Record<string, string> = Object.fromEntries(
@@ -238,6 +239,15 @@ export function buildTopology(document: WorkspaceDocument, options: TopologyOpti
     if (kind === "observability") {
       if (typeof cfg.sampleRatePct === "number") config.sampleRate = clamp01(cfg.sampleRatePct / 100);
       if (typeof cfg.overheadMs === "number" && cfg.overheadMs >= 0) config.overheadMs = cfg.overheadMs;
+    }
+    if (kind === "redactor") {
+      if (typeof cfg.entitiesPerRequest === "number") config.entitiesPerRequest = cfg.entitiesPerRequest;
+      if (typeof cfg.detectionRecallPct === "number") config.detectionRecall = clamp01(cfg.detectionRecallPct / 100);
+      if (typeof cfg.overRedactPct === "number") config.overRedact = clamp01(cfg.overRedactPct / 100);
+      if (typeof cfg.tokensApprox === "number") config.tokensApprox = cfg.tokensApprox;
+      if (typeof cfg.msPerToken === "number") config.msPerToken = cfg.msPerToken;
+      if (cfg.vaultEnabled === "on" || cfg.vaultEnabled === true) config.vaultEnabled = true;
+      if (cfg.vaultEnabled === "off" || cfg.vaultEnabled === false) config.vaultEnabled = false;
     }
     if (kind === "guardrail") {
       if (typeof cfg.attackSharePct === "number") config.attackShare = clamp01(cfg.attackSharePct / 100);

@@ -77,6 +77,7 @@ import {
   Activity as icObservability,
   Gauge as icEvals,
   Shield as icGuardrail,
+  Fingerprint as icRedactor,
 } from 'lucide';
 
 /**
@@ -225,6 +226,7 @@ export const KIND_ICON: Record<NodeKind, IconNode> = {
   observability: icObservability,
   evals: icEvals,
   guardrail: icGuardrail,
+  redactor: icRedactor,
 };
 
 /**
@@ -279,6 +281,7 @@ export const KIND_NAME: Record<NodeKind, string> = {
   observability: 'Observability',
   evals: 'Evals',
   guardrail: 'Guardrails',
+  redactor: 'PII redactor',
 };
 
 /**
@@ -348,6 +351,7 @@ export const KIND_TERM: Record<NodeKind, string> = {
   observability: 'observability',
   evals: 'evals',
   guardrail: 'guardrail',
+  redactor: 'redactor',
 };
 
 /* ================================================================== *
@@ -566,7 +570,7 @@ export const KIND_GROUPS: KindGroup[] = [
   {
     id: 'observe',
     title: 'Observe',
-    kinds: ['observability', 'evals', 'guardrail'],
+    kinds: ['observability', 'evals', 'guardrail', 'redactor'],
   },
 ];
 

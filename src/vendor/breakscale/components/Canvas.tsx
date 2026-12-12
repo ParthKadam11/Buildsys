@@ -1605,6 +1605,22 @@ export function readoutFor(
         losing: blocked > 0,
       };
     }
+
+    case 'redactor': {
+      const leak = s.leakRate ?? 0;
+      const redacted = s.redactedRate ?? 0;
+      const over = s.overRedactRate ?? 0;
+      return {
+        primary: { value: formatPct(leak), label: 'leak' },
+        a: { value: formatRate(redacted), label: 'redacted' },
+        b: { value: formatPct(over), label: 'over-redact' },
+        load: util,
+        health: leak > 0.05 ? 'danger' : leak > 0 ? 'warn' : healthOfLoad(util),
+        spark: leak,
+        sparkUnit: false,
+        losing: leak > 0,
+      };
+    }
   }
 
   /* Compile-time exhaustiveness: if a NodeKind is ever added without a case
