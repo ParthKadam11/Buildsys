@@ -1657,6 +1657,20 @@ export function readoutFor(
         losing,
       };
     }
+
+    case 'retriever': {
+      const fail = (s.modelledFailurePct ?? 0) / 100;
+      return {
+        primary: { value: formatPct(fail), label: 'fail est' },
+        a: { value: formatRate(s.throughput), label: 'served' },
+        b: { value: formatCount(s.queued), label: 'waiting' },
+        load: util,
+        health: healthOfLoad(util),
+        spark: fail,
+        sparkUnit: false,
+        losing,
+      };
+    }
   }
 
   /* Compile-time exhaustiveness: if a NodeKind is ever added without a case

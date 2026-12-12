@@ -80,6 +80,7 @@ import {
   Fingerprint as icRedactor,
   BrainCircuit as icInference,
   Binary as icEmbedding,
+  Search as icRetriever,
 } from 'lucide';
 
 /**
@@ -231,6 +232,7 @@ export const KIND_ICON: Record<NodeKind, IconNode> = {
   redactor: icRedactor,
   inference: icInference,
   embedding: icEmbedding,
+  retriever: icRetriever,
 };
 
 /**
@@ -288,6 +290,7 @@ export const KIND_NAME: Record<NodeKind, string> = {
   redactor: 'PII redactor',
   inference: 'Inference service',
   embedding: 'Embedding model',
+  retriever: 'Hybrid retriever',
 };
 
 /**
@@ -360,6 +363,7 @@ export const KIND_TERM: Record<NodeKind, string> = {
   redactor: 'redactor',
   inference: 'inference',
   embedding: 'embedding',
+  retriever: 'retriever',
 };
 
 /* ================================================================== *
@@ -578,7 +582,7 @@ export const KIND_GROUPS: KindGroup[] = [
   {
     id: 'observe',
     title: 'Observe',
-    kinds: ['observability', 'evals', 'guardrail', 'redactor', 'inference', 'embedding'],
+    kinds: ['observability', 'evals', 'guardrail', 'redactor', 'inference', 'embedding', 'retriever'],
   },
 ];
 

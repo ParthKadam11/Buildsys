@@ -733,6 +733,26 @@ function baseConfig(kind: NodeKind): Omit<NodeConfig, keyof typeof EXTRA_DEFAULT
         dims: 1536,
         pricePer1M: 0.02,
       };
+    case 'retriever':
+      // denseQueryMs 50 derived from vectordb preset at 1M/0.9.
+      // bm25 5 and fusion 1 are assumptions. baseFailure 5.7 Anthropic.
+      return {
+        capacity: 64,
+        serviceMs: 0,
+        serviceCv: 0.3,
+        queueLimit: 512,
+        hitRate: 0,
+        errorRate: 0,
+        timeoutMs: 0,
+        retries: 0,
+        rps: 0,
+        retrieverMode: 'hybrid',
+        contextualEmbeddings: true,
+        baseFailurePct: 5.7,
+        denseQueryMs: 50,
+        bm25QueryMs: 5,
+        fusionMs: 1,
+      };
     default:
       return {
         capacity: 1,
@@ -788,6 +808,7 @@ const DEFAULT_LABEL: Record<NodeKind, string> = {
   redactor: 'PII Redaction',
   inference: 'Inference Service',
   embedding: 'Embedding Model',
+  retriever: 'Hybrid Retriever',
 };
 
 let nodeCounter = 0;

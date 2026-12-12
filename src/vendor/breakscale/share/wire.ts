@@ -115,6 +115,7 @@ const KINDS = [
   'redactor',
   'inference',
   'embedding',
+  'retriever',
 ] as const satisfies readonly NodeKind[];
 
 /** Every kind the wire can name; exported so a test can prove it is complete. */
@@ -167,6 +168,7 @@ const LABELS: Readonly<Record<NodeKind, string>> = {
   redactor: 'PII Redaction',
   inference: 'Inference Service',
   embedding: 'Embedding Model',
+  retriever: 'Hybrid Retriever',
 };
 
 type ConfigField = keyof NodeConfig;
@@ -295,6 +297,12 @@ const FIELDS = [
   'pricePer1M',
   'vectorDims',
   'quantizationTier',
+  'retrieverMode',
+  'contextualEmbeddings',
+  'baseFailurePct',
+  'denseQueryMs',
+  'bm25QueryMs',
+  'fusionMs',
 ] as const satisfies readonly ConfigField[];
 
 /** Every field the wire can carry; exported so a test can prove it is complete. */
@@ -440,6 +448,7 @@ const SCHEMA: Record<NodeKind, readonly ConfigField[]> = {
   redactor: ['entitiesPerRequest', 'detectionRecall', 'overRedact', 'tokensApprox', 'msPerToken', 'vaultEnabled', ...COMMON, ...CORRECTNESS],
   inference: ['inferenceMode', 'modelCard', 'precision', 'gpuTier', 'promptTokens', 'outputTokens', 'kvPoolGiB', 'maxBatchSeqs', 'mfuPct', 'speculativeDraft', 'hostedLatencyMs', 'inputPricePer1M', 'outputPricePer1M', 'gpuHourUsd', 'promptVersion', 'promptCacheTtlSec', 'promptFetchMs', 'modelVersionPin', 'streamOutput', 'pricingMode', 'deadlineHours', 'enforceSchema', 'prefixCacheHitPct', 'cacheTtlSec', 'cacheReadMultiplier', 'cacheWriteMultiplier', 'minCacheableTokens', ...COMMON, ...CORRECTNESS],
   embedding: ['tokensPerRequest', 'msPerToken', 'dims', 'pricePer1M', ...COMMON, ...CORRECTNESS],
+  retriever: ['retrieverMode', 'contextualEmbeddings', 'baseFailurePct', 'denseQueryMs', 'bm25QueryMs', 'fusionMs', ...COMMON, ...CORRECTNESS],
 };
 
 /** Per-kind schema; exported for the size benchmark and its tests. */

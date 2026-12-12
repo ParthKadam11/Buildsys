@@ -1451,4 +1451,43 @@ describe("more reliability and pattern behaviours", () => {
     expect(big / small).toBeGreaterThan(1.67 * 0.95);
     expect(big / small).toBeLessThan(1.67 * 1.05);
   });
+
+  it("retriever: flag ladder is 5.7 / 3.7 / 2.9", () => {
+    const fail = (patch: Record<string, unknown>) =>
+      liveSnap(
+        doc(
+          [node("client", "c"), withConfig(node("retriever", "r", 200), patch)],
+          [["c", "r"]],
+        ),
+        opts({ trafficRps: 20, durationSec: 4 }),
+      ).nodes.r?.modelledFailurePct ?? -1;
+    expect(fail({ contextualEmbeddings: false, retrieverMode: "dense" })).toBeCloseTo(5.7, 5);
+    expect(fail({ contextualEmbeddings: true, retrieverMode: "dense" })).toBeCloseTo(3.7, 5);
+    expect(fail({ contextualEmbeddings: true, retrieverMode: "hybrid" })).toBeCloseTo(2.9, 5);
+  });
+
+  it("retriever: hybrid mean service is dense+bm25+fusion ±10%", () => {
+    const snap = liveSnap(
+      doc(
+        [node("client", "c"), withConfig(node("retriever", "r", 200), { retrieverMode: "hybrid", denseQueryMs: 50, bm25QueryMs: 5, fusionMs: 1 })],
+        [["c", "r"]],
+      ),
+      opts({ trafficRps: 20, durationSec: 6 }),
+    );
+    const p50 = snap.nodes.r?.p50 ?? 0;
+    expect(p50).toBeGreaterThan(56 * 0.9);
+    expect(p50).toBeLessThan(56 * 1.1);
+  });
+
+  it("retriever: wired downstream receives 0 calls", () => {
+    const r = simulateArchitecture(
+      doc(
+        [node("client", "c"), node("retriever", "r", 200), node("vector-database", "v", 400)],
+        [["c", "r"], ["r", "v"]],
+      ),
+      opts({ trafficRps: 40, durationSec: 6 }),
+    );
+    expect(byId(r, "v")?.processed ?? 1).toBe(0);
+    expect(byId(r, "r")?.processed ?? 0).toBeGreaterThan(100);
+  });
 });

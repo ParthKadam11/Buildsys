@@ -429,6 +429,40 @@ const embedding: ComponentBehaviour = {
   },
 };
 
+/** Anthropic retrieval ladder: 5.7 → 3.7 contextual → 2.9 +BM25. */
+const CTX_FACTOR = 3.7 / 5.7;
+const HYBRID_FACTOR = 2.9 / 3.7;
+
+const retriever: ComponentBehaviour = {
+  kind: 'retriever',
+  blocksOnDownstream: false,
+  servesRequests: true,
+  instanceModel: 'slots',
+  scaleField: 'instances',
+  generatesLoad: false,
+  pullsFromQueues: false,
+  buffersForConsumers: false,
+  pump: 'own',
+  creditsJoinCompletion: true,
+  route: () => 'none',
+
+  onAdmit(ctx, state, req) {
+    const dense = Math.max(0, num(state.config.denseQueryMs, 50));
+    const hybrid = state.config.retrieverMode !== 'dense';
+    const bm25 = hybrid ? Math.max(0, num(state.config.bm25QueryMs, 5)) : 0;
+    const fusion = Math.max(0, num(state.config.fusionMs, 1));
+    ctx.addServiceDelay(req, dense + bm25 + fusion);
+    return 'serve';
+  },
+
+  decorateStats(_ctx, state, stats: NodeStats): void {
+    const base = num(state.config.baseFailurePct, 5.7);
+    const ctxOn = state.config.contextualEmbeddings !== false;
+    const hybrid = state.config.retrieverMode !== 'dense';
+    stats.modelledFailurePct = base * (ctxOn ? CTX_FACTOR : 1) * (hybrid ? HYBRID_FACTOR : 1);
+  },
+};
+
 export const AI_BEHAVIOURS: ComponentBehaviour[] = [
   observability,
   evals,
@@ -436,5 +470,6 @@ export const AI_BEHAVIOURS: ComponentBehaviour[] = [
   redactor,
   inference,
   embedding,
+  retriever,
 ];
 

@@ -49,6 +49,7 @@ export const OUR_TO_THEIRS: Record<string, NodeKind> = {
   "pii-redaction": "redactor",
   "inference-service": "inference",
   "embedding-model": "embedding",
+  retriever: "retriever",
 };
 
 const THEIRS_TO_OURS: Record<string, string> = Object.fromEntries(
@@ -241,6 +242,14 @@ export function buildTopology(document: WorkspaceDocument, options: TopologyOpti
     if (kind === "observability") {
       if (typeof cfg.sampleRatePct === "number") config.sampleRate = clamp01(cfg.sampleRatePct / 100);
       if (typeof cfg.overheadMs === "number" && cfg.overheadMs >= 0) config.overheadMs = cfg.overheadMs;
+    }
+    if (kind === "retriever") {
+      if (cfg.retrieverMode === "dense" || cfg.retrieverMode === "hybrid") config.retrieverMode = cfg.retrieverMode;
+      if (typeof cfg.contextualEmbeddings === "boolean") config.contextualEmbeddings = cfg.contextualEmbeddings;
+      if (typeof cfg.baseFailurePct === "number") config.baseFailurePct = cfg.baseFailurePct;
+      if (typeof cfg.denseQueryMs === "number") config.denseQueryMs = cfg.denseQueryMs;
+      if (typeof cfg.bm25QueryMs === "number") config.bm25QueryMs = cfg.bm25QueryMs;
+      if (typeof cfg.fusionMs === "number") config.fusionMs = cfg.fusionMs;
     }
     if (kind === "vectordb") {
       if (typeof cfg.indexSizeK === "number") config.indexSizeK = Math.min(100000, Math.max(1, cfg.indexSizeK));

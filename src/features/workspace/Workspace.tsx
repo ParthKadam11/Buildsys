@@ -1610,6 +1610,20 @@ function ConfigFields({ schemaKey, config, onChange, kind }: { schemaKey: string
       </div>
     );
   }
+  if (kind === "retriever") {
+    return (
+      <div className="inspector-fields">
+        <SelectField label="Mode" value={str("retrieverMode", "hybrid")} options={[{ label: "Dense", value: "dense" }, { label: "Hybrid", value: "hybrid" }]} onValueChange={(v) => onChange("retrieverMode", v)} />
+        <SelectField label="Contextual embeddings" value={config.contextualEmbeddings === false ? "off" : "on"} options={[{ label: "On", value: "on" }, { label: "Off", value: "off" }]} onValueChange={(v) => onChange("contextualEmbeddings", v === "on")} />
+        {numField("baseFailurePct", "Base failure", "%", 0, 100, 5.7, "Anthropic setup measured baseline.")}
+        {numField("denseQueryMs", "Dense query", "ms", 0, 5000, 50, "Derived from vectordb preset at 1M / 0.9.")}
+        {numField("bm25QueryMs", "BM25 query", "ms", 0, 5000, 5, "Assumption.")}
+        {numField("fusionMs", "Fusion", "ms", 0, 1000, 1, "Assumption.")}
+        {capacityFields(true)}
+        {queueField()}
+      </div>
+    );
+  }
   if (kind === "vectordb") {
     const tier = str("quantizationTier", "float32");
     const factor = tier === "binary" ? 32 : tier === "scalar8" ? 4 : 1;

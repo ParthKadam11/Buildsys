@@ -37,7 +37,8 @@ export type NodeKind =
   | 'guardrail'
   | 'redactor'
   | 'inference'
-  | 'embedding';
+  | 'embedding'
+  | 'retriever';
 
 /** Tunable knobs per node kind. Not every field applies to every kind. */
 export interface NodeConfig {
@@ -618,6 +619,12 @@ export interface NodeConfig {
   pricePer1M?: number;
   vectorDims?: number;
   quantizationTier?: 'float32' | 'scalar8' | 'binary';
+  retrieverMode?: 'dense' | 'hybrid';
+  contextualEmbeddings?: boolean;
+  baseFailurePct?: number;
+  denseQueryMs?: number;
+  bm25QueryMs?: number;
+  fusionMs?: number;
 
   /* ---- db: write lock contention ------------------------------------- *
    * Reads share the slot pool freely. Writes also contend with each other:
@@ -1469,6 +1476,7 @@ export interface NodeStats {
   totalMeanMs?: number;
   staleServes?: number;
   tokenRate?: number;
+  modelledFailurePct?: number;
 }
 
 /** End-to-end results measured at the client. */

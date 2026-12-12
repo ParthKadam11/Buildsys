@@ -157,6 +157,10 @@ export const componentRegistry: readonly ComponentDefinition[] = [
     type: "embedding-model", name: "Embedding Model", category: "AI Infrastructure", icon: "Binary", description: "Turns text into vectors for search.", configSchema: "generic", defaultConfig: { tokensPerRequest: 500, msPerToken: 0.01, dims: 1536, pricePer1M: 0.02 },
     learning: { what: "Turns text into a vector of numbers.", why: "Vector search needs embeddings, not raw text.", behavior: "Serves each request with delay = tokens × ms/token. Dimension is informational and must match the Vector DB.", useCases: ["RAG ingest", "Semantic search", "Clustering"], pros: ["Simple serve plus surcharge", "Price is list-citable"], cons: ["p95 unmeasured", "Dims mismatch breaks retrieval"], performance: "1536-dim float32 ≈ 6,144 B/vector ≈ 61 GB per 10M vectors.", failureScenarios: ["Token count doubling doubles service time", "Price 0 looks free"], realExamples: ["OpenAI text-embedding-3-small at $0.02/1M tokens"] },
   },
+  {
+    type: "retriever", name: "Hybrid Retriever", category: "AI Infrastructure", icon: "Search", description: "Combines dense and BM25 retrieval.", configSchema: "generic", defaultConfig: { retrieverMode: "hybrid", contextualEmbeddings: true, baseFailurePct: 5.7, denseQueryMs: 50, bm25QueryMs: 5, fusionMs: 1 },
+    learning: { what: "Retrieves passages with dense search, optionally plus BM25.", why: "Embeddings miss exact-match codes, IDs, and names. BM25 is not optional garnish.", behavior: "Serves locally. Downstream wires to Vector DB / Search Index are annotation, not extra calls. Failure ladder: 5.7% → 3.7% contextual → 2.9% hybrid.", useCases: ["RAG retrieval", "Hybrid search", "Support bots"], pros: ["One latency model", "Ladder is measurable"], cons: ["Does not re-run vectordb corpus formula"], performance: "Hybrid mean = dense + BM25 + fusion.", failureScenarios: ["Dense-only miss on IDs", "Turning contextual off raises fail-est"], realExamples: ["Anthropic contextual retrieval setup"] },
+  },
 ];
 
 export function getComponentDefinition(type: string): ComponentDefinition | undefined {
