@@ -1710,6 +1710,15 @@ function ConfigFields({ schemaKey, config, onChange, kind }: { schemaKey: string
         <SelectField label="Phase" value={str("phase", "colocated")} options={[{ label: "Colocated", value: "colocated" }, { label: "Prefill", value: "prefill" }, { label: "Decode", value: "decode" }]} onValueChange={(v) => onChange("phase", v)} hint="Decode adds KV transfer. Mirror card and prompt tokens on both nodes." />
         <SelectField label="GPUs per replica" value={String(num("gpusPerReplica", 1))} options={[{ label: "1", value: "1" }, { label: "2", value: "2" }, { label: "4", value: "4" }, { label: "8", value: "8" }]} onValueChange={(v) => onChange("gpusPerReplica", Number(v))} hint="Fit is weight bytes versus 80 GiB × GPUs. Tensor parallel splits KV per rank." />
         {numField("interconnectGBs", "Interconnect", "GB/s", 1, 1000, 100, "Assumption. 8B 4k KV ≈ 5.4 ms at 100 GB/s.")}
+        {numField("imageCount", "Images", undefined, 0, 20, 0, "Visual tokens use a 28 px patch grid, long edge capped at 1568, tokens capped at 4784.")}
+        {numField("imageWidthPx", "Image width", "px", 1, 8000, 1000)}
+        {numField("imageHeightPx", "Image height", "px", 1, 8000, 1000)}
+        {numField("audioSecPerReq", "Audio", "s", 0, 3600, 0, "STT list $0.003–0.006/min batch, $0.017 live. Real-time factor unmeasured.")}
+        {numField("sttMsPerSec", "STT time", "ms/s", 0, 1000, 0, "Unmeasured slider.")}
+        {numField("sttUsdPerMin", "STT price", "$/min", 0, 1, 0, "Measured list. 0 = unpriced.")}
+        {numField("charsPerReq", "Speech chars", undefined, 0, 100000, 0, "TTS list $15/$30 per 1M chars. Speaking rate unmeasured.")}
+        {numField("ttsMsPerChar", "TTS time", "ms/char", 0, 10, 0, "Unmeasured slider.")}
+        {numField("ttsUsdPer1MChars", "TTS price", "$/1M", 0, 100, 0, "Measured list. 0 = unpriced.")}
         <SelectField label="Pricing" value={str("pricingMode", "interactive")} options={[{ label: "Interactive", value: "interactive" }, { label: "Batch ×0.5", value: "batch" }]} onValueChange={(v) => onChange("pricingMode", v)} hint="Batch multiplies cost counters ×0.5 (OpenAI + Anthropic docs)." />
         {numField("deadlineHours", "Batch deadline", "h", 1, 72, 24, "Measured 24 h expiry.")}
         <SelectField label="Stream output" value={config.streamOutput === true ? "on" : "off"} options={[{ label: "Off", value: "off" }, { label: "On", value: "on" }]} onValueChange={(v) => onChange("streamOutput", v === "on")} hint="On: card primary becomes TTFT. Overhead 0, unmeasured." />

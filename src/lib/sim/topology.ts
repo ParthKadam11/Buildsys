@@ -337,6 +337,15 @@ export function buildTopology(document: WorkspaceDocument, options: TopologyOpti
       if (cfg.phase === "colocated" || cfg.phase === "prefill" || cfg.phase === "decode") config.phase = cfg.phase;
       if (cfg.gpusPerReplica === 1 || cfg.gpusPerReplica === 2 || cfg.gpusPerReplica === 4 || cfg.gpusPerReplica === 8) config.gpusPerReplica = cfg.gpusPerReplica;
       if (typeof cfg.interconnectGBs === "number") config.interconnectGBs = cfg.interconnectGBs;
+      if (typeof cfg.imageCount === "number") config.imageCount = cfg.imageCount;
+      if (typeof cfg.imageWidthPx === "number") config.imageWidthPx = cfg.imageWidthPx;
+      if (typeof cfg.imageHeightPx === "number") config.imageHeightPx = cfg.imageHeightPx;
+      if (typeof cfg.audioSecPerReq === "number") config.audioSecPerReq = cfg.audioSecPerReq;
+      if (typeof cfg.charsPerReq === "number") config.charsPerReq = cfg.charsPerReq;
+      if (typeof cfg.sttUsdPerMin === "number") config.sttUsdPerMin = cfg.sttUsdPerMin;
+      if (typeof cfg.ttsUsdPer1MChars === "number") config.ttsUsdPer1MChars = cfg.ttsUsdPer1MChars;
+      if (typeof cfg.sttMsPerSec === "number") config.sttMsPerSec = cfg.sttMsPerSec;
+      if (typeof cfg.ttsMsPerChar === "number") config.ttsMsPerChar = cfg.ttsMsPerChar;
       if (config.inferenceMode === "hosted") config.serviceMs = Math.max(0, config.hostedLatencyMs ?? 800);
       else config.serviceMs = 0;
     }

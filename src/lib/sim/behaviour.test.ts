@@ -1380,6 +1380,36 @@ describe("more reliability and pattern behaviours", () => {
     expect(out.primary.label).toBe("first token");
   });
 
+  it("vision: 1000×1000 adds 1296 prompt tokens", () => {
+    const snap = liveSnap(
+      doc(
+        [node("client", "c"), withConfig(node("inference-service", "inf", 200), { promptTokens: 100, outputTokens: 0, imageCount: 1, imageWidthPx: 1000, imageHeightPx: 1000, maxBatchSeqs: 1 })],
+        [["c", "inf"]],
+      ),
+      opts({ trafficRps: 4, durationSec: 6 }),
+    );
+    const thru = snap.nodes.inf?.throughput ?? 0;
+    const tok = snap.nodes.inf?.inTokRate ?? 0;
+    expect(thru).toBeGreaterThan(1);
+    expect(Math.abs(tok / thru - 1396)).toBeLessThan(1396 * 0.02);
+  });
+
+  it("speech: media cost uses minute and character prices", () => {
+    const snap = liveSnap(
+      doc(
+        [node("client", "c"), withConfig(node("inference-service", "inf", 200), { promptTokens: 8, outputTokens: 0, audioSecPerReq: 60, sttUsdPerMin: 0.006, charsPerReq: 1000, ttsUsdPer1MChars: 15, inputPricePer1M: 0, outputPricePer1M: 0 })],
+        [["c", "inf"]],
+      ),
+      opts({ trafficRps: 4, durationSec: 6 }),
+    );
+    const thru = snap.nodes.inf?.throughput ?? 0;
+    const cost = snap.nodes.inf?.costRateUsd ?? 0;
+    expect(thru).toBeGreaterThan(1);
+    const per = cost / thru;
+    expect(per).toBeGreaterThan((0.006 + 0.015) * 0.8);
+    expect(per).toBeLessThan((0.006 + 0.015) * 1.2);
+  });
+
   it("tensor fit: 70B fp16 needs two GPUs", () => {
     const one = liveSnap(
       doc([node("client", "c"), withConfig(node("inference-service", "inf", 200), { modelCard: "llama31-70b", precision: "fp16", gpusPerReplica: 1, promptTokens: 32, outputTokens: 2 })], [["c", "inf"]]),

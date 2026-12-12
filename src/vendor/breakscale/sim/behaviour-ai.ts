@@ -230,8 +230,24 @@ function hosted(state: NodeStateLike): boolean {
 function stepsMode(state: NodeStateLike): boolean {
   return !hosted(state) && state.config.stepScheduler !== 'formula';
 }
+function visualTokens(state: NodeStateLike): number {
+  const count = Math.max(0, Math.floor(num(state.config.imageCount, 0)));
+  if (count <= 0) return 0;
+  let w = Math.max(1, num(state.config.imageWidthPx, 1000));
+  let h = Math.max(1, num(state.config.imageHeightPx, 1000));
+  const long = Math.max(w, h);
+  if (long > 1568) {
+    const scale = 1568 / long;
+    w *= scale;
+    h *= scale;
+  }
+  let tokens = Math.ceil(w / 28) * Math.ceil(h / 28);
+  if (tokens > 4784) tokens = 4784;
+  return tokens * count;
+}
+
 function kvNeed(state: NodeStateLike): number {
-  const prompt = Math.max(0, num(state.config.promptTokens, 1000));
+  const prompt = Math.max(0, num(state.config.promptTokens, 1000)) + visualTokens(state);
   const out = Math.max(0, num(state.config.outputTokens, 500));
   const gpus = Math.max(1, Math.floor(num(state.config.gpusPerReplica, 1)));
   return ((prompt + out) * kvBytesPerToken(cardOf(state))) / gpus;
@@ -267,6 +283,10 @@ function startInf(
   if (state.config.selfRag === true) {
     ctx.addServiceDelay(req, Math.max(0, num(state.config.selfRagMs, 25)));
   }
+  const mediaMs =
+    Math.max(0, num(state.config.audioSecPerReq, 0)) * Math.max(0, num(state.config.sttMsPerSec, 0)) +
+    Math.max(0, num(state.config.charsPerReq, 0)) * Math.max(0, num(state.config.ttsMsPerChar, 0));
+  if (mediaMs > 0) ctx.addServiceDelay(req, mediaMs);
   if (state.config.phase === 'decode') {
     const bytes = Math.max(0, num(state.config.promptTokens, 1000)) * kvBytesPerToken(cardOf(state));
     const gbs = Math.max(0.001, num(state.config.interconnectGBs, 100));
@@ -563,6 +583,11 @@ const inference: ComponentBehaviour = {
     const out = stats.outTokRate ?? 0;
     let cost =
       (inn * num(state.config.inputPricePer1M, 0) + out * num(state.config.outputPricePer1M, 0)) / 1e6;
+    const starts = Math.max(started, 0);
+    const audioMin = (Math.max(0, num(state.config.audioSecPerReq, 0)) / 60) * starts;
+    const chars = Math.max(0, num(state.config.charsPerReq, 0)) * starts;
+    cost += audioMin * num(state.config.sttUsdPerMin, 0);
+    cost += (chars / 1e6) * num(state.config.ttsUsdPer1MChars, 0);
     if (!hosted(state) && num(state.config.prefixCacheHitPct, 0) > 0) {
       const hit = clamp01(num(state.config.prefixCacheHitPct, 0) / 100);
       const readM = num(state.config.cacheReadMultiplier, 0.1);

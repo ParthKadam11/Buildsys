@@ -629,6 +629,15 @@ export interface NodeConfig {
   phase?: 'colocated' | 'prefill' | 'decode';
   gpusPerReplica?: number;
   interconnectGBs?: number;
+  imageCount?: number;
+  imageWidthPx?: number;
+  imageHeightPx?: number;
+  audioSecPerReq?: number;
+  charsPerReq?: number;
+  sttUsdPerMin?: number;
+  ttsUsdPer1MChars?: number;
+  sttMsPerSec?: number;
+  ttsMsPerChar?: number;
   tokensPerRequest?: number;
   dims?: number;
   pricePer1M?: number;
