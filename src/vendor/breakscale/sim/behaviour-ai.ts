@@ -19,6 +19,7 @@ import {
   gibToBytes,
   kvBytesPerToken,
   prefillSeconds,
+  weightBytes,
   type GpuTierId,
   type ModelCardId,
   type Precision,
@@ -232,7 +233,8 @@ function stepsMode(state: NodeStateLike): boolean {
 function kvNeed(state: NodeStateLike): number {
   const prompt = Math.max(0, num(state.config.promptTokens, 1000));
   const out = Math.max(0, num(state.config.outputTokens, 500));
-  return (prompt + out) * kvBytesPerToken(cardOf(state));
+  const gpus = Math.max(1, Math.floor(num(state.config.gpusPerReplica, 1)));
+  return ((prompt + out) * kvBytesPerToken(cardOf(state))) / gpus;
 }
 function kvCap(ctx: BehaviourCtx, state: NodeStateLike): number {
   return gibToBytes(Math.max(0, num(state.config.kvPoolGiB, 60))) * ctx.effectiveInstances(state);
@@ -260,9 +262,15 @@ function startInf(
   ext.activeSeqs++;
   if (!hosted(state)) ext.activeKv += kvNeed(state);
 
-    const prompt = Math.max(0, num(state.config.promptTokens, 1000));
+    const imageTokens = visualTokens(state);
+  const prompt = Math.max(0, num(state.config.promptTokens, 1000)) + imageTokens;
   if (state.config.selfRag === true) {
     ctx.addServiceDelay(req, Math.max(0, num(state.config.selfRagMs, 25)));
+  }
+  if (state.config.phase === 'decode') {
+    const bytes = Math.max(0, num(state.config.promptTokens, 1000)) * kvBytesPerToken(cardOf(state));
+    const gbs = Math.max(0.001, num(state.config.interconnectGBs, 100));
+    ctx.addServiceDelay(req, (bytes / (gbs * 1e9)) * 1000);
   }
   const outTok = Math.max(0, num(state.config.outputTokens, 500));
   const mfu = Math.max(0.01, num(state.config.mfuPct, 40) / 100);
@@ -572,6 +580,9 @@ const inference: ComponentBehaviour = {
       : started > 0 ? ctx.counterRate(state, 'totalMs') / started : 0;
     stats.staleServes = ctx.counterRate(state, 'staleServes');
     stats.kvOccupancy = hosted(state) ? 0 : ext.activeKv / Math.max(1, kvCap(ctx, state));
+    const gpus = Math.max(1, Math.floor(num(state.config.gpusPerReplica, 1)));
+    const mem = tierOf(state).gpuMemGiB * (1024 ** 3) * gpus;
+    stats.fitsOnGpus = weightBytes(cardOf(state), precOf(state)) <= mem;
   },
 };
 

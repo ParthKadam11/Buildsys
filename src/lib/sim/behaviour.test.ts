@@ -1380,6 +1380,33 @@ describe("more reliability and pattern behaviours", () => {
     expect(out.primary.label).toBe("first token");
   });
 
+  it("tensor fit: 70B fp16 needs two GPUs", () => {
+    const one = liveSnap(
+      doc([node("client", "c"), withConfig(node("inference-service", "inf", 200), { modelCard: "llama31-70b", precision: "fp16", gpusPerReplica: 1, promptTokens: 32, outputTokens: 2 })], [["c", "inf"]]),
+      opts({ trafficRps: 2, durationSec: 4 }),
+    );
+    const two = liveSnap(
+      doc([node("client", "c"), withConfig(node("inference-service", "inf", 200), { modelCard: "llama31-70b", precision: "fp16", gpusPerReplica: 2, promptTokens: 32, outputTokens: 2 })], [["c", "inf"]]),
+      opts({ trafficRps: 2, durationSec: 4 }),
+    );
+    expect(one.nodes.inf?.fitsOnGpus).toBe(false);
+    expect(two.nodes.inf?.fitsOnGpus).toBe(true);
+  });
+
+  it("phase decode transfer is about 5.4ms", () => {
+    const base = { promptTokens: 4096, outputTokens: 0, maxBatchSeqs: 1, interconnectGBs: 100, stepScheduler: "formula" };
+    const colo = liveSnap(
+      doc([node("client", "c"), withConfig(node("inference-service", "inf", 200), { ...base, phase: "colocated" })], [["c", "inf"]]),
+      opts({ trafficRps: 2, durationSec: 6 }),
+    ).nodes.inf?.p50 ?? 0;
+    const dec = liveSnap(
+      doc([node("client", "c"), withConfig(node("inference-service", "inf", 200), { ...base, phase: "decode" })], [["c", "inf"]]),
+      opts({ trafficRps: 2, durationSec: 6 }),
+    ).nodes.inf?.p50 ?? 0;
+    expect(dec - colo).toBeGreaterThan(5.4 * 0.9);
+    expect(dec - colo).toBeLessThan(5.4 * 1.1);
+  });
+
   it("inference: chunked prefill keeps decoder TPOT at or under unchunked", () => {
     const mk = (chunk: number) =>
       liveSnap(

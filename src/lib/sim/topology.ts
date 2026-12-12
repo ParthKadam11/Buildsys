@@ -334,6 +334,9 @@ export function buildTopology(document: WorkspaceDocument, options: TopologyOpti
       if (typeof cfg.selfRagMs === "number") config.selfRagMs = cfg.selfRagMs;
       if (typeof cfg.selfRagThreshold === "number") config.selfRagThreshold = cfg.selfRagThreshold;
       if (typeof cfg.selfRagTopK === "number") config.selfRagTopK = cfg.selfRagTopK;
+      if (cfg.phase === "colocated" || cfg.phase === "prefill" || cfg.phase === "decode") config.phase = cfg.phase;
+      if (cfg.gpusPerReplica === 1 || cfg.gpusPerReplica === 2 || cfg.gpusPerReplica === 4 || cfg.gpusPerReplica === 8) config.gpusPerReplica = cfg.gpusPerReplica;
+      if (typeof cfg.interconnectGBs === "number") config.interconnectGBs = cfg.interconnectGBs;
       if (config.inferenceMode === "hosted") config.serviceMs = Math.max(0, config.hostedLatencyMs ?? 800);
       else config.serviceMs = 0;
     }

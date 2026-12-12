@@ -1635,7 +1635,7 @@ export function readoutFor(
         a: { value: formatMs(ttft), label: 'TTFT' },
         b: { value: formatRate(tok), label: 'tok/s' },
         load: kv,
-        health: healthOfLoad(kv),
+        health: s.fitsOnGpus === false ? 'danger' : healthOfLoad(kv),
         spark: tpot,
         sparkUnit: true,
         losing,

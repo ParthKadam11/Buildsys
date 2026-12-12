@@ -626,6 +626,9 @@ export interface NodeConfig {
   selfRagMs?: number;
   selfRagThreshold?: number;
   selfRagTopK?: number;
+  phase?: 'colocated' | 'prefill' | 'decode';
+  gpusPerReplica?: number;
+  interconnectGBs?: number;
   tokensPerRequest?: number;
   dims?: number;
   pricePer1M?: number;
@@ -1513,6 +1516,7 @@ export interface NodeStats {
   escalatedRate?: number;
   costPerRunUsd?: number;
   driftScore?: number;
+  fitsOnGpus?: boolean;
 }
 
 /** End-to-end results measured at the client. */

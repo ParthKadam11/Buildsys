@@ -1707,6 +1707,9 @@ function ConfigFields({ schemaKey, config, onChange, kind }: { schemaKey: string
         {numField("selfRagMs", "Self-RAG branch", "ms", 0, 5000, 25, "Unmeasured surcharge for the retrieve-or-not branch.")}
         {numField("selfRagThreshold", "Retrieve threshold", undefined, 0, 1, 0.2, "Self-RAG measured config value, not a result.")}
         {numField("selfRagTopK", "Self-RAG top K", undefined, 1, 50, 5, "Self-RAG measured config value.")}
+        <SelectField label="Phase" value={str("phase", "colocated")} options={[{ label: "Colocated", value: "colocated" }, { label: "Prefill", value: "prefill" }, { label: "Decode", value: "decode" }]} onValueChange={(v) => onChange("phase", v)} hint="Decode adds KV transfer. Mirror card and prompt tokens on both nodes." />
+        <SelectField label="GPUs per replica" value={String(num("gpusPerReplica", 1))} options={[{ label: "1", value: "1" }, { label: "2", value: "2" }, { label: "4", value: "4" }, { label: "8", value: "8" }]} onValueChange={(v) => onChange("gpusPerReplica", Number(v))} hint="Fit is weight bytes versus 80 GiB × GPUs. Tensor parallel splits KV per rank." />
+        {numField("interconnectGBs", "Interconnect", "GB/s", 1, 1000, 100, "Assumption. 8B 4k KV ≈ 5.4 ms at 100 GB/s.")}
         <SelectField label="Pricing" value={str("pricingMode", "interactive")} options={[{ label: "Interactive", value: "interactive" }, { label: "Batch ×0.5", value: "batch" }]} onValueChange={(v) => onChange("pricingMode", v)} hint="Batch multiplies cost counters ×0.5 (OpenAI + Anthropic docs)." />
         {numField("deadlineHours", "Batch deadline", "h", 1, 72, 24, "Measured 24 h expiry.")}
         <SelectField label="Stream output" value={config.streamOutput === true ? "on" : "off"} options={[{ label: "Off", value: "off" }, { label: "On", value: "on" }]} onValueChange={(v) => onChange("streamOutput", v === "on")} hint="On: card primary becomes TTFT. Overhead 0, unmeasured." />
