@@ -75,7 +75,8 @@ const evals: ComponentBehaviour = {
     const roll = ctx.roll();
     const sample = clamp01(num(state.config.sampleRate, 0.1));
     const judgeMs = Math.max(0, num(state.config.judgeMsPerEval, 0));
-    if (roll < sample) {
+    const deferred = state.config.evalMode === 'deferred';
+    if (!deferred && roll < sample) {
       if (judgeMs > 0) ctx.addServiceDelay(req, judgeMs);
       ctx.countCustom(state, 'scored', 1);
     }
@@ -88,6 +89,7 @@ const evals: ComponentBehaviour = {
     const tokens = Math.max(0, num(state.config.tokensPerEval, 1000));
     const price = Math.max(0, num(state.config.judgePricePer1M, 8));
     stats.costRateUsd = (scored * tokens * price) / 1e6;
+    stats.driftScore = num(state.config.driftScore, 0);
   },
 };
 
@@ -259,6 +261,9 @@ function startInf(
   if (!hosted(state)) ext.activeKv += kvNeed(state);
 
     const prompt = Math.max(0, num(state.config.promptTokens, 1000));
+  if (state.config.selfRag === true) {
+    ctx.addServiceDelay(req, Math.max(0, num(state.config.selfRagMs, 25)));
+  }
   const outTok = Math.max(0, num(state.config.outputTokens, 500));
   const mfu = Math.max(0.01, num(state.config.mfuPct, 40) / 100);
   const hitRoll = ctx.roll();

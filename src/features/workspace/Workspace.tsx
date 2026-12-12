@@ -1703,6 +1703,10 @@ function ConfigFields({ schemaKey, config, onChange, kind }: { schemaKey: string
         <SelectField label="Scheduler" value={str("stepScheduler", "steps")} options={[{ label: "Steps", value: "steps" }, { label: "Formula", value: "formula" }]} onValueChange={(v) => onChange("stepScheduler", v)} hint="Steps wake each decode step. Formula is the Phase A duration." />
         {numField("chunkedPrefillTokens", "Prefill chunk", "tok", 0, 200000, 0, "0 = whole prompt in one step. Chunked-prefill gains are unmeasured.")}
         {numField("fanoutCount", "Fan-out copies", undefined, 0, 32, 0, "0 = no detached copies. Parent result stays independent of the copies.")}
+        <SelectField label="Self-RAG" value={config.selfRag === true ? "on" : "off"} options={[{ label: "Off", value: "off" }, { label: "On", value: "on" }]} onValueChange={(v) => onChange("selfRag", v === "on")} hint="Adds a branch surcharge only. Threshold 0.2 and top-k 5 are Self-RAG config labels, not measured gains." />
+        {numField("selfRagMs", "Self-RAG branch", "ms", 0, 5000, 25, "Unmeasured surcharge for the retrieve-or-not branch.")}
+        {numField("selfRagThreshold", "Retrieve threshold", undefined, 0, 1, 0.2, "Self-RAG measured config value, not a result.")}
+        {numField("selfRagTopK", "Self-RAG top K", undefined, 1, 50, 5, "Self-RAG measured config value.")}
         <SelectField label="Pricing" value={str("pricingMode", "interactive")} options={[{ label: "Interactive", value: "interactive" }, { label: "Batch ×0.5", value: "batch" }]} onValueChange={(v) => onChange("pricingMode", v)} hint="Batch multiplies cost counters ×0.5 (OpenAI + Anthropic docs)." />
         {numField("deadlineHours", "Batch deadline", "h", 1, 72, 24, "Measured 24 h expiry.")}
         <SelectField label="Stream output" value={config.streamOutput === true ? "on" : "off"} options={[{ label: "Off", value: "off" }, { label: "On", value: "on" }]} onValueChange={(v) => onChange("streamOutput", v === "on")} hint="On: card primary becomes TTFT. Overhead 0, unmeasured." />
@@ -1743,6 +1747,8 @@ function ConfigFields({ schemaKey, config, onChange, kind }: { schemaKey: string
         {numField("tokensPerEval", "Tokens per eval", undefined, 0, 100000, 1000, "Assumption — judge prompt plus answer.")}
         {numField("judgeMsPerEval", "Judge time", "ms", 0, 60000, 0, "Unmeasured — set from your judge.")}
         {numField("judgePricePer1M", "Judge price", "$/1M tok", 0, 1000, 8, "Pinecone eval list: $8 in / $15 out — blended knob.")}
+        <SelectField label="Mode" value={str("evalMode", "inline")} options={[{ label: "Inline", value: "inline" }, { label: "Deferred", value: "deferred" }]} onValueChange={(v) => onChange("evalMode", v)} hint="Deferred samples nothing inline. Judge cost: traces × sample × $/eval. 100k × 1% × $0.05 = $50/day." />
+        {numField("driftScore", "Drift score", undefined, 0, 1, 0, "Display only. Evidently library defaults: KS p<0.05, Wasserstein/JS ≥0.1, drift when ≥50% columns drift.")}
         {capacityFields(false)}
         {queueField()}
       </div>

@@ -581,6 +581,8 @@ export interface NodeConfig {
   tokensPerEval?: number;
   judgeMsPerEval?: number;
   judgePricePer1M?: number;
+  evalMode?: 'inline' | 'deferred';
+  driftScore?: number;
   attackShare?: number;
   detection?: number;
   falsePositive?: number;
@@ -620,6 +622,10 @@ export interface NodeConfig {
   stepScheduler?: 'formula' | 'steps';
   chunkedPrefillTokens?: number;
   fanoutCount?: number;
+  selfRag?: boolean;
+  selfRagMs?: number;
+  selfRagThreshold?: number;
+  selfRagTopK?: number;
   tokensPerRequest?: number;
   dims?: number;
   pricePer1M?: number;
@@ -1506,6 +1512,7 @@ export interface NodeStats {
   reviewedRate?: number;
   escalatedRate?: number;
   costPerRunUsd?: number;
+  driftScore?: number;
 }
 
 /** End-to-end results measured at the client. */

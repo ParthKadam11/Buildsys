@@ -330,6 +330,10 @@ export function buildTopology(document: WorkspaceDocument, options: TopologyOpti
       if (cfg.stepScheduler === "formula" || cfg.stepScheduler === "steps") config.stepScheduler = cfg.stepScheduler;
       if (typeof cfg.chunkedPrefillTokens === "number") config.chunkedPrefillTokens = cfg.chunkedPrefillTokens;
       if (typeof cfg.fanoutCount === "number") config.fanoutCount = cfg.fanoutCount;
+      if (typeof cfg.selfRag === "boolean") config.selfRag = cfg.selfRag;
+      if (typeof cfg.selfRagMs === "number") config.selfRagMs = cfg.selfRagMs;
+      if (typeof cfg.selfRagThreshold === "number") config.selfRagThreshold = cfg.selfRagThreshold;
+      if (typeof cfg.selfRagTopK === "number") config.selfRagTopK = cfg.selfRagTopK;
       if (config.inferenceMode === "hosted") config.serviceMs = Math.max(0, config.hostedLatencyMs ?? 800);
       else config.serviceMs = 0;
     }
@@ -352,6 +356,8 @@ export function buildTopology(document: WorkspaceDocument, options: TopologyOpti
       if (typeof cfg.tokensPerEval === "number" && cfg.tokensPerEval >= 0) config.tokensPerEval = cfg.tokensPerEval;
       if (typeof cfg.judgeMsPerEval === "number" && cfg.judgeMsPerEval >= 0) config.judgeMsPerEval = cfg.judgeMsPerEval;
       if (typeof cfg.judgePricePer1M === "number" && cfg.judgePricePer1M >= 0) config.judgePricePer1M = cfg.judgePricePer1M;
+      if (cfg.evalMode === "inline" || cfg.evalMode === "deferred") config.evalMode = cfg.evalMode;
+      if (typeof cfg.driftScore === "number") config.driftScore = cfg.driftScore;
     }
 
     if (kind === "client") {

@@ -1558,6 +1558,49 @@ describe("more reliability and pattern behaviours", () => {
     expect(byId(r, "bad")?.failed ?? 0).toBeGreaterThan(0);
   });
 
+  it("corrective preset examples build", async () => {
+    const presets = await import("../ai-presets");
+    for (const make of presets.AI_PRESETS) {
+      const document = make();
+      expect(document.nodes.length).toBeGreaterThan(1);
+      const r = simulateArchitecture(document, opts({ trafficRps: 6, durationSec: 3 }));
+      expect(r.summary.offered).toBeGreaterThan(0);
+    }
+  });
+
+  it("self-rag adds an evaluator surcharge", () => {
+    const mk = (selfRag: boolean) =>
+      liveSnap(
+        doc(
+          [node("client", "c"), withConfig(node("inference-service", "inf", 200), { selfRag, selfRagMs: 40, inferenceMode: "hosted", hostedLatencyMs: 10, promptTokens: 16, outputTokens: 2 })],
+          [["c", "inf"]],
+        ),
+        opts({ trafficRps: 8, durationSec: 6 }),
+      ).nodes.inf?.totalMeanMs ?? 0;
+    // hosted totalMean is the hosted latency counter; surcharge shows on node p50.
+    const off = liveSnap(
+      doc([node("client", "c"), withConfig(node("inference-service", "inf", 200), { selfRag: false, inferenceMode: "hosted", hostedLatencyMs: 10 })], [["c", "inf"]]),
+      opts({ trafficRps: 8, durationSec: 6 }),
+    ).nodes.inf?.p50 ?? 0;
+    const on = liveSnap(
+      doc([node("client", "c"), withConfig(node("inference-service", "inf", 200), { selfRag: true, selfRagMs: 40, inferenceMode: "hosted", hostedLatencyMs: 10 })], [["c", "inf"]]),
+      opts({ trafficRps: 8, durationSec: 6 }),
+    ).nodes.inf?.p50 ?? 0;
+    void mk;
+    expect(on - off).toBeGreaterThan(20);
+  });
+
+  it("drift deferred evals score nothing inline", () => {
+    const snap = liveSnap(
+      doc(
+        [node("client", "c"), withConfig(node("evals", "ev", 200), { sampleRatePct: 100, evalMode: "deferred", judgeMsPerEval: 5 }), node("server", "s", 400)],
+        [["c", "ev"], ["ev", "s"]],
+      ),
+      opts({ trafficRps: 20, durationSec: 6 }),
+    );
+    expect(snap.nodes.ev?.scoredRate ?? 0).toBe(0);
+  });
+
   it("rewrite presets build and run", async () => {
     const { createQueryRewritePreset, createParentChildPreset } = await import("../ai-presets");
     for (const make of [createQueryRewritePreset, createParentChildPreset]) {
