@@ -46,21 +46,23 @@ export const PRECISION_BYTES: Record<Precision, number> = {
 };
 
 /**
- * NVIDIA published ceilings. int4 uses fp16 peak as a conservative stand-in
- * (no distinct INT4 Tensor Core peak encoded; assumption, labelled in UI).
+ * NVIDIA published dense ceilings. A100 has no FP8 tensor cores — its fp8
+ * column is the INT8 peak (624 TF) as a stand-in. int4 has no published
+ * dense Tensor Core peak, so it conservatively reuses the fp8 peak (decode
+ * int4 gains come from halved weight bytes, not from a FLOPS claim).
  * gpuMemGiB 80 is the SXM HBM snapshot used by F17 fit checks.
  */
 export const GPU_TIERS: Record<GpuTierId, GpuTier> = {
   a100: {
     id: 'a100',
     bandwidthGBs: 2039,
-    flopsByPrecision: { fp16: 312e12, fp8: 624e12, int4: 1248e12 },
+    flopsByPrecision: { fp16: 312e12, fp8: 624e12, int4: 624e12 },
     gpuMemGiB: 80,
   },
   h100: {
     id: 'h100',
     bandwidthGBs: 3350,
-    flopsByPrecision: { fp16: 989.5e12, fp8: 1979e12, int4: 3958e12 },
+    flopsByPrecision: { fp16: 989.5e12, fp8: 1979e12, int4: 1979e12 },
     gpuMemGiB: 80,
   },
 };

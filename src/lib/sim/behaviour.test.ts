@@ -1278,7 +1278,10 @@ describe("more reliability and pattern behaviours", () => {
   it("inference: prefill 8B 4k is 0.166s ±10% at low load", () => {
     const snap = liveSnap(
       doc(
-        [node("client", "c"), withConfig(node("inference-service", "inf", 200), { promptTokens: 4096, outputTokens: 0, maxBatchSeqs: 1 })],
+        // Formula scheduler + no batch cap: at this load nothing queues, so
+        // TTFT measures the prefill term itself (steps mode TTFT additionally
+        // includes scheduler queueing by design).
+        [node("client", "c"), withConfig(node("inference-service", "inf", 200), { promptTokens: 4096, outputTokens: 0, stepScheduler: "formula" })],
         [["c", "inf"]],
       ),
       opts({ trafficRps: 2, durationSec: 8 }),
@@ -1518,7 +1521,10 @@ describe("more reliability and pattern behaviours", () => {
       ),
       opts({ trafficRps: 4, durationSec: 6 }),
     );
-    expect(snap.nodes.inf?.ttftMeanMs ?? 99).toBeLessThan(1);
+    // TTFT is now measured to the first token (queue + one scheduler step):
+    // a full hit removes the 166ms prefill term, leaving only the ~4.8ms
+    // single-step floor — still >30x below the uncached prefill.
+    expect(snap.nodes.inf?.ttftMeanMs ?? 99).toBeLessThan(20);
   });
 
   it("embedding: doubling tokens doubles mean service time", () => {

@@ -187,6 +187,9 @@ interface InfJob {
   decodeSum: number;
   decodeSteps: number;
   startedAt: number;
+  queuedAt: number;
+  firstTokenAt: number;
+  cacheHit: boolean;
   fetchMs: number;
 }
 
@@ -206,6 +209,7 @@ interface InfExt {
   finishedN: number;
   stepJobs: InfJob[];
   stepDur: number;
+  queuedAt: WeakMap<ReqLike, number>;
 }
 
 function infExt(state: NodeStateLike): InfExt {
@@ -256,10 +260,12 @@ function kvCap(ctx: BehaviourCtx, state: NodeStateLike): number {
   return gibToBytes(Math.max(0, num(state.config.kvPoolGiB, 60))) * ctx.effectiveInstances(state);
 }
 function seqCap(ctx: BehaviourCtx, state: NodeStateLike): number {
+  // Batch admission is governed by the KV pool (and the explicit batch cap
+  // when set) — never by the generic slot count, which would silently cap
+  // concurrency at an unrelated preset value (e.g. 256) before KV binds.
+  if (hosted(state)) return Number.POSITIVE_INFINITY;
   const maxBatch = Math.max(0, Math.floor(num(state.config.maxBatchSeqs, 0)));
-  const slots = ctx.effectiveCapacity(state);
-  if (hosted(state)) return slots;
-  return maxBatch > 0 ? Math.min(slots, maxBatch) : slots;
+  return maxBatch > 0 ? maxBatch : Number.POSITIVE_INFINITY;
 }
 function canAdmit(ctx: BehaviourCtx, state: NodeStateLike, ext: InfExt): boolean {
   if (ext.activeSeqs >= seqCap(ctx, state)) return false;
@@ -277,6 +283,9 @@ function startInf(
   ext.busy++;
   ext.activeSeqs++;
   if (!hosted(state)) ext.activeKv += kvNeed(state);
+  const queuedAt = ext.queuedAt.get(req) ?? ctx.now;
+  ext.queuedAt.delete(req);
+  const queueWaitMs = Math.max(0, ctx.now - queuedAt);
 
     const imageTokens = visualTokens(state);
   const prompt = Math.max(0, num(state.config.promptTokens, 1000)) + imageTokens;
@@ -315,9 +324,15 @@ function startInf(
   let fetchAdd = 0;
   if (!cachedFresh && fetchMs > 0) fetchAdd = fetchMs;
   if (hosted(state)) {
-    ctx.countCustom(state, 'ttftMs', Math.max(0, num(state.config.hostedLatencyMs, 800)));
+    const hostedMs = Math.max(0, num(state.config.hostedLatencyMs, 800));
+    // Archflow topology normally maps hostedLatencyMs onto serviceMs (gamma
+    // draw in serveWithin). If serviceMs is unset/0 (raw vendor preset), the
+    // draw would be 0ms — fall back to a deterministic surcharge so hosted
+    // duration never collapses to instant.
+    if (num(state.config.serviceMs, 0) <= 0 && hostedMs > 0) ctx.addServiceDelay(req, hostedMs);
+    ctx.countCustom(state, 'ttftMs', hostedMs + queueWaitMs);
     ctx.countCustom(state, 'tpotMs', 0);
-    ctx.countCustom(state, 'totalMs', Math.max(0, num(state.config.hostedLatencyMs, 800)));
+    ctx.countCustom(state, 'totalMs', hostedMs + queueWaitMs);
     ctx.countCustom(state, 'starts', 1);
     ctx.countCustom(state, 'inTokens', prompt);
     ctx.countCustom(state, 'outTokens', outTok);
@@ -343,6 +358,9 @@ function startInf(
       decodeSum: 0,
       decodeSteps: 0,
       startedAt: ctx.now,
+      queuedAt,
+      firstTokenAt: -1,
+      cacheHit,
       fetchMs: fetchAdd,
     });
     if (!ext.ticking) {
@@ -361,9 +379,9 @@ function startInf(
   const factor = SPECULATIVE_FACTOR[draft] ?? 1;
   tpotMs = tpotMs / Math.max(1, factor);
   ctx.addServiceDelay(req, prefillMs + outTok * tpotMs);
-  ctx.countCustom(state, 'ttftMs', prefillMs);
+  ctx.countCustom(state, 'ttftMs', prefillMs + queueWaitMs);
   ctx.countCustom(state, 'tpotMs', tpotMs);
-  ctx.countCustom(state, 'totalMs', prefillMs + outTok * tpotMs);
+  ctx.countCustom(state, 'totalMs', prefillMs + outTok * tpotMs + queueWaitMs);
   ctx.countCustom(state, 'starts', 1);
   ctx.countCustom(state, 'inTokens', prompt);
   ctx.countCustom(state, 'outTokens', outTok);
@@ -385,7 +403,9 @@ function stepMs(state: NodeStateLike, ext: InfExt): number {
     const left = Math.max(0, job.prompt - job.prefilled);
     if (left > 0) {
       const take = chunkCap > 0 ? Math.min(chunkCap, left) : left;
-      prefillTok += take;
+      // A prefix-cache hit skips prefill compute entirely — its tokens must
+      // not enter the step's compute term (prefillMs is already zeroed).
+      if (!job.cacheHit) prefillTok += take;
       prefillOnlyMs = Math.max(prefillOnlyMs, job.prefillMs * (take / Math.max(1, job.prompt)));
     } else if (job.decoded < job.outTok) {
       decodeTok += 1;
@@ -404,7 +424,10 @@ function stepMs(state: NodeStateLike, ext: InfExt): number {
 }
 
 function finishJob(ctx: BehaviourCtx, state: NodeStateLike, job: InfJob): void {
-  const ttft = job.prefilled >= job.prompt ? job.prefillMs + job.fetchMs : ctx.now - job.startedAt;
+  // TTFT is queue wait + prompt-fetch + scheduler prefill, measured to the
+  // first token — not the idealised prefillMs alone, which understates
+  // latency exactly when the scheduler is busy (the case TTFT exists for).
+  const ttft = job.firstTokenAt >= 0 ? job.firstTokenAt - job.queuedAt : ctx.now - job.queuedAt;
   const tpot = job.decodeSteps > 0 ? job.decodeSum / job.decodeSteps : 0;
   const ext = infExt(state);
   ext.finishedN++;
@@ -468,6 +491,7 @@ const inference: ComponentBehaviour = {
     finishedN: 0,
     stepJobs: [],
     stepDur: 0,
+    queuedAt: new WeakMap(),
   }),
 
   onDiscard(ctx, state) {
@@ -508,6 +532,7 @@ const inference: ComponentBehaviour = {
         const left = job.prompt - job.prefilled;
         const take = chunkCap > 0 ? Math.min(chunkCap, left) : left;
         job.prefilled += take;
+        if (job.prefilled >= job.prompt && job.firstTokenAt < 0) job.firstTokenAt = ctx.now;
       } else if (job.decoded < job.outTok) {
         job.decoded += 1;
         job.decodeSum += elapsed;
@@ -536,6 +561,7 @@ const inference: ComponentBehaviour = {
     }
     if (ext.queue.length - ext.head >= ctx.effectiveQueueLimit(state)) return 'shed';
     ext.queue.push(req);
+    ext.queuedAt.set(req, ctx.now);
     return 'handled';
   },
 
@@ -581,14 +607,17 @@ const inference: ComponentBehaviour = {
     stats.outTokRate = ctx.counterRate(state, 'outTokens');
     const inn = stats.inTokRate ?? 0;
     const out = stats.outTokRate ?? 0;
-    let cost =
-      (inn * num(state.config.inputPricePer1M, 0) + out * num(state.config.outputPricePer1M, 0)) / 1e6;
     const starts = Math.max(started, 0);
     const audioMin = (Math.max(0, num(state.config.audioSecPerReq, 0)) / 60) * starts;
     const chars = Math.max(0, num(state.config.charsPerReq, 0)) * starts;
-    cost += audioMin * num(state.config.sttUsdPerMin, 0);
-    cost += (chars / 1e6) * num(state.config.ttsUsdPer1MChars, 0);
+    const mediaCost =
+      audioMin * num(state.config.sttUsdPerMin, 0) + (chars / 1e6) * num(state.config.ttsUsdPer1MChars, 0);
+    let cost =
+      (inn * num(state.config.inputPricePer1M, 0) + out * num(state.config.outputPricePer1M, 0)) / 1e6 +
+      mediaCost;
     if (!hosted(state) && num(state.config.prefixCacheHitPct, 0) > 0) {
+      // Cache multipliers reprice ONLY the input-token portion; media costs
+      // above stay added (reassigning the whole cost would drop them).
       const hit = clamp01(num(state.config.prefixCacheHitPct, 0) / 100);
       const readM = num(state.config.cacheReadMultiplier, 0.1);
       const writeM = num(state.config.cacheWriteMultiplier, 1.25);
@@ -596,7 +625,8 @@ const inference: ComponentBehaviour = {
       cost =
         (inn * inPrice * (hit * readM + (1 - hit) * writeM) +
           out * num(state.config.outputPricePer1M, 0)) /
-        1e6;
+          1e6 +
+        mediaCost;
     }
     if (state.config.pricingMode === 'batch') cost *= 0.5;
     stats.costRateUsd = cost;
