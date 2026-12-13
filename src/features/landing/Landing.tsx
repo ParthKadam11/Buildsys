@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { Fragment, useState } from "react";
 import {
-  Activity,
   ArrowRight,
   Bug,
   Database,
@@ -19,7 +18,6 @@ import { clsx } from "clsx";
 import { BrandMark } from "../../components/brand/BrandMark";
 import {
   AccordionSection,
-  Badge,
   SurfaceLabel,
   TabsIndicator,
   TabsList,
@@ -32,20 +30,18 @@ import { componentRegistry } from "../../lib/registry";
 interface StageNode {
   id: string;
   name: string;
-  kind: string;
   icon: LucideIcon;
   readout: string;
-  caption: string;
   util: number;
 }
 
 /** One believable run, fixed: the hero is a product shot, not a toy. */
 const STAGE_NODES: ReadonlyArray<StageNode> = [
-  { id: "client", name: "Client", kind: "Compute", icon: Monitor, readout: "320 req/s", caption: "offered load", util: 64 },
-  { id: "gateway", name: "API Gateway", kind: "Networking", icon: Network, readout: "72%", caption: "utilisation", util: 72 },
-  { id: "balancer", name: "Load Balancer", kind: "Networking", icon: Waypoints, readout: "64%", caption: "utilisation", util: 64 },
-  { id: "server", name: "Server", kind: "Compute", icon: Server, readout: "93%", caption: "utilisation", util: 93 },
-  { id: "database", name: "Database", kind: "Databases", icon: Database, readout: "38%", caption: "utilisation", util: 38 },
+  { id: "client", name: "Client", icon: Monitor, readout: "320 req/s", util: 64 },
+  { id: "gateway", name: "API Gateway", icon: Network, readout: "72%", util: 72 },
+  { id: "balancer", name: "Load Balancer", icon: Waypoints, readout: "64%", util: 64 },
+  { id: "server", name: "Server", icon: Server, readout: "93%", util: 93 },
+  { id: "database", name: "Database", icon: Database, readout: "38%", util: 38 },
 ];
 
 /** Dropped from the shot on narrow screens so it stays a crop, not a wall. */
@@ -57,16 +53,16 @@ function StageNodeCard({ node }: { node: StageNode }) {
     <div className="landing-node" data-hide-mobile={HIDE_ON_MOBILE.has(node.id) || undefined}>
       <div className="landing-node-head">
         <span className="landing-node-chip">
-          <Icon size={16} />
+          <Icon size={15} />
         </span>
         <span className="landing-node-name">{node.name}</span>
       </div>
-      <div className="landing-node-kind">{node.kind}</div>
-      <div className="landing-node-value">{node.readout}</div>
-      <div className="landing-meter">
-        <span className={clsx(node.util > 90 && "is-warn")} style={{ width: `${node.util}%` }} />
+      <div className="landing-node-readout">
+        <span className="landing-node-value">{node.readout}</span>
+        <span className="landing-meter">
+          <span className={clsx(node.util > 90 && "is-warn")} style={{ width: `${node.util}%` }} />
+        </span>
       </div>
-      <div className="landing-node-caption">{node.caption}</div>
     </div>
   );
 }
@@ -90,25 +86,16 @@ function HeroStage() {
           <div className="landing-stage-brand">
             <BrandMark size={18} />
             <span>Buildsys</span>
-            <Badge>Example design</Badge>
           </div>
-          <div className="landing-transport">
-            <span className="landing-transport-load">
-              LOAD <strong>320</strong> req/s
+          <div className="landing-stage-live">
+            <span>
+              p95 <strong>142 ms</strong>
             </span>
-            <span className="landing-transport-track">
-              <span style={{ width: "34%" }} />
+            <span>
+              failing <strong>0.3%</strong>
             </span>
-            <span className="landing-transport-metrics">
-              <span>
-                p95 <strong>142 ms</strong>
-              </span>
-              <span>
-                failing <strong>0.3%</strong>
-              </span>
-            </span>
-            <span className="landing-transport-play">
-              <Play size={12} />
+            <span className="landing-stage-play">
+              <Play size={11} />
             </span>
           </div>
         </div>
@@ -121,21 +108,11 @@ function HeroStage() {
             </Fragment>
           ))}
         </div>
-
-        <div className="landing-stage-dock">
-          <div className="landing-dock-tabs">
-            <span className="is-active">Activity</span>
-            <span>Components (8)</span>
-            <span>Connections (7)</span>
-            <span>Simulation</span>
-          </div>
-          <span className="landing-dock-meta">8 nodes · p95 142 ms · 99.7% ok</span>
-        </div>
       </div>
       <figcaption className="landing-sr-only">
         A Buildsys workspace with a client, API gateway, load balancer, server and
-        database connected in a row. The transport reads 320 requests per second,
-        p95 latency 142 milliseconds and 0.3% failing requests.
+        database connected in a row, reading 320 requests per second, p95 latency
+        142 milliseconds and 0.3% failing requests.
       </figcaption>
     </figure>
   );
@@ -181,22 +158,12 @@ const METRICS: ReadonlyArray<{ term: string; definition: string }> = [
   { term: "Lost", definition: "Requests dropped before they complete." },
 ];
 
-const SIMULATION_PANELS: ReadonlyArray<{ icon: LucideIcon; title: string; body: string }> = [
-  {
-    icon: Play,
-    title: "Live canvas",
-    body: "Watch requests flow and drag the offered load until queues form and bottlenecks bite.",
-  },
-  {
-    icon: Activity,
-    title: "Batch runs",
-    body: "Exact totals and percentiles for the same design and seed, per component.",
-  },
-  {
-    icon: Bug,
-    title: "Fault injection",
-    body: "Crash or slow a component and watch the failure propagate — or get contained by a breaker.",
-  },
+const MCP_TOOLS: ReadonlyArray<{ name: string; description: string }> = [
+  { name: "list_components", description: "read the registry" },
+  { name: "get_component", description: "one definition" },
+  { name: "create_design", description: "compose nodes and edges" },
+  { name: "validate_design", description: "check the graph" },
+  { name: "simulate_design", description: "run the engine" },
 ];
 
 const FAQS: ReadonlyArray<{ question: string; answer: string }> = [
@@ -240,7 +207,7 @@ export default function Landing() {
           <nav aria-label="Page sections">
             <a href="#how">How it works</a>
             <a href="#components">Components</a>
-            <a href="#simulation">Simulation</a>
+            <a href="#mcp">MCP</a>
             <a href="#faq">FAQ</a>
           </nav>
           <Link href="/workspace" className="ui-button ui-button--primary landing-nav-cta">
@@ -275,7 +242,7 @@ export default function Landing() {
               </a>
             </div>
             <p className="landing-hero-fact" data-enter style={{ animationDelay: "260ms" }}>
-              Live canvas · Batch runs · One simulation engine
+              Live canvas · Batch runs · MCP server
             </p>
             <HeroStage />
           </div>
@@ -297,7 +264,7 @@ export default function Landing() {
                         {String(index + 1).padStart(2, "0")}
                       </span>
                       <span className="landing-node-chip" aria-hidden="true">
-                        <Icon size={16} />
+                        <Icon size={15} />
                       </span>
                     </div>
                     <h3>{step.title}</h3>
@@ -348,56 +315,72 @@ export default function Landing() {
           </div>
         </section>
 
-        <section className="landing-section" id="simulation" aria-labelledby="simulation-title">
-          <div className="landing-wrap landing-sim-grid">
+        <section className="landing-section" id="mcp" aria-labelledby="mcp-title">
+          <div className="landing-wrap landing-mcp-grid">
             <div>
-              <SurfaceLabel className="landing-eyebrow">Simulation</SurfaceLabel>
-              <h2 id="simulation-title">Numbers you can defend</h2>
+              <SurfaceLabel className="landing-eyebrow">MCP server</SurfaceLabel>
+              <h2 id="mcp-title">Your agent can build the design too</h2>
               <p className="landing-section-copy">
-                The live canvas and batch runs use the same engine and the same topology, so the
-                numbers agree. Same design, same seed, same result — every run is deterministic.
+                Buildsys ships a local MCP server, so Claude Desktop, Cursor, OpenCode or any MCP
+                host can list components, compose a design, validate it and simulate it with the
+                same engine as the canvas.
               </p>
-              <dl className="landing-metrics">
-                {METRICS.map((metric) => (
-                  <div key={metric.term}>
-                    <dt>{metric.term}</dt>
-                    <dd>{metric.definition}</dd>
-                  </div>
-                ))}
-              </dl>
             </div>
-            <ul className="landing-sim-panels">
-              {SIMULATION_PANELS.map((panel) => {
-                const Icon = panel.icon;
-                return (
-                  <li key={panel.title}>
-                    <span className="landing-node-chip" aria-hidden="true">
-                      <Icon size={16} />
-                    </span>
-                    <div>
-                      <h3>{panel.title}</h3>
-                      <p>{panel.body}</p>
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
+            <div className="landing-terminal">
+              <div className="landing-terminal-bar" aria-hidden="true">
+                <span />
+                <span />
+                <span />
+                <em>buildsys mcp</em>
+              </div>
+              <div className="landing-terminal-body">
+                <p>
+                  <span className="landing-terminal-prompt">$</span> pnpm mcp
+                </p>
+                <p className="landing-terminal-dim"># stdio, ready for your MCP host</p>
+                <ul>
+                  {MCP_TOOLS.map((tool) => (
+                    <li key={tool.name}>
+                      <code>{tool.name}</code>
+                      <span>{tool.description}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </div>
           </div>
         </section>
 
-        <section className="landing-section landing-section-alt" aria-labelledby="lessons-title">
-          <div className="landing-wrap landing-lessons-grid">
+        <section className="landing-section" id="simulation" aria-labelledby="simulation-title">
+          <div className="landing-wrap">
+            <div className="landing-section-head">
+              <SurfaceLabel className="landing-eyebrow">Simulation</SurfaceLabel>
+              <h2 id="simulation-title">Numbers you can defend</h2>
+              <p>
+                The live canvas and batch runs use the same engine and the same topology, so the
+                numbers agree. Same design, same seed, same result — every run is deterministic.
+              </p>
+            </div>
+            <dl className="landing-metrics">
+              {METRICS.map((metric) => (
+                <div key={metric.term}>
+                  <dt>{metric.term}</dt>
+                  <dd>{metric.definition}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        </section>
+
+        <section className="landing-section landing-section-alt" aria-labelledby="learn-title">
+          <div className="landing-wrap landing-learn-grid">
             <div>
               <SurfaceLabel className="landing-eyebrow">Guided lessons</SurfaceLabel>
-              <h2 id="lessons-title">Learn by predicting</h2>
+              <h2 id="learn-title">Learn by predicting</h2>
               <p className="landing-section-copy">
                 A lesson hands you a design and a question. Make a prediction, run the simulation,
                 and see how close you were. Leaving a lesson keeps its last design on your canvas.
               </p>
-              <Link href="/workspace" className="ui-button ui-button--secondary landing-button-lg">
-                Open the canvas
-                <ArrowRight size={16} aria-hidden="true" />
-              </Link>
             </div>
             <div id="faq">
               <SurfaceLabel className="landing-eyebrow">Questions</SurfaceLabel>
@@ -438,8 +421,8 @@ export default function Landing() {
             </div>
             <nav aria-label="Footer">
               <Link href="/workspace">Open the canvas</Link>
-              <a href="#how">How it works</a>
               <a href="#components">Components</a>
+              <a href="#mcp">MCP server</a>
               <a href="#simulation">Simulation</a>
             </nav>
           </div>
