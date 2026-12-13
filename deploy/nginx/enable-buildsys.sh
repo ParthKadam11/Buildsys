@@ -5,13 +5,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 ENABLED=/etc/nginx/sites-enabled
-DOMAIN="${DOMAIN:-}"
-
-if [[ -z "$DOMAIN" ]]; then
-  echo "Set DOMAIN first, e.g.:" >&2
-  echo "  DOMAIN=buildsys.example.com bash deploy/nginx/enable-buildsys.sh" >&2
-  exit 1
-fi
+DOMAIN="${DOMAIN:-buildsys.xyz}"
 
 CONF="$ROOT/buildsys.conf"
 EXAMPLE="$ROOT/buildsys.conf.example"
@@ -26,7 +20,7 @@ sudo nginx -t
 sudo systemctl reload nginx
 
 if ! sudo test -f "/etc/letsencrypt/live/${DOMAIN}/fullchain.pem"; then
-  sudo certbot --nginx -d "$DOMAIN" --non-interactive --agree-tos \
+  sudo certbot --nginx -d "$DOMAIN" -d "www.${DOMAIN}" --non-interactive --agree-tos \
     --register-unsafely-without-email --redirect
 else
   sudo nginx -t && sudo systemctl reload nginx

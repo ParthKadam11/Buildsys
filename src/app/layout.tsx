@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import localFont from "next/font/local";
 import Script from "next/script";
@@ -29,6 +29,24 @@ const geistMono = localFont({
 export const metadata: Metadata = {
   title: "Buildsys - Build systems to understand them",
   description: "Learn system design by building systems, not just reading about them.",
+  appleWebApp: {
+    capable: true,
+    title: "Buildsys",
+    statusBarStyle: "black-translucent",
+  },
+};
+
+/** Phone/notch-safe viewport; never disable zoom (a11y). */
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  /* Android Chrome: keyboard shrinks layout so 100dvh / bottom chrome track it. */
+  interactiveWidget: "resizes-content",
+  themeColor: [
+    { media: "(prefers-color-scheme: dark)", color: "#09090B" },
+    { media: "(prefers-color-scheme: light)", color: "#FFFFFF" },
+  ],
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

@@ -5,13 +5,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 ENABLED=/etc/nginx/sites-enabled
-DOMAIN="${DOMAIN:-}"
-
-if [[ -z "$DOMAIN" ]]; then
-  echo "Set DOMAIN first, e.g.:" >&2
-  echo "  DOMAIN=mcp.example.com bash deploy/nginx/enable-buildsys-mcp.sh" >&2
-  exit 1
-fi
+DOMAIN="${DOMAIN:-mcp.buildsys.xyz}"
 
 CONF="$ROOT/buildsys-mcp.conf"
 EXAMPLE="$ROOT/buildsys-mcp.conf.example"

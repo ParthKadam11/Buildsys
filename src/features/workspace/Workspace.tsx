@@ -235,13 +235,27 @@ export default function Workspace() {
     return () => window.clearTimeout(handle);
   }, [documentState, hydrated, saveNonce]);
 
+  /* Narrow screens: collapse side panels on load and when the viewport
+     crosses below 900px. Crossing back up leaves the user's choice alone. */
   useEffect(() => {
-    if (!hydrated || window.innerWidth >= 900) return;
-    const raf = requestAnimationFrame(() => {
+    if (!hydrated) return;
+    let wasNarrow = window.innerWidth < 900;
+    const collapseSides = () => {
       setLibraryCollapsed(true);
       setInspectorCollapsed(true);
-    });
-    return () => cancelAnimationFrame(raf);
+    };
+    let raf = 0;
+    if (wasNarrow) raf = requestAnimationFrame(collapseSides);
+    const onResize = () => {
+      const narrow = window.innerWidth < 900;
+      if (narrow && !wasNarrow) collapseSides();
+      wasNarrow = narrow;
+    };
+    window.addEventListener("resize", onResize);
+    return () => {
+      if (raf) cancelAnimationFrame(raf);
+      window.removeEventListener("resize", onResize);
+    };
   }, [hydrated]);
 
   /* ---------- theme (pre-paint script in app/layout.tsx sets data-theme) ---------- */
@@ -957,14 +971,22 @@ export default function Workspace() {
                         onHeal={healLiveFaults}
                         suppressed={lessonActive}
                       />
-                      <button type="button" className="ui-button ui-button--ghost" aria-label="Open guided lessons" onClick={() => setLessonPickerSignal((n) => n + 1)}><GraduationCap size={16} aria-hidden="true" /> Lessons</button>
+                      <button type="button" className="ui-button ui-button--ghost" aria-label="Open guided lessons" onClick={() => setLessonPickerSignal((n) => n + 1)}><GraduationCap size={16} aria-hidden="true" /> <span className="topbar-action-label">Lessons</span></button>
             <MenuRoot>
               <MenuTrigger render={<ToolbarButton aria-label="More workspace actions" />}><Ellipsis size={16} aria-hidden="true" /></MenuTrigger>
               <MenuPortal>
                 <MenuPositioner sideOffset={6} align="end">
                   <MenuPopup>
-                    <MenuItem data-sound="toggle" onClick={() => setLibraryCollapsed((v) => !v)}><PanelLeft size={16} aria-hidden="true" /> {libraryCollapsed ? "Show component library" : "Hide component library"}</MenuItem>
-                    <MenuItem data-sound="toggle" onClick={() => setInspectorCollapsed((v) => !v)}><PanelRight size={16} aria-hidden="true" /> {inspectorCollapsed ? "Show inspector" : "Hide inspector"}</MenuItem>
+                    <MenuItem data-sound="toggle" onClick={() => setLibraryCollapsed((v) => {
+                      const next = !v;
+                      if (!next && typeof window !== "undefined" && window.innerWidth < 600) setInspectorCollapsed(true);
+                      return next;
+                    })}><PanelLeft size={16} aria-hidden="true" /> {libraryCollapsed ? "Show component library" : "Hide component library"}</MenuItem>
+                    <MenuItem data-sound="toggle" onClick={() => setInspectorCollapsed((v) => {
+                      const next = !v;
+                      if (!next && typeof window !== "undefined" && window.innerWidth < 600) setLibraryCollapsed(true);
+                      return next;
+                    })}><PanelRight size={16} aria-hidden="true" /> {inspectorCollapsed ? "Show inspector" : "Hide inspector"}</MenuItem>
                     <MenuItem data-sound="toggle" onClick={() => (lessonActive ? setInspectorInPlaceOfLesson((v) => !v) : setLessonPickerSignal((n) => n + 1))}><ArrowLeftRight size={16} aria-hidden="true" /> {lessonActive ? (inspectorInPlaceOfLesson ? "Show lesson in place of inspector" : "Show inspector in place of lesson") : "Open lessons"}</MenuItem>
                     <MenuItem data-sound="toggle" onClick={() => setBottomCollapsed((v) => !v)}><PanelBottom size={16} aria-hidden="true" /> {bottomCollapsed ? "Show activity panel" : "Hide activity panel"}</MenuItem>
                     <MenuItem data-sound="toggle" onClick={() => toggleTheme()}>{theme === "light" ? <Moon size={16} aria-hidden="true" /> : <Sun size={16} aria-hidden="true" />} {theme === "light" ? "Switch to dark mode" : "Switch to light mode"}</MenuItem>
@@ -1002,6 +1024,19 @@ export default function Workspace() {
                     </div>
                   ) : null}
                 </main>
+
+        {/* Phone sheet dismiss: tapping the dimmed canvas closes library/inspector. Hidden on desktop via CSS. */}
+        {!libraryCollapsed || !effectiveInspectorHidden ? (
+          <button
+            type="button"
+            className="panel-sheet-scrim"
+            aria-label="Close side panel"
+            onClick={() => {
+              setLibraryCollapsed(true);
+              setInspectorCollapsed(true);
+            }}
+          />
+        ) : null}
 
         <aside className={`side-panel library-panel floating-card library-card${libraryCollapsed ? " is-collapsed" : ""}`} aria-label="Component library" aria-hidden={!libraryCollapsed ? undefined : true}>
               <div className="panel-heading">

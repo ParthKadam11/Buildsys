@@ -36,8 +36,8 @@ describe("workspace document", () => {
   it("validates the example architecture", () => {
     const example = createExampleArchitecture();
     expect(workspaceDocumentSchema.safeParse(example).success).toBe(true);
-    expect(example.nodes.length).toBeGreaterThanOrEqual(7);
-    expect(example.edges.length).toBeGreaterThanOrEqual(5);
+    expect(example.nodes.length).toBe(4);
+    expect(example.edges.length).toBe(3);
   });
 
   it("rejects an invalid document", () => {

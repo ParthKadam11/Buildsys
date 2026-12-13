@@ -138,6 +138,8 @@ body {
   min-width: 20rem;
   min-height: 100%;
   margin: 0;
+  /* Keep pull-to-refresh from yanking the canvas shell on phones. */
+  overscroll-behavior: none;
 }
 
 html {
@@ -149,6 +151,9 @@ html {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
 }
 
 body {
@@ -198,7 +203,10 @@ textarea:focus-visible,
   line-height: 1.2;
   text-decoration: none;
   user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
   -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
 }
 
 .ui-button,
@@ -227,7 +235,7 @@ textarea:focus-visible,
   color: var(--color-on-primary);
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .ui-button--primary:hover:not(:disabled) {
     background: var(--color-primary-hover);
   }
@@ -246,7 +254,7 @@ textarea:focus-visible,
   color: var(--color-text-secondary);
 }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .ui-button--secondary:hover:not(:disabled) {
     background: var(--color-bg-panel);
   }
@@ -869,7 +877,7 @@ textarea:focus-visible,
 .ui-toast-close { display: grid; width: 1.75rem; place-items: center; padding: 0; color: var(--color-text-secondary); }
 .ui-toast-close svg { width: 1rem; height: 1rem; }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .ui-toast-action:hover,
   .ui-toast-close:hover { background: var(--color-bg-raised); }
 }
@@ -893,7 +901,7 @@ textarea:focus-visible,
 [data-separator][aria-orientation="horizontal"]::after { inset-inline: 0; inset-block-start: -5px; height: 11px; }
 [data-separator][data-active] { background: var(--color-accent); }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   [data-separator]:hover { background: var(--color-accent); }
 }
 
@@ -988,6 +996,11 @@ kbd,
   flex-direction: column;
   overflow: hidden;
   background: var(--color-bg-page);
+  /* Canvas paints edge-to-edge under the notch; chrome reads these vars. */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
 }
 
 .workspace-group { flex: 1 1 auto; min-height: 0; min-width: 0; }
@@ -1030,7 +1043,9 @@ kbd,
   color: var(--color-text-primary);
   font-weight: 500;
 }
-.workspace-name-input:hover { border-color: var(--color-border); background: var(--color-bg-panel); }
+@media (hover: hover) and (pointer: fine) {
+  .workspace-name-input:hover { border-color: var(--color-border); background: var(--color-bg-panel); }
+}
 
 .header-save { display: flex; flex: 0 0 auto; align-items: center; gap: var(--space-2); }
 .save-error-text { color: var(--color-danger); font-size: 0.75rem; }
@@ -1058,7 +1073,9 @@ kbd,
   font-variant-numeric: tabular-nums;
   cursor: pointer;
 }
-.zoom-label-button:hover { background: var(--color-bg-raised); color: var(--color-text-primary); }
+@media (hover: hover) and (pointer: fine) {
+  .zoom-label-button:hover { background: var(--color-bg-raised); color: var(--color-text-primary); }
+}
 
 .side-panel {
   display: flex;
@@ -1129,7 +1146,7 @@ kbd,
 .library-item + .library-item { margin-block-start: 2px; }
 .library-item:active { cursor: grabbing; transform: scale(0.985); }
 .library-item.is-dragging { opacity: 0.4; transform: none; }
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .library-item:hover { background: var(--color-bg-raised); border-color: var(--color-border); }
 }
 .library-item:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
@@ -1197,7 +1214,7 @@ kbd,
 .library-item:focus-within .library-add-indicator { opacity: 1; transform: scale(1); background: var(--color-bg-raised); color: var(--color-text-primary); }
 .library-item:focus-within .library-item-icon { background: color-mix(in srgb, var(--color-text-primary) 9%, transparent); }
 .library-item:active .library-add-indicator { transform: scale(0.88); }
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .library-item:hover .library-item-desc { -webkit-line-clamp: 1; }
   .library-item:hover .library-item-icon { background: color-mix(in srgb, var(--color-text-primary) 9%, transparent); transform: scale(1.05); }
   .library-item:hover .library-add-indicator { opacity: 1; transform: scale(1); background: var(--color-bg-raised); color: var(--color-text-primary); }
@@ -1387,7 +1404,9 @@ kbd,
   padding: 0.375rem var(--space-2);
   border-radius: var(--radius-control);
 }
-.activity-row:hover { background: var(--color-bg-surface); }
+@media (hover: hover) and (pointer: fine) {
+  .activity-row:hover { background: var(--color-bg-surface); }
+}
 .activity-kind {
   justify-self: start;
   overflow: hidden;
@@ -1536,7 +1555,9 @@ kbd,
   text-align: start;
   cursor: pointer;
 }
-.sim-node-link:hover { color: var(--color-accent); text-decoration: underline; }
+@media (hover: hover) and (pointer: fine) {
+  .sim-node-link:hover { color: var(--color-accent); text-decoration: underline; }
+}
 
 .live-token-layer {
   position: absolute;
@@ -1741,10 +1762,10 @@ kbd,
 
 .canvas-topbar {
   position: absolute;
-  z-index: var(--z-panels);
-  inset-block-start: 8px;
-  inset-inline-start: 12px;
-  inset-inline-end: 12px;
+  z-index: calc(var(--z-panels) + 3);
+  inset-block-start: calc(8px + var(--safe-top, 0px));
+  inset-inline-start: calc(12px + var(--safe-left, 0px));
+  inset-inline-end: calc(12px + var(--safe-right, 0px));
   display: flex;
   align-items: stretch;
   justify-content: space-between;
@@ -1854,7 +1875,9 @@ kbd,
   line-height: 1.45;
   color: var(--color-text-primary);
 }
-.wh2-row:hover { background: var(--color-bg-surface); }
+@media (hover: hover) and (pointer: fine) {
+  .wh2-row:hover { background: var(--color-bg-surface); }
+}
 .wh2-row + .wh2-row { border-top: 1px solid var(--color-border); }
 .wh2-at { color: var(--color-text-secondary); font-size: 0.75rem; padding-block-start: 2px; }
 .wh2-dot { width: 6px; height: 6px; margin-block-start: 6px; border-radius: 50%; background: var(--color-text-secondary); }
@@ -1981,7 +2004,9 @@ kbd,
   font: inherit;
   cursor: text;
 }
-.transport-load-button:hover { background: var(--color-bg-raised); }
+@media (hover: hover) and (pointer: fine) {
+  .transport-load-button:hover { background: var(--color-bg-raised); }
+}
 .transport-load-button:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 1px; }
 .transport-load-input {
   width: 4.25rem;
@@ -2014,7 +2039,7 @@ kbd,
 
 .transport-controls { display: flex; flex: 0 0 auto; align-items: center; gap: 6px; }
 .transport-play { background: var(--color-primary); color: var(--color-on-primary); }
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .transport-play:hover:not(:disabled) { background: var(--color-primary-hover); color: var(--color-on-primary); }
 }
 
@@ -2036,13 +2061,10 @@ kbd,
 
 .canvas-onboarding { border-radius: 20px; box-shadow: var(--shadow-floating); }
 
-/* Safe rect for the vendored engine canvas fits: starts below the floating transport bar. */
+/* Safe rect for the vendored engine canvas fits: insets set with the floating chrome below. */
 .canvas-safe-sentinel {
   position: absolute;
   z-index: 0;
-  inset-block-start: 148px;
-  inset-inline: 0;
-  bottom: 0;
   pointer-events: none;
 }
 
@@ -2104,22 +2126,22 @@ kbd,
   border-radius: 0;
   box-shadow: none;
   /* Vendor canvas hints sit below the top line instead of under the transport. */
-  --bar-clear: 66px;
+  --bar-clear: calc(66px + var(--safe-top, 0px));
 }
 
 .floating-card {
   position: absolute;
   z-index: var(--z-panels);
-  /* Below the single top line (topbar at 8px + ~42px transport height). */
-  inset-block-start: 64px;
-  inset-block-end: 12px;
+  /* Below the single top line (topbar + ~42px transport), clear of the notch. */
+  inset-block-start: calc(64px + var(--safe-top, 0px));
+  inset-block-end: calc(12px + var(--safe-bottom, 0px));
   display: flex;
   min-height: 0;
   transition: transform 250ms var(--ease-smooth-out), opacity 200ms var(--ease-smooth-out);
 }
 
 .library-card {
-  inset-inline-start: 12px;
+  inset-inline-start: calc(12px + var(--safe-left, 0px));
   width: min(var(--lib-w, 264px), 80vw);
   /* The library aside is itself the floating card (inset top/bottom define
      its height). .side-panel's height:100% would stretch it a full viewport
@@ -2134,8 +2156,8 @@ kbd,
 }
 
 .inspector-card {
-  inset-inline-end: 12px;
-  inset-block-end: calc(12px + var(--lesson-h, 0px));
+  inset-inline-end: calc(12px + var(--safe-right, 0px));
+  inset-block-end: calc(12px + var(--safe-bottom, 0px) + var(--lesson-h, 0px));
   width: min(var(--insp-w, 300px), 80vw);
   overflow: hidden;
   border: 1px solid var(--color-border);
@@ -2148,6 +2170,11 @@ kbd,
   opacity: 0;
   pointer-events: none;
 }
+
+/* Phone-only dismiss layer; desktop keeps pointer-events off via display:none. */
+.panel-sheet-scrim {
+  display: none;
+}
 .inspector-panel {
   background: transparent;
   border: 0;
@@ -2158,17 +2185,18 @@ kbd,
 .bottom-dock {
   position: absolute;
   z-index: var(--z-panels);
-  inset-inline-start: calc(var(--lib-w, 264px) + 24px);
-  inset-inline-end: calc(var(--insp-w, 300px) + 24px);
-  bottom: 12px;
+  inset-inline-start: calc(var(--lib-w, 264px) + 24px + var(--safe-left, 0px));
+  inset-inline-end: calc(var(--insp-w, 300px) + 24px + var(--safe-right, 0px));
+  bottom: calc(12px + var(--safe-bottom, 0px));
   height: calc(var(--dock-h, 252px) - 12px);
+  max-height: calc(100dvh - 160px - var(--safe-top, 0px) - var(--safe-bottom, 0px));
 }
 
 .bottom-dock-pill {
   position: absolute;
   z-index: var(--z-panels);
-  inset-inline-start: calc(var(--lib-w, 264px) + 24px);
-  bottom: 12px;
+  inset-inline-start: calc(var(--lib-w, 264px) + 24px + var(--safe-left, 0px));
+  bottom: calc(12px + var(--safe-bottom, 0px));
   display: flex;
   align-items: center;
   gap: var(--space-3);
@@ -2199,19 +2227,19 @@ kbd,
 }
 
 .canvas-safe-sentinel {
-  inset-block-start: 64px;
-  inset-inline-start: calc(var(--lib-w, 264px) + 24px);
-  inset-inline-end: calc(var(--insp-w, 300px) + 24px);
-  bottom: calc(var(--dock-h, 252px) + 12px);
+  inset-block-start: calc(64px + var(--safe-top, 0px));
+  inset-inline-start: calc(var(--lib-w, 264px) + 24px + var(--safe-left, 0px));
+  inset-inline-end: calc(var(--insp-w, 300px) + 24px + var(--safe-right, 0px));
+  bottom: calc(var(--dock-h, 252px) + 12px + var(--safe-bottom, 0px));
 }
 
 /* Vendor canvas chrome lives inside the full-bleed canvas: without this the
    zoom cluster hides under the inspector. It lifts above the bottom dock,
    inside the between-cards zone. */
 .canvas-region .cv-zoom {
-  inset-inline-end: calc(var(--insp-w, 300px) + 24px);
-  inset-block-end: calc(var(--dock-h, 252px) + 12px);
-  bottom: calc(var(--dock-h, 252px) + 12px);
+  inset-inline-end: calc(var(--insp-w, 300px) + 24px + var(--safe-right, 0px));
+  inset-block-end: calc(var(--dock-h, 252px) + 12px + var(--safe-bottom, 0px));
+  bottom: calc(var(--dock-h, 252px) + 12px + var(--safe-bottom, 0px));
 }
 .canvas-region .cv-zoom-separator {
   width: 1px;
@@ -2312,7 +2340,221 @@ kbd,
   .canvas-topbar { flex-wrap: wrap; }
   .live-transport { order: 3; flex: 1 1 100%; }
   .transport-slider { min-width: 48px; }
-  .floating-card { inset-block-start: 120px; }
-  .canvas-safe-sentinel { inset-block-start: 120px; }
-  .canvas-region-full { --bar-clear: 124px; }
+  .floating-card { inset-block-start: calc(120px + var(--safe-top, 0px)); }
+  .canvas-safe-sentinel { inset-block-start: calc(120px + var(--safe-top, 0px)); }
+  .canvas-region-full { --bar-clear: calc(124px + var(--safe-top, 0px)); }
+  .transport-load-input,
+  .search-input,
+  .ui-input,
+  .ui-select-trigger,
+  .ui-number-input,
+  .workspace-name-input { font-size: 1rem; }
+  .onboarding-keys { display: none; }
+  .canvas-onboarding {
+    width: min(26rem, calc(100vw - 24px));
+    padding: var(--space-4);
+  }
+  .ui-dialog-popup {
+    width: calc(100vw - 1.5rem);
+    max-width: calc(100vw - 1.5rem);
+    max-height: calc(100dvh - 1.5rem - var(--safe-top, 0px) - var(--safe-bottom, 0px));
+    padding: var(--space-4);
+    padding-block-end: calc(var(--space-4) + var(--safe-bottom, 0px));
+  }
+  .ui-menu-popup,
+  .ui-context-popup {
+    max-width: calc(100vw - 1rem);
+  }
+}
+
+/* Phone / coarse pointer: bigger targets, no sticky-hover lag, right keyboard. */
+@media (pointer: coarse) {
+  .ui-icon-button {
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+  }
+  .ui-button,
+  .ui-toolbar-button,
+  .ui-segment-button {
+    min-height: 2.5rem;
+  }
+  .ui-tabs-tab {
+    min-height: 2.5rem;
+  }
+  .ui-menu-item,
+  .ui-context-item {
+    min-height: 2.75rem;
+  }
+  .panel-resize-embedded-v { width: 16px; }
+  .panel-resize-embedded-h { height: 16px; }
+  button,
+  a,
+  [role="button"],
+  .library-item {
+    touch-action: manipulation;
+  }
+  input,
+  textarea,
+  select,
+  .ui-input,
+  .ui-select-trigger,
+  .transport-load-input,
+  .search-input {
+    font-size: 16px;
+  }
+}
+
+/* Portrait phone / small port: sheets, compact transport, dismiss scrim. */
+@media (max-width: 600px) {
+  .canvas-topbar {
+    inset-inline-start: calc(8px + var(--safe-left, 0px));
+    inset-inline-end: calc(8px + var(--safe-right, 0px));
+    gap: 8px;
+  }
+  .live-transport {
+    padding: 6px 10px;
+    gap: 8px;
+    border-radius: 14px;
+  }
+  .transport-load-cluster { gap: 8px; flex: 1 1 auto; min-width: 0; }
+  .transport-divider { display: none; }
+  .transport-metrics { display: none; }
+  .transport-slider-wrap {
+    flex: 1 1 auto;
+    min-width: 72px;
+  }
+  .transport-ticks { display: none; }
+  .topbar-action-label { display: none; }
+  .brand-group .brand-name { display: none; }
+
+  /* Side panels become near-full sheets; scrim dismisses them. */
+  .panel-sheet-scrim {
+    display: block;
+    position: absolute;
+    inset: 0;
+    z-index: calc(var(--z-panels) + 1);
+    margin: 0;
+    border: 0;
+    padding: 0;
+    background: var(--color-scrim);
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .library-card:not(.is-collapsed),
+  .inspector-card:not(.is-collapsed) {
+    z-index: calc(var(--z-panels) + 2);
+  }
+  .library-card {
+    inset-inline-start: calc(8px + var(--safe-left, 0px));
+    inset-inline-end: calc(8px + var(--safe-right, 0px));
+    width: auto;
+    max-width: none;
+  }
+  .inspector-card {
+    inset-inline-start: calc(8px + var(--safe-left, 0px));
+    inset-inline-end: calc(8px + var(--safe-right, 0px));
+    width: auto;
+    max-width: none;
+  }
+  .library-card.is-collapsed,
+  .inspector-card.is-collapsed {
+    width: 0;
+    max-width: 0;
+    inset-inline-start: 0;
+    inset-inline-end: auto;
+  }
+
+  .bottom-dock,
+  .bottom-dock-pill {
+    inset-inline-start: calc(8px + var(--safe-left, 0px));
+    inset-inline-end: calc(8px + var(--safe-right, 0px));
+    bottom: calc(8px + var(--safe-bottom, 0px));
+  }
+  .bottom-dock {
+    height: min(calc(var(--dock-h, 252px) - 12px), 42dvh);
+    max-height: 42dvh;
+  }
+  .floating-card {
+    inset-block-start: calc(118px + var(--safe-top, 0px));
+    inset-block-end: calc(8px + var(--safe-bottom, 0px));
+  }
+  .canvas-safe-sentinel {
+    inset-block-start: calc(118px + var(--safe-top, 0px));
+    inset-inline-start: calc(8px + var(--safe-left, 0px));
+    inset-inline-end: calc(8px + var(--safe-right, 0px));
+    bottom: calc(min(var(--dock-h, 252px), 42dvh) + 8px + var(--safe-bottom, 0px));
+  }
+  .canvas-region-full { --bar-clear: calc(122px + var(--safe-top, 0px)); }
+  .canvas-region .cv-zoom {
+    inset-inline-end: calc(12px + var(--safe-right, 0px));
+    inset-block-end: calc(min(var(--dock-h, 252px), 42dvh) + 12px + var(--safe-bottom, 0px));
+    bottom: calc(min(var(--dock-h, 252px), 42dvh) + 12px + var(--safe-bottom, 0px));
+  }
+  /* Minimap eats scarce phone canvas; zoom cluster stays. */
+  .canvas-region [data-chrome="minimap"],
+  .buildsys-minimap { display: none; }
+
+  .fp-answer {
+    top: calc(var(--bar-clear, 122px) + 8px);
+    right: calc(8px + var(--safe-right, 0px));
+    left: calc(8px + var(--safe-left, 0px));
+    width: auto;
+    max-width: none;
+  }
+
+  .sim-controls {
+    grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr));
+  }
+  .sim-node-table { min-width: 22rem; }
+  .wh2-row {
+    grid-template-columns: 5.5ch 6px 1fr;
+    gap: var(--space-2);
+  }
+  .panel-resize-embedded-v { display: none; }
+}
+
+@media (max-width: 420px) {
+  .live-transport .transport-label { display: none; }
+  .bottom-panel-head .ui-tabs-tab {
+    padding-inline: 0.5rem;
+    font-size: 0.75rem;
+  }
+  .canvas-topbar-group {
+    padding: 2px 4px;
+  }
+  .transport-load-value strong { font-size: 0.9375rem; min-width: 4ch; }
+}
+
+/* Short landscape phones: keep chrome to one thin band so canvas stays usable. */
+@media (max-height: 480px) and (orientation: landscape) {
+  .canvas-topbar {
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+  .live-transport {
+    order: 0;
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 4px 8px;
+    gap: 6px;
+  }
+  .transport-slider-wrap { min-width: 48px; flex: 1 1 64px; }
+  .transport-ticks,
+  .transport-metrics,
+  .transport-divider,
+  .topbar-action-label,
+  .brand-group .brand-name { display: none; }
+  .floating-card {
+    inset-block-start: calc(52px + var(--safe-top, 0px));
+  }
+  .canvas-safe-sentinel {
+    inset-block-start: calc(52px + var(--safe-top, 0px));
+  }
+  .canvas-region-full { --bar-clear: calc(56px + var(--safe-top, 0px)); }
+  .bottom-dock {
+    height: min(calc(var(--dock-h, 252px) - 12px), 36dvh);
+    max-height: 36dvh;
+  }
+  .canvas-region [data-chrome="minimap"],
+  .buildsys-minimap { display: none; }
 }

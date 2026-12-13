@@ -155,7 +155,7 @@ inherits unchanged - this is how hot-key scenarios reach shards and stores.
 
 **Connections.** Downstream: fan-out to *every* outgoing edge (two wires =
 two parallel calls per request, joined - that is also how a client legitimately
-drives a CDN path and a gateway path in parallel in the example architecture).
+drives a CDN path and a gateway path in parallel).
 Its `timeoutMs` (default 1000) bounds each first-hop attempt; its `retries`
 re-issue the same edge. Upstream: a client wired *into* another node is just
 a zero-service pass-through target.

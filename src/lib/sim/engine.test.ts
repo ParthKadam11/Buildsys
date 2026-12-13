@@ -137,12 +137,12 @@ describe("simulation engine", () => {
     const result = simulateArchitecture(createExampleArchitecture(), { trafficRps: 100, durationSec: 10, seed: 42 });
     expect(result.summary.completed).toBeGreaterThan(0);
     expect(result.series).toHaveLength(10);
-    expect(result.nodes).toHaveLength(8);
-    // Cache misses must continue to the server/db, and queued jobs must reach workers.
+    expect(result.nodes).toHaveLength(4);
+    // Cache misses continue to the database.
     const db = result.nodes.find((n) => n.id === "example-db");
-    const worker = result.nodes.find((n) => n.id === "example-worker");
+    const cache = result.nodes.find((n) => n.id === "example-cache");
     expect(db?.processed).toBeGreaterThan(0);
-    expect(worker?.jobsCompleted).toBeGreaterThan(0);
+    expect(cache?.processed).toBeGreaterThan(0);
   });
 
   it("rejects runs with no entry component", () => {

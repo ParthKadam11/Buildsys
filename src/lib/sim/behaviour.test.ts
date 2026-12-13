@@ -1127,7 +1127,7 @@ describe("more reliability and pattern behaviours", () => {
   it("the shipped example architecture keeps every node busy", async () => {
     const { createExampleArchitecture } = await import("../example");
     const r = simulateArchitecture(createExampleArchitecture(), opts({ durationSec: 10 }));
-    expect(r.nodes.length).toBeGreaterThanOrEqual(8);
+    expect(r.nodes.length).toBe(4);
     for (const n of r.nodes) {
       if (n.type === "client") continue;
       expect(n.processed, `${n.label} should process work`).toBeGreaterThan(0);

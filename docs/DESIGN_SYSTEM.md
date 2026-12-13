@@ -158,8 +158,16 @@ injection row, live stat cards, per-node queue rows) and the batch form +
 measured results. A collapsed dock leaves a pill with counts and a show button.
 
 **Responsive:** ≤1250px hides dock meta (counts remain in tab labels); ≤1100px
-drops secondary transport metrics; ≤900px side panels default collapsed;
-≤760px the transport wraps to a full-width second line and shortcut button hides.
+drops secondary transport metrics; ≤900px side panels default collapsed (and
+re-collapse when the viewport crosses below 900); ≤760px the transport wraps
+to a full-width second line, dialogs go near-full width, and shortcut button
+hides; ≤600px side panels open as near-full sheets with a tap-outside scrim,
+dock is capped to ~42dvh, metrics/minimap/action labels hide, and vertical
+panel resize handles hide; ≤420px tightens transport chrome further. Coarse
+pointers get 44px-class hit targets and 16px inputs (no iOS zoom). Short
+landscape (≤480px tall) keeps a single thin top band. Shell uses `100dvh`,
+`viewport-fit=cover`, `interactive-widget=resizes-content`, and
+`env(safe-area-inset-*)` on chrome only so the canvas paints edge-to-edge.
 
 ## Canvas components
 
