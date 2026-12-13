@@ -1,0 +1,37 @@
+# Archflow on a VPS that already runs other apps.
+#
+# The app binds to loopback only (127.0.0.1), so your existing host-level
+# reverse proxy (Caddy/nginx/Traefik serving your other apps) fronts it
+# with TLS - no port conflicts with anything already on the box. Point a
+# site block at 127.0.0.1:${APP_PORT:-3000} (see docs/DEPLOY.md).
+#
+# Usage:
+#   APP_PORT=3100 docker compose up -d --build
+#   docker compose logs -f
+#   docker compose pull && docker compose up -d --build   # update
+
+services:
+  archflow:
+    build: .
+    image: archflow:latest
+    container_name: archflow
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+    # Loopback-only bind; raise the mem/cpu caps if batch simulations
+    # queue up (the API is CPU-bound per request, stateless across replicas).
+    ports:
+      - "127.0.0.1:${APP_PORT:-3000}:3000"
+    mem_limit: 2g
+    cpus: "2.0"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s

@@ -27,7 +27,9 @@ Archflow ships a local MCP server (`pnpm mcp`) so MCP hosts such as
 Claude Desktop, Claude Code, Cursor or OpenCode can list components,
 compose a canvas design, validate it and simulate it with the same
 engine as the web app. See [`docs/MCP.md`](./docs/MCP.md) for host
-configuration and the tool list.
+configuration and the tool list. To host the app itself on a server
+(Docker Compose or systemd, with measured resource usage), see
+[`docs/DEPLOY.md`](./docs/DEPLOY.md).
 
 ## Verify
 
