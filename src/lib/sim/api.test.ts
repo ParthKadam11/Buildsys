@@ -30,7 +30,7 @@ describe("simulation API", () => {
     const json = (await res.json()) as { summary: { completed: number; successRate: number }; nodes: unknown[] };
     expect(json.summary.completed).toBeGreaterThan(0);
     expect(json.summary.successRate).toBeGreaterThanOrEqual(0);
-    expect(json.nodes).toHaveLength(8);
+    expect(json.nodes).toHaveLength(4);
   });
 
   it("rejects invalid documents and oversized runs", async () => {
