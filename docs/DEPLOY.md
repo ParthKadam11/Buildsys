@@ -78,12 +78,59 @@ Operations:
 docker compose logs -f          # logs (rotation configured)
 docker compose ps               # health status (/api/health probe built in)
 docker compose pull             # if you publish the image to a registry
-git pull && docker compose up -d --build   # update in place
+bash scripts/deploy.sh          # pull + rebuild (no-op if already current)
+FORCE=1 bash scripts/deploy.sh  # force rebuild
 ```
 
 The image runs as the unprivileged `nextjs` user. There is no database
 or volume to back up: user designs live in browsers; server state is
 only the build itself.
+
+## Auto-deploy on push (GitHub Actions)
+
+Pushing to `main` (or `master`) runs `.github/workflows/deploy.yml`:
+SSH into this VPS → `git reset` to the commit → `scripts/deploy.sh`
+rebuilds `buildsys` + `buildsys-mcp` → smoke-checks
+`https://buildsys.xyz/api/health`.
+
+One-time repo secrets (Settings → Secrets and variables → Actions):
+
+| Secret | Value |
+|---|---|
+| `VPS_HOST` | `161.97.111.81` |
+| `VPS_USER` | `deployer` |
+| `VPS_SSH_KEY` | Full private key for `~/.ssh/github_actions_deploy` on the VPS (same key sibling apps use; pubkey is already in `authorized_keys`) |
+| `VPS_DEPLOY_PATH` | optional; defaults to `/home/deployer/apps/Archflow` |
+| `VPS_SSH_KNOWN_HOSTS` | optional but recommended; pin `ssh-keyscan -t ed25519 161.97.111.81` |
+
+From a machine with `gh` auth (and the VPS private key available):
+
+```bash
+gh secret set VPS_HOST --body '161.97.111.81' -R ParthKadam11/Archflow
+gh secret set VPS_USER --body 'deployer' -R ParthKadam11/Archflow
+gh secret set VPS_SSH_KEY < ~/.ssh/github_actions_deploy -R ParthKadam11/Archflow
+gh secret set VPS_SSH_KNOWN_HOSTS --body '161.97.111.81 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPKmFFP43y2GvTyAo2TWQa7UUAlH63+gxjuPnktBxmJ5' -R ParthKadam11/Archflow
+```
+
+Manual re-run: Actions → Deploy → Run workflow.
+
+### Optional: SSH deploy key for manual / cron pulls
+
+The repo is private, so HTTPS `git fetch` on the VPS needs a token.
+Actions already passes `GITHUB_TOKEN`. For bare `bash scripts/deploy.sh`
+(or a cron like portfolio), add this **read-only deploy key** under
+Repo → Settings → Deploy keys, then point origin at the host alias:
+
+```text
+ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFtDcrsIbWESkoH4rl3K979yyesJb4nayIWBHgWl/MUR archflow-vps-deploy
+```
+
+```bash
+git remote set-url origin git@github.com-archflow:ParthKadam11/Archflow.git
+```
+
+(`~/.ssh/config` already has a `github.com-archflow` host using
+`~/.ssh/archflow_deploy`.)
 
 ## Option B: Bare metal with systemd
 

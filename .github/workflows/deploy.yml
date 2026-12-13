@@ -1,0 +1,90 @@
+name: Deploy
+
+# Deploys to the Contabo VPS over SSH after every push to main.
+# Required repo secrets (Settings → Secrets and variables → Actions):
+#   VPS_HOST     — e.g. 161.97.111.81
+#   VPS_USER     — SSH user (deployer)
+#   VPS_SSH_KEY  — full private key INCLUDING BEGIN/END lines + real newlines
+#                  (same github-actions-deploy key used by sibling apps on this VPS)
+# Optional:
+#   VPS_DEPLOY_PATH       — default /home/deployer/apps/Archflow
+#   VPS_SSH_KNOWN_HOSTS   — pinned host key line(s); preferred (avoids ssh-keyscan bans)
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy to VPS
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    permissions:
+      contents: read
+    steps:
+      - name: Validate SSH key secret
+        env:
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "${VPS_SSH_KEY:-}" ]; then
+            echo "::error::VPS_SSH_KEY secret is empty. Paste the full private key (BEGIN…END) into repo Actions secrets."
+            exit 1
+          fi
+          if ! printf '%s\n' "$VPS_SSH_KEY" | head -n1 | grep -qE 'BEGIN (OPENSSH |RSA |EC )?PRIVATE KEY'; then
+            echo "::error::VPS_SSH_KEY does not look like a private key (check you did not paste the .pub file)."
+            exit 1
+          fi
+          echo "VPS_SSH_KEY looks like a private key (header OK)"
+
+      - name: Deploy over SSH
+        uses: appleboy/ssh-action@v1.2.2
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          GH_SHA: ${{ github.sha }}
+          GH_REF_NAME: ${{ github.ref_name }}
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          command_timeout: 30m
+          envs: GH_TOKEN,GH_REPO,GH_SHA,GH_REF_NAME
+          script: |
+            set -euo pipefail
+            export PATH="/usr/bin:/bin:/usr/local/bin:$HOME/.local/bin:$PATH"
+            DEPLOY_PATH="${{ secrets.VPS_DEPLOY_PATH }}"
+            DEPLOY_PATH="${DEPLOY_PATH:-/home/deployer/apps/Archflow}"
+            if [ ! -d "$DEPLOY_PATH" ]; then
+              echo "::error::Deploy path missing: $DEPLOY_PATH"
+              exit 1
+            fi
+            cd "$DEPLOY_PATH"
+
+            echo "==> bootstrap git → ${GH_SHA}"
+            AUTH_URL="https://x-access-token:${GH_TOKEN}@github.com/${GH_REPO}.git"
+            git fetch --depth 1 "$AUTH_URL" "$GH_REF_NAME"
+            git checkout -B "$GH_REF_NAME" FETCH_HEAD
+            git reset --hard "$GH_SHA"
+            git rev-parse --short HEAD
+
+            chmod +x scripts/deploy.sh
+            SKIP_GIT=1 FORCE=1 bash scripts/deploy.sh
+
+      - name: Smoke test
+        run: |
+          set -euo pipefail
+          for i in 1 2 3 4 5 6 7 8; do
+            if curl -fsS --max-time 20 https://buildsys.xyz/api/health | grep -q '"ok":true'; then
+              echo "PASS https://buildsys.xyz/api/health"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "Smoke failed against https://buildsys.xyz/api/health" >&2
+          exit 1
