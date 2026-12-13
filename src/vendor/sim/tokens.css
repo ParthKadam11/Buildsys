@@ -1,7 +1,7 @@
 /* upstream design tokens (MIT, https://github.com/workersio/sim).
    Extracted from upstream src/index.css: the shared :root scale verbatim,
-   then upstream's dark theme applied at :root (Archflow is dark-first).
-   Font families stay Archflow's Geist stack via globals.css inheritance. */
+   then upstream's dark theme applied at :root (Buildsys is dark-first).
+   Font families stay Buildsys's Geist stack via globals.css inheritance. */
 
 :root {
   /* ------------------------------------------------------------------------
@@ -282,7 +282,7 @@
      end. Aliases, so the dark theme follows on its own; they are graphics,
      held to 3:1 on the canvas and on every section tint a wire can cross
      (theme.contrast.test.ts).
-     Archflow patch: traffic-light semantics instead of upstream's neutral
+     Buildsys patch: traffic-light semantics instead of upstream's neutral
      ok - green got through, yellow caution (refused at the door, retried,
      still pending), red failed or lost. The mark tokens are the measured
      >=3:1 graphics variants in both themes above/below. */
@@ -632,7 +632,7 @@
   color-scheme: light;
 }
 
-/* Archflow patch: the dark theme below serves dark mode only. Scoped to
+/* Buildsys patch: the dark theme below serves dark mode only. Scoped to
    :not([data-theme="light"]) so the light theme above applies when the
    shell sets data-theme="light" on <html>; absent attribute keeps dark. */
 :root:not([data-theme="light"]) {

@@ -27,13 +27,13 @@ become application state; invalid saves produce a recoverable error state.
 ## 4. Replaceable local persistence
 
 An async storage adapter with a localStorage implementation today
-(`archflow.workspace.v1`; panel sizes under `archflow.panel-sizes.v1`).
+(`buildsys.workspace.v1`; panel sizes under `buildsys.panel-sizes.v1`).
 A backend can replace it without touching canvas or inspector features.
 
 ## 5. Existing accessible primitives over custom overlays
 
 Base UI for menus/popovers/dialogs/tooltips/tabs, Sonner for toasts, all
-restyled through Archflow tokens in `src/components/ui/primitives.tsx`.
+restyled through Buildsys tokens in `src/components/ui/primitives.tsx`.
 Focus management, keyboard mechanics, and dismissal semantics are hard to get
 right alone and are not reimplemented.
 
@@ -43,15 +43,15 @@ Live and batch simulation both run the vendored upstream engine
 (`src/vendor/sim/sim/`) through the single shared topology builder.
 Numbers can therefore never drift between modes: live metrics are the
 snapshot’s own windowed figures, batch totals are the engine tally’s exact
-counts and latencies. (An earlier home-grown Archflow engine was deleted for
+counts and latencies. (An earlier home-grown Buildsys engine was deleted for
 exactly this drift.) The seed rides on the topology, as in upstream designs.
 
 ## 7a. Applied-AI behaviours live in `behaviour-ai.ts`
 
-New applied-AI kinds are behaviour objects in the Archflow-added vendor file
+New applied-AI kinds are behaviour objects in the Buildsys-added vendor file
 `src/vendor/sim/sim/behaviour-ai.ts`, registered in `behaviour.ts`.
 The event loop stays kind-agnostic. Every vendor-side change is commented
-`Archflow patch` and listed in `docs/SIMULATION.md`.
+`Buildsys patch` and listed in `docs/SIMULATION.md`.
 
 The API gateway spend cap and abuse bands are an inventoried patch on the
 existing `apigateway` behaviour in `behaviour-messaging.ts`. Palette `stage`
@@ -60,9 +60,9 @@ Shadow traffic, the KV-router scorer, and a GraphRAG-global kind stay blocked.
 
 ## 7. Vendor seam with inventoried patches
 
-`src/features/canvas/SimAdapter.tsx` is the only seam between Archflow
+`src/features/canvas/SimAdapter.tsx` is the only seam between Buildsys
 and the vendored canvas/engine. Changes inside `src/vendor/` are kept small,
-commented `Archflow patch`, and inventoried in `docs/DESIGN_SYSTEM.md` so an
+commented `Buildsys patch`, and inventoried in `docs/DESIGN_SYSTEM.md` so an
 upstream upgrade can re-apply them deliberately instead of discovering them
 by breakage.
 
@@ -74,8 +74,8 @@ synthesized weights, system fallback stack for resilience.
 
 ## 9. Theme via a `data-theme` attribute on `<html>`
 
-A pre-paint script in the root layout reads `archflow.theme.v1` (falling back
-to OS preference, then dark) and sets `data-theme`. Archflow light values live
+A pre-paint script in the root layout reads `buildsys.theme.v1` (falling back
+to OS preference, then dark) and sets `data-theme`. Buildsys light values live
 in `:root[data-theme="light"]` in `globals.css`; the vendor dark token block
 is scoped to `:root:not([data-theme="light"])`. One attribute flips both
 token sets with no flash. Dark remains the default theme.
@@ -85,7 +85,7 @@ token sets with no flash. Dark remains the default theme.
 Canvas components carry no per-kind color anywhere (cards, minimap, legend):
 identity is icon + written kind label. Color on the canvas means state only -
 selection, health, faults, link validity, traffic outcomes. Differentiation
-by tint was tried twice (vendor pastel palette, Archflow category palette)
+by tint was tried twice (vendor pastel palette, Buildsys category palette)
 and removed both times: it added noise without adding information.
 
 ## 11. Numbers are displayed verbatim, in fixed-width fields
@@ -108,12 +108,12 @@ buffers sampled on the engine clock.
 
 No audio assets: short WebAudio blips from `src/lib/sound.ts`, delegated from
 a single click listener with per-action overrides, gated on user gesture,
-gain-capped, persisted on/off (`archflow.sound.v1`, default on).
+gain-capped, persisted on/off (`buildsys.sound.v1`, default on).
 
 ## 14. Lessons drive the workspace through a host, not a second canvas
 
 The vendored lesson engine expects to own the vendored engine's app state. Instead of
-forking it, Archflow gives it a three-call host (install, config, inject) and
+forking it, Buildsys gives it a three-call host (install, config, inject) and
 a live feed of topology and snapshot. Lesson designs become ordinary workspace
 documents, carrying exact vendor settings in `bsConfig`, so they stay editable
 and persist like any design. The lesson state lives above the adapter, so

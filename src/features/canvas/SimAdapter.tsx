@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Adapter between Archflow's workspace document and the vendored engine's canvas.
+ * Adapter between Buildsys's workspace document and the vendored engine's canvas.
  *
  * The canvas itself (rendering, pan/zoom, selection, connectors, traffic
  * dots, minimap, node cards) is the vendored engine's, vendored under
@@ -9,7 +9,7 @@
  * This file is the only seam: it maps our registry document to their
  * Topology, drives their Engine hot-swapped via setTopology (which
  * preserves runtime state across edits), and forwards gestures back as
- * Archflow document actions.
+ * Buildsys document actions.
  */
 
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode } from "react";
@@ -199,7 +199,7 @@ export const SimAdapter = forwardRef<SimHandle, AdapterProps>(function SimAdapte
           if (dt > 0) engine.advance(dt);
           publishSnapshot(engine);
         } catch (error) {
-          console.error("[archflow] sim engine error contained:", error);
+          console.error("[buildsys] sim engine error contained:", error);
         }
       }
     }
@@ -291,7 +291,7 @@ export const SimAdapter = forwardRef<SimHandle, AdapterProps>(function SimAdapte
           if (measured !== null) achieved = shortfall(s, measured);
         }
       } catch (error) {
-        console.error("[archflow] sim engine error contained:", error);
+        console.error("[buildsys] sim engine error contained:", error);
         return;
       }
       // React re-renders at ~10Hz (upstream SNAPSHOT_HZ), not once per frame.

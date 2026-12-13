@@ -19,7 +19,7 @@
   deletes) back into document actions. Everything visual on the canvas belongs
   to the vendored renderer (`src/vendor/sim/`); the adapter is the only
   file that should need to change when that boundary moves.
-  `src/features/canvas/ArchflowCanvas.tsx` and `src/features/canvas/TrafficDots.tsx`
+  `src/features/canvas/BuildsysCanvas.tsx` and `src/features/canvas/TrafficDots.tsx`
   beside it are the earlier XYFlow prototype and are **not wired into the app**.
 - **Simulation** (`src/lib/sim/`) contains the shared topology builder
   (`topology.ts`), the batch driver (`engine.ts`, vendor engine + tally), and
@@ -31,8 +31,8 @@
   stores (`src/lib/theme.ts`, `src/lib/sound.ts`).
 - **Persistence** (`src/lib/storage.ts`, schemas in `src/lib/domain.ts`) is a
   versioned Zod-validated document behind a replaceable adapter; the shipped
-  adapter is browser localStorage (`archflow.workspace.v1`). Panel sizes persist
-  separately under `archflow.panel-sizes.v1`.
+  adapter is browser localStorage (`buildsys.workspace.v1`). Panel sizes persist
+  separately under `buildsys.panel-sizes.v1`.
 - **UI primitives** (`src/components/ui/`) wrap Base UI controls and own their
   states; tokens live in global CSS, not feature components. Toasts are Sonner
   with a custom unstyled card (`toasts.tsx`).
@@ -74,8 +74,8 @@ from `learn/shared.css`, scoped to the lesson surfaces.
 - **Persistence:** swap the storage adapter; document, canvas, and inspector
   code do not change.
 - **Vendor upgrades:** copy upstream files over `src/vendor/sim/`, then
-  re-apply the inventoried Archflow patches listed in `docs/SIMULATION.md`
-  (“Vendor seam and Archflow patches”) and re-run the simulation suites.
+  re-apply the inventoried Buildsys patches listed in `docs/SIMULATION.md`
+  (“Vendor seam and Buildsys patches”) and re-run the simulation suites.
 
 ## Workspace sizing
 
@@ -91,5 +91,5 @@ transport wraps to a second top line.
 
 Persistent (document): name, nodes, edges, per-node config/resources, grid
 snap preference, onboarding dismissal. Persistent (browser): panel sizes,
-theme (`archflow.theme.v1`), sound (`archflow.sound.v1`).
+theme (`buildsys.theme.v1`), sound (`buildsys.sound.v1`).
 Ephemeral: selection, dialogs, save indicator, activity log, live-run state.

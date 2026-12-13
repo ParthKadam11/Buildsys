@@ -1,6 +1,6 @@
 # Product
 
-**Archflow** teaches system design by letting people build systems. The main
+**Buildsys** teaches system design by letting people build systems. The main
 workspace is a visual architecture canvas, supported by a searchable component
 library and a contextual inspector with short learning notes - not a
 general-purpose dashboard and not a chatbot.

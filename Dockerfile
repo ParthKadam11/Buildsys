@@ -1,6 +1,6 @@
-# Archflow production image (multi-stage).
-# Build:  docker build -t archflow:latest .
-# Run:    docker run -d --restart unless-stopped -p 127.0.0.1:3000:3000 archflow:latest
+# Buildsys production image (multi-stage).
+# Build:  docker build -t buildsys:latest .
+# Run:    docker run -d --restart unless-stopped -p 127.0.0.1:3000:3000 buildsys:latest
 # Or:     docker compose up -d --build   (see docker-compose.yml)
 
 # ---- deps: install every dependency (build needs the dev toolchain) ----

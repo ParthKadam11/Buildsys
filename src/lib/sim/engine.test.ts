@@ -21,8 +21,8 @@ describe("simulation engine", () => {
     const doc = docWith(
       [node("client", "c"), node("server", "s", 200), node("database", "db", 400)],
       [
-        { id: "e1", source: "c", target: "s", type: "archflow" },
-        { id: "e2", source: "s", target: "db", type: "archflow" },
+        { id: "e1", source: "c", target: "s", type: "buildsys" },
+        { id: "e2", source: "s", target: "db", type: "buildsys" },
       ],
     );
     const result = simulateArchitecture(doc, baseOpts);
@@ -35,7 +35,7 @@ describe("simulation engine", () => {
   it("is deterministic for the same seed", () => {
     const doc = docWith(
       [node("client", "c"), node("server", "s", 200)],
-      [{ id: "e1", source: "c", target: "s", type: "archflow" }],
+      [{ id: "e1", source: "c", target: "s", type: "buildsys" }],
     );
     const a = simulateArchitecture(doc, baseOpts);
     const b = simulateArchitecture(doc, baseOpts);
@@ -47,8 +47,8 @@ describe("simulation engine", () => {
     const doc = docWith(
       [node("client", "c"), node("server", "s", 200), node("database", "db", 400)],
       [
-        { id: "e1", source: "c", target: "s", type: "archflow" },
-        { id: "e2", source: "s", target: "db", type: "archflow" },
+        { id: "e1", source: "c", target: "s", type: "buildsys" },
+        { id: "e2", source: "s", target: "db", type: "buildsys" },
       ],
     );
     const result = simulateArchitecture(doc, { trafficRps: 5000, durationSec: 5, seed: 7 });
@@ -67,16 +67,16 @@ describe("simulation engine", () => {
     const withCache = docWith(
       [node("client", "c"), node("server", "s", 200), node("cache", "cache", 400), node("database", "db", 600)],
       [
-        { id: "e1", source: "c", target: "s", type: "archflow" },
-        { id: "e2", source: "s", target: "cache", type: "archflow" },
-        { id: "e3", source: "cache", target: "db", type: "archflow" },
+        { id: "e1", source: "c", target: "s", type: "buildsys" },
+        { id: "e2", source: "s", target: "cache", type: "buildsys" },
+        { id: "e3", source: "cache", target: "db", type: "buildsys" },
       ],
     );
     const withoutCache = docWith(
       [node("client", "c"), node("server", "s", 200), node("database", "db", 600)],
       [
-        { id: "e1", source: "c", target: "s", type: "archflow" },
-        { id: "e2", source: "s", target: "db", type: "archflow" },
+        { id: "e1", source: "c", target: "s", type: "buildsys" },
+        { id: "e2", source: "s", target: "db", type: "buildsys" },
       ],
     );
     const a = simulateArchitecture(withCache, baseOpts);
@@ -91,9 +91,9 @@ describe("simulation engine", () => {
     const doc = docWith(
       [node("client", "c"), node("server", "s", 200), node("message-queue", "q", 400), node("worker", "w", 600)],
       [
-        { id: "e1", source: "c", target: "s", type: "archflow" },
-        { id: "e2", source: "s", target: "q", type: "archflow" },
-        { id: "e3", source: "q", target: "w", type: "archflow" },
+        { id: "e1", source: "c", target: "s", type: "buildsys" },
+        { id: "e2", source: "s", target: "q", type: "buildsys" },
+        { id: "e3", source: "q", target: "w", type: "buildsys" },
       ],
     );
     const result = simulateArchitecture(doc, { trafficRps: 200, durationSec: 10, seed: 3 });
@@ -108,8 +108,8 @@ describe("simulation engine", () => {
     const doc = docWith(
       [node("client", "c"), limiter, node("server", "s", 400)],
       [
-        { id: "e1", source: "c", target: "rl", type: "archflow" },
-        { id: "e2", source: "rl", target: "s", type: "archflow" },
+        { id: "e1", source: "c", target: "rl", type: "buildsys" },
+        { id: "e2", source: "rl", target: "s", type: "buildsys" },
       ],
     );
     const result = simulateArchitecture(doc, { trafficRps: 200, durationSec: 5, seed: 11 });
@@ -120,8 +120,8 @@ describe("simulation engine", () => {
     const doc = docWith(
       [node("client", "c"), node("server", "s", 200), node("database", "db", 400)],
       [
-        { id: "e1", source: "c", target: "s", type: "archflow" },
-        { id: "e2", source: "s", target: "db", type: "archflow" },
+        { id: "e1", source: "c", target: "s", type: "buildsys" },
+        { id: "e2", source: "s", target: "db", type: "buildsys" },
       ],
     );
     const healthy = simulateArchitecture(doc, baseOpts);
@@ -147,8 +147,8 @@ describe("simulation engine", () => {
 
   it("rejects runs with no entry component", () => {
     const doc = docWith([node("server", "a"), node("server", "b", 200)], [
-      { id: "e1", source: "a", target: "b", type: "archflow" },
-      { id: "e2", source: "b", target: "a", type: "archflow" },
+      { id: "e1", source: "a", target: "b", type: "buildsys" },
+      { id: "e2", source: "b", target: "a", type: "buildsys" },
     ]);
     // a<->b cycle has no indegree-0 node and no client: entryNodes empty.
     // (server has no client here, so this must throw)
@@ -159,8 +159,8 @@ describe("simulation engine", () => {
     const doc = docWith(
       [node("client", "c"), node("server", "s", 200), node("database", "db", 400)],
       [
-        { id: "e1", source: "c", target: "s", type: "archflow" },
-        { id: "e2", source: "s", target: "db", type: "archflow" },
+        { id: "e1", source: "c", target: "s", type: "buildsys" },
+        { id: "e2", source: "s", target: "db", type: "buildsys" },
       ],
     );
     const batch = simulateArchitecture(doc, baseOpts);

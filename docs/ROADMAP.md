@@ -32,7 +32,7 @@ just by being listed.
 - **Shareable runs:** saved-design links that replay a seeded run (upstream
   has a share/ system that is not vendored today).
 - **Housekeeping:** delete the legacy XYFlow prototype
-  (`src/features/canvas/ArchflowCanvas.tsx`, `src/features/canvas/TrafficDots.tsx`)
+  (`src/features/canvas/BuildsysCanvas.tsx`, `src/features/canvas/TrafficDots.tsx`)
   once nothing references it, and re-verify vendor patches against newer
   upstream releases.
 
@@ -48,5 +48,5 @@ just by being listed.
   shadow traffic, KV residency scoring, GraphRAG-global, and AI-assisted
   canvas edits.
 - **Larger-document performance:** profiling of canvas rendering and engine
-  stepping at preset scale (upstream ships 20+ node examples; Archflow’s
+  stepping at preset scale (upstream ships 20+ node examples; Buildsys’s
   example has 8).

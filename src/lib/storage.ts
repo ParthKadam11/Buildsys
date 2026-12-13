@@ -11,20 +11,34 @@ export interface StorageEnvironment {
   removeItem(key: string): void;
 }
 
+const WORKSPACE_KEY = "buildsys.workspace.v1";
+const LEGACY_WORKSPACE_KEY = "archflow.workspace.v1";
+
 export class LocalWorkspaceStorage implements WorkspaceStorageAdapter {
   constructor(
     private readonly environment: StorageEnvironment,
-    private readonly key = "archflow.workspace.v1",
+    private readonly key = WORKSPACE_KEY,
+    private readonly legacyKey = LEGACY_WORKSPACE_KEY,
   ) {}
 
   async load() {
     try {
-      const raw = this.environment.getItem(this.key);
+      const raw =
+        this.environment.getItem(this.key) ??
+        this.environment.getItem(this.legacyKey);
       if (!raw) return { status: "empty" as const };
       const parsed: unknown = JSON.parse(raw);
       const result = workspaceDocumentSchema.safeParse(parsed);
       if (!result.success) {
         return { status: "error" as const, message: "The saved workspace is incompatible with this version." };
+      }
+      // Migrate legacy key forward so the next save lands on buildsys.*.
+      if (!this.environment.getItem(this.key) && this.environment.getItem(this.legacyKey)) {
+        try {
+          this.environment.setItem(this.key, JSON.stringify(result.data));
+        } catch {
+          /* ignore quota; in-memory doc still loads */
+        }
       }
       return { status: "ok" as const, document: result.data };
     } catch {

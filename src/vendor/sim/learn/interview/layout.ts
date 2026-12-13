@@ -10,7 +10,7 @@ import type { SimNode, Topology } from '../../sim/types';
  * ------------------------------------------------------------------ */
 
 const COL0 = 40;
-/* Archflow patch: pitch clears the widest per-kind card (272px + gap). */
+/* Buildsys patch: pitch clears the widest per-kind card (272px + gap). */
 const COL_PITCH = 292;
 const ROW0 = 60;
 const ROW_PITCH = 140;

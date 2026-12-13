@@ -85,18 +85,24 @@ export const nodeDataSchema = z.object({
   resources: resourceSchema,
 });
 
-export type ArchflowNodeData = z.infer<typeof nodeDataSchema>;
+export type BuildsysNodeData = z.infer<typeof nodeDataSchema>;
+
+/** Accept legacy "archflow" node/edge type from pre-rename documents. */
+const canvasElementTypeSchema = z.preprocess(
+  (value) => (value === "archflow" ? "buildsys" : value),
+  z.literal("buildsys"),
+);
 
 export const workspaceNodeSchema = z.object({
   id: z.string().min(1),
-  type: z.literal("archflow"),
+  type: canvasElementTypeSchema,
   position: z.object({ x: z.number(), y: z.number() }),
   width: z.number().positive().optional(),
   height: z.number().positive().optional(),
   data: nodeDataSchema,
 });
 
-export type ArchflowNode = z.infer<typeof workspaceNodeSchema>;
+export type BuildsysNode = z.infer<typeof workspaceNodeSchema>;
 
 export const workspaceEdgeSchema = z.object({
   id: z.string().min(1),
@@ -104,13 +110,13 @@ export const workspaceEdgeSchema = z.object({
   target: z.string().min(1),
   sourceHandle: z.string().nullable().optional(),
   targetHandle: z.string().nullable().optional(),
-  type: z.literal("archflow").default("archflow"),
+  type: canvasElementTypeSchema.default("buildsys"),
   label: z.string().max(100).optional(),
   animated: z.boolean().optional(),
   data: z.object({ protocol: z.string().max(40).default("HTTP"), weight: z.number().positive().optional() }).optional(),
 });
 
-export type ArchflowEdge = z.infer<typeof workspaceEdgeSchema>;
+export type BuildsysEdge = z.infer<typeof workspaceEdgeSchema>;
 
 // Lesson-installed documents carry the lesson topology's scheduled fault
 // events (slow provider at 5s, ledger restarts, ...). Without them the

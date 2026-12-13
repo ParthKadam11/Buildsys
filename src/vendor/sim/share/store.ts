@@ -40,7 +40,7 @@ function endpoint(): string {
   // Read at call time, not once at module load, so a test can exercise
   // both the configured and the unconfigured path in one run and so a
   // build without the variable is not baked in at import.
-  // Archflow patch: no hosted link store; sharing stays unconfigured.
+  // Buildsys patch: no hosted link store; sharing stays unconfigured.
   return '';
 }
 

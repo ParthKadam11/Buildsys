@@ -1,6 +1,6 @@
 /**
- * Archflow patch: upstream counted lesson starts and finishes with Vercel
- * analytics. Archflow sends no telemetry, so this is a deliberate no-op.
+ * Buildsys patch: upstream counted lesson starts and finishes with Vercel
+ * analytics. Buildsys sends no telemetry, so this is a deliberate no-op.
  */
 export function trackLearn(
   _event: 'learn_start' | 'learn_finish',

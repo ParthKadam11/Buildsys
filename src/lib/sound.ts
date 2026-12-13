@@ -11,7 +11,7 @@ export type SoundKind =
   | "error";
 
 /** Must match the literal inspected by setSoundEnabled below. */
-export const SOUND_STORAGE_KEY = "archflow.sound.v1";
+export const SOUND_STORAGE_KEY = "buildsys.sound.v1";
 
 const listeners = new Set<() => void>();
 let enabledCache: boolean | null = null;
@@ -19,7 +19,10 @@ let enabledCache: boolean | null = null;
 function readEnabled(): boolean {
   if (enabledCache !== null) return enabledCache;
   try {
-    enabledCache = window.localStorage.getItem(SOUND_STORAGE_KEY) !== "off";
+    const raw =
+      window.localStorage.getItem(SOUND_STORAGE_KEY) ??
+      window.localStorage.getItem("archflow.sound.v1");
+    enabledCache = raw !== "off";
   } catch {
     enabledCache = true;
   }

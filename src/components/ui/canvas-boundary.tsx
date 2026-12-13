@@ -28,7 +28,7 @@ export class CanvasErrorBoundary extends Component<Props, State> {
   }
 
   componentDidCatch(error: Error) {
-    console.error("[archflow] canvas surface error contained:", error);
+    console.error("[buildsys] canvas surface error contained:", error);
   }
 
   componentDidUpdate(prevProps: Props) {

@@ -8,12 +8,12 @@ import {
   Workflow, X, Zap, Scaling, Earth, Grid3x3, Share2, Snowflake, Sparkles, Radio, Cable, Container,
   Clock, Columns3, RotateCw, Film, Cloud, PenLine, TrendingDown, Fingerprint, BrainCircuit, Binary, ListOrdered, Route, UserCheck, type LucideIcon,
 } from "lucide-react";
-import type { ArchflowEdge, ArchflowNode, ComponentDefinition, WorkspaceDocument } from "../../lib/domain";
+import type { BuildsysEdge, BuildsysNode, ComponentDefinition, WorkspaceDocument } from "../../lib/domain";
 import { componentCategories } from "../../lib/domain";
 import { componentRegistry, getComponentDefinition } from "../../lib/registry";
 import { createExampleArchitecture } from "../../lib/example";
 import { createBrowserWorkspaceStorage, type WorkspaceStorageAdapter } from "../../lib/storage";
-import { createArchflowEdge, createNodeFromRegistry, duplicateSelectedNodes, isValidConnection } from "../../lib/workspace-actions";
+import { createBuildsysEdge, createNodeFromRegistry, duplicateSelectedNodes, isValidConnection } from "../../lib/workspace-actions";
 import { useWorkspaceStore } from "../../store/workspace";
 import { SimAdapter, ourTypeForTheirKind, theirKindFor, type SimHandle, type SimMetrics } from "../canvas/SimAdapter";
 import { defaultConfig } from "../../vendor/sim/sim/presets";
@@ -88,7 +88,8 @@ function formatTime(ts: number) {
 
 /* Resizable floating panels: sizes persist locally and drive the shell CSS
    variables every other floating element already reads (--lib-w/--insp-w/--dock-h). */
-const PANEL_SIZES_KEY = "archflow.panel-sizes.v1";
+const PANEL_SIZES_KEY = "buildsys.panel-sizes.v1";
+const LEGACY_PANEL_SIZES_KEY = "archflow.panel-sizes.v1";
 const PANEL_DEFAULTS = { library: 264, inspector: 300, dock: 256, lesson: 300 } as const;
 const PANEL_LIMITS = { library: [200, 380], inspector: [240, 440], dock: [150, 480], lesson: [180, 640] } as const;
 type PanelKind = keyof typeof PANEL_DEFAULTS;
@@ -100,7 +101,9 @@ function clampPanelSize(kind: PanelKind, value: number) {
 
 function readPanelSizes(): Partial<Record<PanelKind, number>> {
   try {
-    const raw = window.localStorage.getItem(PANEL_SIZES_KEY);
+    const raw =
+      window.localStorage.getItem(PANEL_SIZES_KEY) ??
+      window.localStorage.getItem(LEGACY_PANEL_SIZES_KEY);
     if (!raw) return {};
     const parsed = JSON.parse(raw) as Record<string, unknown>;
     const out: Partial<Record<PanelKind, number>> = {};
@@ -693,7 +696,7 @@ export default function Workspace() {
       notify({ title: "That connection already exists.", tone: "error" });
       return;
     }
-    const edge = createArchflowEdge(fromId, toId, `edge-${Date.now()}-${Math.round(Math.random() * 1e6)}`);
+    const edge = createBuildsysEdge(fromId, toId, `edge-${Date.now()}-${Math.round(Math.random() * 1e6)}`);
     playSound("connect");
     store.setEdges([...doc.edges, edge]);
     setSelectedIds([]);
@@ -727,7 +730,7 @@ export default function Workspace() {
     useWorkspaceStore.getState().addActivity({ kind: "saved", message: "Workspace exported as JSON." });
   }, [documentState]);
 
-  const updateSelectedNode = useCallback((updater: (node: ArchflowNode) => ArchflowNode) => {
+  const updateSelectedNode = useCallback((updater: (node: BuildsysNode) => BuildsysNode) => {
     if (!selectedNode) return;
     useWorkspaceStore.getState().updateNode(selectedNode.id, updater);
   }, [selectedNode]);
@@ -805,7 +808,7 @@ export default function Workspace() {
                     onAddNodeByKind={(kind, x, y) => {
                       const type = ourTypeForTheirKind(kind);
                       if (!type) {
-                        notify({ title: `"${kind}" is not available in the Archflow registry yet.`, tone: "error" });
+                        notify({ title: `"${kind}" is not available in the Buildsys registry yet.`, tone: "error" });
                         return;
                       }
                       playSound("add");
@@ -831,7 +834,7 @@ export default function Workspace() {
                   <div className="canvas-topbar">
                     <div className="canvas-topbar-group brand-group">
                       <span className="brand-mark" aria-hidden="true"><Workflow size={20} /></span>
-                      <span className="brand-name">Archflow</span>
+                      <span className="brand-name">Buildsys</span>
                                   {saveStatus === "error" ? (
                         <span className="save-error-text">
                           {saveError} <button type="button" className="save-retry" onClick={() => setSaveNonce((n) => n + 1)}>Retry</button>
@@ -1043,7 +1046,7 @@ export default function Workspace() {
                             title={`${item.name} - ${item.description}`}
                             onClick={() => addNodeAtCenter(item.type)}
                             onDragStart={(e: DragEvent<HTMLButtonElement>) => {
-                              e.dataTransfer.setData("application/archflow-component", item.type);
+                              e.dataTransfer.setData("application/buildsys-component", item.type);
                               e.dataTransfer.setData("application/x-sim-node", theirKindFor(item.type) ?? item.type);
                               e.dataTransfer.setData("text/plain", item.type);
                               e.dataTransfer.effectAllowed = "copy";
@@ -1387,13 +1390,13 @@ export default function Workspace() {
 }
 
 function Inspector(props: {
-  node?: ArchflowNode;
-  edge?: ArchflowEdge;
+  node?: BuildsysNode;
+  edge?: BuildsysEdge;
   multipleCount?: number;
   nodeCount: number;
   edgeCount: number;
   definition?: ComponentDefinition;
-  onChange: (updater: (node: ArchflowNode) => ArchflowNode) => void;
+  onChange: (updater: (node: BuildsysNode) => BuildsysNode) => void;
   onRename: () => void;
   onDelete: () => void;
   onDeleteEdge: () => void;

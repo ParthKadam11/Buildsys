@@ -15,7 +15,7 @@ import { VIDEO_STREAMING } from './videoStreaming';
  * Every question that can be opened, in course order: the basics first, then
  * harder ideas. Any of them can be opened at any time.
  *
- * Archflow patch: ONE path, no tabs. The classic foundations come first
+ * Buildsys patch: ONE path, no tabs. The classic foundations come first
  * (slots, queues, caches - the vocabulary every later lesson spends), then
  * whole-product applied-AI exercises (ids `ai-p*` - products first, the
  * way Foundations teaches). The single-mechanism mechanics lessons were

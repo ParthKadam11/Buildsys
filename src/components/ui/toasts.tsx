@@ -61,7 +61,7 @@ export function notify({ title, description, tone = "neutral", action }: ToastMe
   );
 }
 
-export function ArchflowToaster() {
+export function BuildsysToaster() {
   const theme = useSyncExternalStore(subscribeTheme, getThemeSnapshot, getServerThemeSnapshot);
   return (
     <SonnerToaster

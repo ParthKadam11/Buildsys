@@ -32,7 +32,7 @@ and points at the exact spec section to read first.
 - Read the cited `COMPONENTS.md` §16.x subsection before writing code.
   It is the spec; this plan is only the order.
 - Numbers only from engine snapshot/tally (`decorateStats`, counters).
-  No Archflow-side adjustments after the fact. No invented constants:
+  No Buildsys-side adjustments after the fact. No invented constants:
   every default is measured / derived (formula shown) / assumption
   (labelled) / unmeasured (slider ships at 0 or labelled placeholder).
 - Determinism: unconditional RNG rolls at admission; config read live,
@@ -40,7 +40,7 @@ and points at the exact spec section to read first.
 - New vendor behaviour goes in `src/vendor/sim/sim/behaviour-ai.ts`
   (created in T2), registered in `behaviour.ts`. `engine.ts` is not edited
   except by the two explicitly-flagged patch tasks (T13, and T32 when unblocked).
-  Every vendor-side change is commented `Archflow patch` and inventoried
+  Every vendor-side change is commented `Buildsys patch` and inventoried
   in `docs/SIMULATION.md` in the same commit.
 - Touchpoint checklist for any new kind: `COMPONENTS.md` §16.1 steps 1–9.
   Do not skip `nodeVisuals.ts` or the `readoutFor` case - TypeScript enforces
@@ -313,7 +313,7 @@ Commit: feat: add ai gateway palette entry
 
 ```text
 Task T13 from docs/APPLIED_AI_EXECUTION_PLAN.md. Spec: §16.18.2. Patch
-apigateway behaviour in behaviour-messaging.ts (comment Archflow patch,
+apigateway behaviour in behaviour-messaging.ts (comment Buildsys patch,
 inventory in docs/SIMULATION.md same commit): ext dollar bucket
 (budgetUsdPerWindow 0=off, budgetWindowSec, flushIntervalSec 60); pre-check
 estimated cost (price knobs; inert when 0 - hint says so), post-deduct in

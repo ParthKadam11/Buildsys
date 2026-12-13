@@ -2991,7 +2991,7 @@ export class Engine implements BehaviourCtx {
       pattern === 'bursty'
         ? (1000 * effectiveBurstSize(state.config)) / rps
         : 1000 / rps;
-    // Archflow patch: steady (and patternless) traffic is evenly spaced at
+    // Buildsys patch: steady (and patternless) traffic is evenly spaced at
     // the mean gap instead of drawn exponential. The transport slider is
     // the user's control surface - with Poisson gaps the delivered rate
     // still averages the setpoint, but second-by-second bursts make
@@ -3260,7 +3260,7 @@ export class Engine implements BehaviourCtx {
     const cut = this.cutEdges;
     const anyCut = cut.size > 0;
 
-    // Archflow patch: a crashed backend reads as permanently idle (no busy
+    // Buildsys patch: a crashed backend reads as permanently idle (no busy
     // slots, no queue), so least-loaded would lock onto it and fail nearly
     // every request. Real load balancers health-check and route around dead
     // backends. Exclude fully-down targets (crash/restart; a restart fault

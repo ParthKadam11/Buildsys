@@ -1,5 +1,5 @@
 import { componentRegistry, getComponentDefinition } from "../registry";
-import { workspaceDocumentSchema, type ArchflowEdge, type ArchflowNode, type WorkspaceDocument } from "../domain";
+import { workspaceDocumentSchema, type BuildsysEdge, type BuildsysNode, type WorkspaceDocument } from "../domain";
 import { createNodeFromRegistry, isValidConnection } from "../workspace-actions";
 import { simulateArchitecture, type SimFault } from "../sim/engine";
 import { documentFromTopology, OUR_TO_THEIRS, ourTypeForTheirKind, theirKindFor } from "../sim/topology";
@@ -12,8 +12,9 @@ import type { NodeKind, Topology } from "../../vendor/sim/sim/types";
  * Everything here is pure document/engine work shared with the web app -
  * the same registry, connection rules, topology builder and batch engine
  * behind POST /api/simulate - so a design written over MCP simulates
- * exactly as it would on the canvas. The stdio transport lives in
- * `mcp/server.ts`; this module is transport-free and unit-tested.
+ * exactly as it would on the canvas. Transports live in `mcp/server.ts`
+ * (stdio) and `mcp/http.ts` (Streamable HTTP); this module is
+ * transport-free and unit-tested.
  *
  * Designs cross a trust boundary (a model wrote them), so inputs are
  * validated like the fault schedules: bad entries become named errors
@@ -64,7 +65,7 @@ export const MCP_TOOLS: readonly McpToolDefinition[] = [
   {
     name: "list_components",
     description:
-      "List the components that can be placed on an Archflow canvas, optionally filtered by category or free-text query. Returns registry types to use in create_design.",
+      "List the components that can be placed on an Buildsys canvas, optionally filtered by category or free-text query. Returns registry types to use in create_design.",
     inputSchema: objectSchema({
       category: { type: "string", description: "Exact category filter, e.g. Compute, Networking, Databases, Caching, Messaging, AI Infrastructure." },
       query: { type: "string", description: "Substring matched against name, type and description." },
@@ -79,7 +80,7 @@ export const MCP_TOOLS: readonly McpToolDefinition[] = [
   {
     name: "create_design",
     description:
-      "Create an Archflow canvas design from nodes and edges. Node types accept registry types or vendor kinds; positions are laid out automatically when omitted. Returns the importable workspace document plus any warnings (invalid connections are skipped, not hidden).",
+      "Create an Buildsys canvas design from nodes and edges. Node types accept registry types or vendor kinds; positions are laid out automatically when omitted. Returns the importable workspace document plus any warnings (invalid connections are skipped, not hidden).",
     inputSchema: objectSchema(
       {
         name: { type: "string", description: "Design name shown in the workspace." },
@@ -100,9 +101,9 @@ export const MCP_TOOLS: readonly McpToolDefinition[] = [
   {
     name: "validate_design",
     description:
-      "Validate an Archflow workspace document or a vendor topology: schema/kind errors, invalid connections, unreachable components, missing client. Returns {ok, errors, warnings}.",
+      "Validate an Buildsys workspace document or a vendor topology: schema/kind errors, invalid connections, unreachable components, missing client. Returns {ok, errors, warnings}.",
     inputSchema: objectSchema({
-      document: { type: "object", description: "Archflow workspace document (as returned by create_design)." },
+      document: { type: "object", description: "Buildsys workspace document (as returned by create_design)." },
       topology: { type: "object", description: "Vendor topology {nodes, edges, faults?} as an alternative to document." },
     }),
   },
@@ -215,7 +216,7 @@ function createDesign(args: Args) {
 
   const rawEdges = args.edges === undefined ? [] : arr(args.edges);
   const byId = new Map(specs.map((s) => [s.id, s]));
-  const edges: ArchflowEdge[] = [];
+  const edges: BuildsysEdge[] = [];
   const seenEdge = new Set<string>();
   for (const raw of rawEdges) {
     const r = record(raw);
@@ -242,7 +243,7 @@ function createDesign(args: Args) {
       warnings.push(`skipped invalid connection ${a.type} -> ${b.type} (${from} -> ${to})`);
       continue;
     }
-    edges.push({ id: `e-${from}-${to}`, source: from, target: to, type: "archflow", data: { protocol: "HTTP" } });
+    edges.push({ id: `e-${from}-${to}`, source: from, target: to, type: "buildsys", data: { protocol: "HTTP" } });
   }
 
   // Automatic layout for nodes without a position: columns by depth.
@@ -262,7 +263,7 @@ function createDesign(args: Args) {
     }
   }
 
-  const nodes: ArchflowNode[] = specs.map((s) => {
+  const nodes: BuildsysNode[] = specs.map((s) => {
     const base = createNodeFromRegistry(s.type, s.id, pos.get(s.id) ?? { x: s.x ?? 80, y: s.y ?? 80 })!;
     const placed = pos.get(s.id);
     return {

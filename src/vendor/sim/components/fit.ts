@@ -31,7 +31,7 @@ export interface FitView {
 }
 
 /**
- * Archflow patch: thresholds lowered from 0.7/0.5 so full cards (with their
+ * Buildsys patch: thresholds lowered from 0.7/0.5 so full cards (with their
  * per-component numbers) stay visible at ordinary fit zooms instead of
  * collapsing to name+primary. Glance tiers now start below 0.45.
  */

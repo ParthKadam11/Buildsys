@@ -148,13 +148,13 @@ import './Canvas.css';
  * three pairs.
  * ------------------------------------------------------------------ */
 
-/* Archflow patch: wider/taller card to fit the stats footer row
+/* Buildsys patch: wider/taller card to fit the stats footer row
    (utilisation, queue depth, p95, throughput) under the meter. */
 export const NODE_W = 216;
 export const NODE_H = 104;
 
 /**
- * Archflow patch: card width by component nature. One fixed size for every
+ * Buildsys patch: card width by component nature. One fixed size for every
  * kind forced information-heavy components (inference with token rates,
  * cost and KV) into the same cramped box as a plain cache. Widths vary;
  * height stays NODE_H for every kind so ports, meter and drawer bands do
@@ -448,7 +448,7 @@ export interface CanvasProps {
   onSelectionChange: (ids: ReadonlySet<string>) => void;
   onMoveNode: (id: string, x: number, y: number) => void;
   /**
-   * Archflow patch: commit a corner-drag resize on release. Absent = cards
+   * Buildsys patch: commit a corner-drag resize on release. Absent = cards
    * keep their kind-default (or persisted) size and no handle is offered.
    */
   onResizeNode?: (id: string, w: number, h: number) => void;
@@ -684,7 +684,7 @@ export interface CanvasProps {
   spotlightKey?: number | null;
   /**
    * Shell-owned actions rendered at the leading edge of the zoom cluster
-   * (Archflow places Undo/Redo there). Omitted renders nothing.
+   * (Buildsys places Undo/Redo there). Omitted renders nothing.
    */
   zoomLeadingActions?: ReactNode;
 }
@@ -740,7 +740,7 @@ interface Readout {
   a: Cell;
   b: Cell;
   /**
-   * Archflow patch: optional component-specific stat chips for the drawer.
+   * Buildsys patch: optional component-specific stat chips for the drawer.
    * Kinds whose lesson-critical numbers are not the generic footer stats
    * (token rates, KV %, modelled failure, $/s …) carry them here so the
    * card shows its own numbers instead of irrelevant generic ones.
@@ -762,7 +762,7 @@ interface Readout {
 }
 
 /**
- * Archflow patch: which generic drawer-footer cells apply to each kind.
+ * Buildsys patch: which generic drawer-footer cells apply to each kind.
  * The footer used to stamp util/queue/p95/done on every expanded card,
  * including cells that are structurally zero for that kind (a load
  * balancer's utilisation, a cron's queue, a rate limiter's p95) and
@@ -882,7 +882,7 @@ function worstHealth(a: Health, b: Health): Health {
 }
 
 /**
- * Archflow patch: health from an impact share - bad events over the flow
+ * Buildsys patch: health from an impact share - bad events over the flow
  * they belong to. Any occurrence warns (it is visible in the numbers);
  * danger needs a meaningful share (10%+ of the flow actually lost or
  * refused), so a by-design throttle or a handful of drops on a healthy
@@ -1168,7 +1168,7 @@ export function readoutFor(
         a: p99Cell(s),
         b: { value: formatCount(s.queued), label: 'waiting' },
         load: held,
-        /* Archflow patch: saturation alone caps at warn. A server at 95%
+        /* Buildsys patch: saturation alone caps at warn. A server at 95%
            busy with a queue absorbing load and zero failures is working
            as designed, not failing - danger red (dot and meter) is
            reserved for actual user impact (errors), which healthOfErr
@@ -1414,7 +1414,7 @@ export function readoutFor(
 
     /* The recall slider read backwards: measured cost per query. */
     case 'vectordb': {
-      // Archflow patch: index size, recall target and the memory bill —
+      // Buildsys patch: index size, recall target and the memory bill —
       // the numbers a Vector DB actually trades in.
       const k = cfg.indexSizeK ?? 1000;
       const dims = cfg.vectorDims ?? 1536;
@@ -1749,7 +1749,7 @@ export function readoutFor(
           { label: 'caught/s', value: formatRate(Math.max(0, blocked - (s.reviewQueueRate ?? 0))) },
         ],
         load: fpr,
-        /* Archflow patch: blocking attacks is the job, not a warning sign.
+        /* Buildsys patch: blocking attacks is the job, not a warning sign.
            Health follows the false-positive quality rate instead, so a
            guardrail at its measured 4% FPR reads calm, not permanent warn. */
         health: fpr > 0.2 ? 'danger' : fpr > 0.1 ? 'warn' : 'ok',
@@ -1769,7 +1769,7 @@ export function readoutFor(
         b: { value: formatPct(over), label: 'over-redact' },
         chips: [{ label: 'passed/s', value: formatRate(s.passedRate ?? 0) }],
         load: util,
-        /* Archflow patch: at default recall the expected leak is ~2%, so
+        /* Buildsys patch: at default recall the expected leak is ~2%, so
            any-leak warn fired permanently. Warn from 5% missed entities,
            danger from 15% - the rates a student should actually act on. */
         health: leak > 0.15 ? 'danger' : leak > 0.05 ? 'warn' : healthOfLoad(util),
@@ -1804,11 +1804,11 @@ export function readoutFor(
           ...(hostedMode ? [] : [{ label: 'total', value: formatMs(s.totalMeanMs ?? 0) }]),
         ],
         load: kv,
-        /* Archflow patch: a full KV pool queues admissions by design; it
+        /* Buildsys patch: a full KV pool queues admissions by design; it
            is not failing. Danger stays for a model that cannot fit, or
            for actual errors - saturation alone caps at warn. */
         health: s.fitsOnGpus === false ? 'danger' : worstHealth(kv >= 0.7 ? 'warn' : 'ok', healthOfErr(s.errorRate)),
-        /* Archflow patch: the sparkline follows the displayed latency -
+        /* Buildsys patch: the sparkline follows the displayed latency -
            hosted/streaming headlines TTFT, and their TPOT is structurally
            zero, which used to draw a flat line for a busy dummy. */
         spark: hostedMode || stream ? ttft : tpot,
@@ -1996,9 +1996,9 @@ interface SparkProps {
   data: ArrayLike<number> | undefined;
   /** Fractions (utilization, hit rate) prefer a fixed 0..1 domain. */
   unit: boolean;
-  /** Archflow patch: inner width for per-kind card widths. */
+  /** Buildsys patch: inner width for per-kind card widths. */
   width?: number;
-  /** Archflow patch: absolute Y for resized card heights. */
+  /** Buildsys patch: absolute Y for resized card heights. */
   y?: number;
 }
 
@@ -2102,7 +2102,7 @@ const GLYPH_SCALE = GLYPH_PX / ICON_BOX;
    -------------------------------------------------------------------------- */
 
 /** Icon chip: 32px rounded square holding a 20px glyph, 8px below the
- *  card top and 10px left of the name (Archflow revamp). */
+ *  card top and 10px left of the name (Buildsys revamp). */
 const CHIP_W = 36;
 const CHIP_Y = 10;
 /** The optical centre line of the header row. Every element centres on this. */
@@ -2374,7 +2374,7 @@ interface EdgeViewProps {
   /** Top-left of the TARGET node's box. */
   bx: number;
   by: number;
-  /** Box widths per endpoint kind (Archflow patch: per-kind card widths). */
+  /** Box widths per endpoint kind (Buildsys patch: per-kind card widths). */
   aw: number;
   bw: number;
   /**
@@ -3641,7 +3641,7 @@ interface NodeViewProps {
    * Non-zero only below DETAIL_ZOOM.
    */
   glance: number;
-  /** Archflow patch: show the corner resize handle (host supplied onResizeNode). */
+  /** Buildsys patch: show the corner resize handle (host supplied onResizeNode). */
   resizable?: boolean;
   onActivate: (id: string, additive: boolean) => void;
   onNudge: (id: string, dx: number, dy: number) => void;
@@ -3931,7 +3931,7 @@ export const NodeView = memo(function NodeView({
     >
       {/* The fleet, BEHIND the body. Painted first so the body is the front
           card of the stack rather than an object sitting on top of one. */}
-      {/* Archflow: no ghost stack behind multi-instance cards. Every card keeps
+      {/* Buildsys: no ghost stack behind multi-instance cards. Every card keeps
           one silhouette; the header's "Nx" badge carries the instance count. */}
 
       {/* A fitted card on a phone is about 34px tall, under the 44px a
@@ -3954,7 +3954,7 @@ export const NodeView = memo(function NodeView({
         ry={NODE_R}
       />
 
-      {/* Archflow patch: card text as a real HTML component (foreignObject)
+      {/* Buildsys patch: card text as a real HTML component (foreignObject)
           so layout follows CSS padding/gap rules instead of hand-tuned SVG
           baselines. Graphics (sparkline, strip, vessel, meter, ports) stay
           SVG at fixed bands around it. Pointer-transparent: the surface
@@ -4433,7 +4433,7 @@ export const NodeView = memo(function NodeView({
       <circle className="cv-port cv-port-out" cx={W} cy={portCy} r={PORT_R} />
       <circle className="cv-port-dot" cx={W} cy={portCy} r={1.7} />
 
-      {/* Archflow patch: corner resize grip. The hit circle claims the press
+      {/* Buildsys patch: corner resize grip. The hit circle claims the press
           in the surface router (data-resize); the grip path is the visible
           affordance, revealed on hover/focus/selection via CSS. */}
       {resizable && (
@@ -4694,7 +4694,7 @@ export default function Canvas({
   const surfaceRef = useRef<HTMLDivElement | null>(null);
   const pendingRef = useRef<Pending | null>(null);
   /**
-   * Archflow patch: corner-resize session + live size overrides. Overrides
+   * Buildsys patch: corner-resize session + live size overrides. Overrides
    * render instantly during the drag (augmented node objects); the commit
    * on release goes through onResizeNode and the shell persists w/h.
    */
@@ -5027,7 +5027,7 @@ export default function Canvas({
    * two-finger pinch, the keyboard chords, the corner buttons, the 100%
    * reset - funnels through this one function, so a single clamp governs
    * all of them and no two paths can drift to different limits. (No scale
-   * rounding: see the Archflow patch note below.)
+   * rounding: see the Buildsys patch note below.)
    *
    * `next` maps the current scale to the wanted one; (px, py) is the point
    * in surface coords that stays pinned while the scale changes.
@@ -5035,7 +5035,7 @@ export default function Canvas({
    * Declared before the pointer handlers because the pinch path inside
    * onSurfaceMove closes over it.
    *
-   * Archflow patch: no three-decimal rounding of k. At low zoom a fine
+   * Buildsys patch: no three-decimal rounding of k. At low zoom a fine
    * trackpad-pinch increment rounds back to the same value (dead zone) and
    * repeated in/out steps do not return to their start (drift); the two
    * bugs the rounding was meant to prevent are handled by clamping here and
@@ -5364,7 +5364,7 @@ export default function Canvas({
         watchPenLift();
       }
 
-      // Archflow patch: corner resize handle wins over drag/pan routing.
+      // Buildsys patch: corner resize handle wins over drag/pan routing.
       if (action !== 'pan' && onResizeNode) {
         const resizeId = el?.closest?.('[data-resize]')?.getAttribute('data-resize');
         if (resizeId) {
@@ -5793,7 +5793,7 @@ export default function Canvas({
       // paste, and converting at paste time stays honest through both.
       lastClientRef.current = { x: e.clientX, y: e.clientY };
 
-      // Archflow patch: live corner resize (1:1 with the pointer, clamped,
+      // Buildsys patch: live corner resize (1:1 with the pointer, clamped,
       // snapped to the grid; committed on release in onSurfaceUp).
       const rz = resizeRef.current;
       if (rz && rz.pointerId === e.pointerId) {
@@ -6088,7 +6088,7 @@ export default function Canvas({
         );
       }
 
-      // Archflow patch: release commits the resize (single history step in
+      // Buildsys patch: release commits the resize (single history step in
       // the shell); the override stays mapped so the committed size renders
       // identically to the live drag preview.
       const rzUp = resizeRef.current;
@@ -6361,7 +6361,7 @@ export default function Canvas({
           e.pointerId,
         );
       }
-      // Archflow patch: a cancelled resize reverts to the persisted size.
+      // Buildsys patch: a cancelled resize reverts to the persisted size.
       const rzCancel = resizeRef.current;
       if (rzCancel && rzCancel.pointerId === e.pointerId) {
         resizeRef.current = null;
@@ -6426,7 +6426,7 @@ export default function Canvas({
       const { surface: r, view: vr } = rects;
       const px = vr.left - r.left + vr.width / 2;
       const py = vr.top - r.top + vr.height / 2;
-      // Archflow patch: discrete zoom commands (buttons, keyboard, reset)
+      // Buildsys patch: discrete zoom commands (buttons, keyboard, reset)
       // animate scale logarithmically from the live presentation value over
       // 180ms instead of teleporting by a 1.25x step. Any continuous gesture
       // (wheel/pinch via zoomAt) cancels the flight and takes over 1:1 from
@@ -6470,7 +6470,7 @@ export default function Canvas({
     const el = surfaceRef.current;
     if (!el) return;
 
-    // Archflow patch: wheel input is normalised across deltaModes (a
+    // Buildsys patch: wheel input is normalised across deltaModes (a
     // Firefox line-mode notch used to pan 3px where a pixel-mode notch
     // panned 100px), gentler per notch, clamped per event against delta
     // spikes, and coalesced into one view write per animation frame
@@ -8474,7 +8474,7 @@ export default function Canvas({
 
       {topology.nodes.length === 0 && <EmptyCanvas actions={emptyActions} />}
 
-      {/* Archflow patch: the upstream status ledger (component/connection
+      {/* Buildsys patch: the upstream status ledger (component/connection
           counts, category breakdown, run clock) is removed from the canvas.
           Counts remain in the shell dock; the run clock now lives in the
           topbar transport metrics. */}

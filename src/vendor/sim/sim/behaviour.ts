@@ -520,7 +520,7 @@ ALL.push(...MESSAGING_BEHAVIOURS);
 // Resilience and delivery kinds (bulkhead, retryqueue, transcoder,
 // edgecompute, writebehind, loadshedder): the failure-handling tier.
 ALL.push(...RESILIENCE_BEHAVIOURS);
-// Applied-AI kinds (observability, …): Archflow-added, registered here.
+// Applied-AI kinds (observability, …): Buildsys-added, registered here.
 ALL.push(...AI_BEHAVIOURS);
 
 const BY_KIND = new Map<NodeKind, ComponentBehaviour>();

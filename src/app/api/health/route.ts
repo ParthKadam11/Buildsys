@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
 
 export function GET() {
-  return NextResponse.json({ ok: true, service: "archflow-simulation" });
+  return NextResponse.json({ ok: true, service: "buildsys-simulation" });
 }

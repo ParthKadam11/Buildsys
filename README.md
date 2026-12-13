@@ -1,8 +1,8 @@
-# Archflow
+# Buildsys
 
 Learn system design by building systems, not just reading about them.
 
-Archflow is a canvas-first learning workspace for system design: drag
+Buildsys is a canvas-first learning workspace for system design: drag
 components from the library onto an infinite canvas, wire them together,
 tune typed configuration in the inspector, and watch a real simulation
 engine answer with measured numbers - latency percentiles, queues,
@@ -23,7 +23,7 @@ Open http://localhost:3000.
 
 ## Design with an MCP client
 
-Archflow ships a local MCP server (`pnpm mcp`) so MCP hosts such as
+Buildsys ships a local MCP server (`pnpm mcp`) so MCP hosts such as
 Claude Desktop, Claude Code, Cursor or OpenCode can list components,
 compose a canvas design, validate it and simulate it with the same
 engine as the web app. See [`docs/MCP.md`](./docs/MCP.md) for host
@@ -126,8 +126,8 @@ Same document + seed + steps always yields identical numbers.
 - `src/store/workspace.ts` - Zustand state, undo/redo, activity log.
 - `src/features/canvas/SimAdapter.tsx` - the seam between the canvas
   document and the vendored engine/canvas (`src/vendor/sim/`, MIT -
-  see its `LICENSE`). Archflow patches to the vendored copy are
-  inventoried in `docs/DESIGN_SYSTEM.md`. `ArchflowCanvas.tsx` beside
+  see its `LICENSE`). Buildsys patches to the vendored copy are
+  inventoried in `docs/DESIGN_SYSTEM.md`. `BuildsysCanvas.tsx` beside
   it is an earlier prototype and is not wired into the app.
 - `src/features/workspace/Workspace.tsx` - shell: topbar, library,
   inspector, dock, dialogs, shortcuts.

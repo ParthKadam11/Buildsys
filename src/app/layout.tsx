@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import localFont from "next/font/local";
 import Script from "next/script";
 import "./globals.css";
-import { ArchflowToaster } from "../components/ui/toasts";
+import { BuildsysToaster } from "../components/ui/toasts";
 import { AgentationDev } from "../components/ui/agentation-dev";
 
 const geistSans = localFont({
@@ -27,7 +27,7 @@ const geistMono = localFont({
 });
 
 export const metadata: Metadata = {
-  title: "Archflow - Build systems to understand them",
+  title: "Buildsys - Build systems to understand them",
   description: "Learn system design by building systems, not just reading about them.",
 };
 
@@ -42,13 +42,13 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           strategy="beforeInteractive"
           dangerouslySetInnerHTML={{
             __html:
-              "try{var t=localStorage.getItem('archflow.theme.v1');if(t!=='light'&&t!=='dark'){t=window.matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';}document.documentElement.dataset.theme=t;}catch(e){document.documentElement.dataset.theme='dark';}",
+              "try{var t=localStorage.getItem('buildsys.theme.v1')||localStorage.getItem('archflow.theme.v1');if(t!=='light'&&t!=='dark'){t=window.matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';}document.documentElement.dataset.theme=t;}catch(e){document.documentElement.dataset.theme='dark';}",
           }}
         />
       </head>
       <body>
         {children}
-        <ArchflowToaster />
+        <BuildsysToaster />
         <AgentationDev />
       </body>
     </html>

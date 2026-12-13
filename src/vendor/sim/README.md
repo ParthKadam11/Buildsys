@@ -1,8 +1,8 @@
 # Vendored simulation stack
 
-Vendored canvas, simulation engine, and lesson engine used by Archflow
+Vendored canvas, simulation engine, and lesson engine used by Buildsys
 (MIT license - see `LICENSE` in this directory).
 
-Archflow-specific patches are inventoried in
+Buildsys-specific patches are inventoried in
 `docs/DESIGN_SYSTEM.md` at the repository root and marked
-`Archflow patch` in source comments.
+`Buildsys patch` in source comments.

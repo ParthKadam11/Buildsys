@@ -1,4 +1,4 @@
-import type { ArchflowEdge, ArchflowNode, WorkspaceDocument } from "./domain";
+import type { BuildsysEdge, BuildsysNode, WorkspaceDocument } from "./domain";
 
 const at = (col: number, row: number) => ({ x: 80 + col * 280, y: 80 + row * 260 });
 
@@ -9,20 +9,20 @@ function node(
   col: number,
   row: number,
   config: Record<string, unknown> = {},
-): ArchflowNode {
+): BuildsysNode {
   return {
     id,
-    type: "archflow",
+    type: "buildsys",
     position: at(col, row),
     data: { registryType, label, description: label, config, resources: { capacity: "", latencyMs: 0, replicas: 1 } },
   };
 }
 
-function edge(id: string, source: string, target: string): ArchflowEdge {
-  return { id, source, target, type: "archflow", data: { protocol: "HTTP" } };
+function edge(id: string, source: string, target: string): BuildsysEdge {
+  return { id, source, target, type: "buildsys", data: { protocol: "HTTP" } };
 }
 
-function doc(name: string, nodes: ArchflowNode[], edges: ArchflowEdge[]): WorkspaceDocument {
+function doc(name: string, nodes: BuildsysNode[], edges: BuildsysEdge[]): WorkspaceDocument {
   return { version: 1, name, nodes, edges, snapToGrid: true, selectedNodeId: null, onboardingDismissed: true };
 }
 

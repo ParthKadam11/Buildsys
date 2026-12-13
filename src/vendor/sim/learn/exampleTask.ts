@@ -133,7 +133,7 @@ export type Probe =
   /** A setting, as the inspector edits it. */
   | { readonly of: 'setting'; readonly node: string; readonly field: NumericField }
   /**
-   * Archflow patch: one raw stat field off a node's snapshot reading (the
+   * Buildsys patch: one raw stat field off a node's snapshot reading (the
    * applied-AI readouts: ttft/tpot means, KV occupancy, modelled failure,
    * cost rates, FPR, leak rate …). Values are in the field's native units;
    * lessons pick the fact/fig format to match. Booleans read as 1/0.
@@ -176,10 +176,10 @@ export type StatField =
   | 'fitsOnGpus'
   | 'inFlight'
   | 'queued'
-  // Archflow patch: per-node error share (the generic NodeStats field),
+  // Buildsys patch: per-node error share (the generic NodeStats field),
   // for product-exercise what-ifs that watch a stage start failing.
   | 'errorRate'
-  // Archflow patch: cumulative cron batches emitted, for the data-platform
+  // Buildsys patch: cumulative cron batches emitted, for the data-platform
   // exercise's scheduled-ingest step.
   | 'batchEmitted';
 
@@ -200,7 +200,7 @@ export type TaskAction =
 export interface Fig {
   readonly probe: Probe;
   readonly label: string;
-  /** Archflow patch: display format for `stat` probes (native units). */
+  /** Buildsys patch: display format for `stat` probes (native units). */
   readonly format?: 'ms' | 'pct' | 'rate' | 'count';
 }
 
@@ -432,7 +432,7 @@ export function probeValue(
         ? s.staleReadRate
         : null;
     case 'stat': {
-      // Archflow patch: generic raw stat read (see Probe 'stat').
+      // Buildsys patch: generic raw stat read (see Probe 'stat').
       const v = (s as unknown as Record<string, unknown>)[probe.field];
       return typeof v === 'boolean' ? (v ? 1 : 0) : typeof v === 'number' ? v : null;
     }
@@ -652,7 +652,7 @@ export function figViews(
         );
         break;
       case 'stat': {
-        // Archflow patch: format follows the fig's declared native units.
+        // Buildsys patch: format follows the fig's declared native units.
         const fmt = f.format ?? 'count';
         if (fmt === 'ms') out.push({ label: f.label, ...split(formatMs(v)), health: 'ok' });
         else if (fmt === 'pct') out.push({ label: f.label, ...split(formatPct(v)), health: 'ok' });

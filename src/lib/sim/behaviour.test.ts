@@ -10,7 +10,7 @@ import type { WorkspaceDocument } from "../domain";
  * encodes how the block behaves in a real system (per system-design
  * building blocks: LB health checks, token buckets, queue decoupling,
  * read replicas, breaker fail-fast, timeouts, cold starts, prefix limits)
- * and asserts the simulation reproduces it through the Archflow mapping.
+ * and asserts the simulation reproduces it through the Buildsys mapping.
  */
 
 function node(type: string, id: string, x = 0, y = 0) {
@@ -24,7 +24,7 @@ function doc(nodes: DocNode[], edges: [string, string][]) {
     version: 1,
     name: "Behaviour",
     nodes,
-    edges: edges.map(([source, target], i) => ({ id: `e${i}`, source, target, type: "archflow" as const })),
+    edges: edges.map(([source, target], i) => ({ id: `e${i}`, source, target, type: "buildsys" as const })),
     snapToGrid: true,
     selectedNodeId: null,
     onboardingDismissed: true,
@@ -1050,8 +1050,8 @@ describe("routing shapes", () => {
     const document: WorkspaceDocument = {
       ...doc([node("client", "c"), node("server", "s", 200)], [["c", "s"]]),
       edges: [
-        { id: "e0", source: "c", target: "s", type: "archflow" },
-        { id: "e1", source: "s", target: "ghost", type: "archflow" },
+        { id: "e0", source: "c", target: "s", type: "buildsys" },
+        { id: "e1", source: "s", target: "ghost", type: "buildsys" },
       ],
     };
     const r = simulateArchitecture(document, opts({ trafficRps: 50, durationSec: 6 }));

@@ -717,7 +717,7 @@ interface GatewayBucket {
   tokens: number;
   lastRefillMs: number;
   lastBurst: number;
-  /* Archflow patch: spend-cap dollar bucket. */
+  /* Buildsys patch: spend-cap dollar bucket. */
   spentUsd: number;
   windowStartMs: number;
 }
@@ -780,7 +780,7 @@ const apigateway: ComponentBehaviour = {
   instanceModel: 'slots',
   scaleField: 'instances',
 
-  /* Archflow patch: observesOutcome so spend-cap deducts once per request. */
+  /* Buildsys patch: observesOutcome so spend-cap deducts once per request. */
   observesOutcome: true,
 
   initState: (state): GatewayBucket => ({
@@ -811,7 +811,7 @@ const apigateway: ComponentBehaviour = {
       return 'handled';
     }
 
-    /* Archflow patch: unconditional abuse score roll (uniform, labelled). */
+    /* Buildsys patch: unconditional abuse score roll (uniform, labelled). */
     const score = ctx.roll() * 100;
     const blockAbove = state.config.abuseBlockAbovePct ?? 90;
     const challengeAbove = state.config.abuseChallengeAbovePct ?? 50;
@@ -825,7 +825,7 @@ const apigateway: ComponentBehaviour = {
       if (challengeMs > 0) ctx.addServiceDelay(req, challengeMs);
     }
 
-    /* Archflow patch: spend-cap pre-check. Inert when prices are 0. */
+    /* Buildsys patch: spend-cap pre-check. Inert when prices are 0. */
     const budget = state.config.budgetUsdPerWindow ?? 0;
     const cost = Math.max(0, state.config.requestCostUsd ?? 0);
     const windowMs = Math.max(1, (state.config.budgetWindowSec ?? 3600) * 1000);
@@ -844,7 +844,7 @@ const apigateway: ComponentBehaviour = {
     return 'serve';
   },
 
-  /* Archflow patch: deduct once - success, or failure on the final attempt. */
+  /* Buildsys patch: deduct once - success, or failure on the final attempt. */
   onDownstreamResult(ctx, state, req, ok) {
     const cost = Math.max(0, state.config.requestCostUsd ?? 0);
     if (!(cost > 0)) return;

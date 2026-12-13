@@ -85,7 +85,7 @@ snapshot/tally; no invented constants (measured/derived/assumption/
 unmeasured labels in hints); deterministic unconditional rolls; config read
 live; new behaviour only in `src/vendor/sim/sim/behaviour-ai.ts`
 registered in `behaviour.ts`; every vendor change commented
-`Archflow patch` + inventoried in `docs/SIMULATION.md` same commit;
+`Buildsys patch` + inventoried in `docs/SIMULATION.md` same commit;
 `engine.ts` untouched except F20-gated patches. New-kind touchpoints =
 `COMPONENTS.md` §16.1 steps 1–9 (incl. `nodeVisuals.ts` + `readoutFor`).
 UI: neutral cards, 216×104 + drawer, glance-safe primary readout, existing
@@ -265,7 +265,7 @@ Commit: `feat: add reranker component`
 F16 presets: `orchestrator` → `service` and `tool-executor` → `worker`
 (learning text only per §16.15: workflows-before-autonomy, p^steps worked
 numbers, 32-hop ceiling named; icons `Workflow`/`Cog` reuse). (b) Patch `apigateway` behaviour
-(`Archflow patch` comment + SIMULATION.md inventory same commit): set
+(`Buildsys patch` comment + SIMULATION.md inventory same commit): set
 `observesOutcome: true`; spend-cap ext bucket (budgetUsdPerWindow 0=off,
 budgetWindowSec 3600, flushIntervalSec 60): pre-check estimated cost (inert
 when prices 0 - hint), **post-deduct once per request** in

@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * the vendored engine's guided interview lessons, hosted on Archflow's canvas.
+ * the vendored engine's guided interview lessons, hosted on Buildsys's canvas.
  *
  * The lesson engine, copy, and card UI are vendored unchanged under
  * `src/vendor/sim/learn/interview/`. This layer only supplies the

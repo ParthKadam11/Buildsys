@@ -86,7 +86,7 @@ describe("local storage adapter", () => {
     expect(loaded.status).toBe("ok");
     if (loaded.status === "ok") expect(loaded.document.nodes).toHaveLength(doc.nodes.length);
 
-    data.set("archflow.workspace.v1", JSON.stringify({ version: 42 }));
+    data.set("buildsys.workspace.v1", JSON.stringify({ version: 42 }));
     expect((await storage.load()).status).toBe("error");
   });
 });

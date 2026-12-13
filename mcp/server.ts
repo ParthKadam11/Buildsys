@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Archflow MCP server (stdio).
+ * Buildsys MCP server (stdio).
  *
  * Lets an MCP client (Claude Desktop, Claude Code, OpenCode, ...) list
  * components, compose a canvas system design, validate it and simulate
@@ -8,7 +8,7 @@
  *
  * Run:  pnpm mcp
  * Wire into a host config as:
- *   { "command": "pnpm", "args": ["mcp"], "cwd": "/path/to/Archflow" }
+ *   { "command": "pnpm", "args": ["mcp"], "cwd": "/path/to/Buildsys" }
  * (see docs/MCP.md). Protocol: newline-delimited JSON-RPC 2.0 on
  * stdio (initialize / ping / tools/list / tools/call); logs go to stderr.
  */
@@ -16,7 +16,7 @@
 import { createInterface } from "node:readline";
 import { MCP_HANDLERS, MCP_TOOLS } from "../src/lib/mcp/tools";
 
-const SERVER_INFO = { name: "archflow", version: "0.1.0" };
+const SERVER_INFO = { name: "buildsys", version: "0.1.0" };
 const DEFAULT_PROTOCOL = "2024-11-05";
 
 interface RpcMessage {

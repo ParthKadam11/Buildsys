@@ -1,19 +1,19 @@
 # Simulation
 
-Archflow's simulation is the **vendored simulation engine**
+Buildsys's simulation is the **vendored simulation engine**
 (`src/vendor/sim/sim/`, MIT - workersio/sim), driven through one
 shared seam for both the live canvas and the server batch API. The vendored
-`sim/` files are identical to upstream except inventoried Archflow patches: load-balancer health-check routing in
+`sim/` files are identical to upstream except inventoried Buildsys patches: load-balancer health-check routing in
 `sim/engine.ts`, the API-gateway spend-cap and abuse-band patch in
 `sim/behaviour-messaging.ts` (`observesOutcome`, dollar bucket, uniform abuse
-score), and the Archflow-added `sim/behaviour-ai.ts` module
+score), and the Buildsys-added `sim/behaviour-ai.ts` module
 (registered in `behaviour.ts`) for applied-AI kinds: observability, evals,
 guardrail, redactor, inference (step scheduler, fan-out, Self-RAG, tensor fit,
 vision/speech), embedding, retriever, reranker, reviewqueue, and finetune.
 Snapshot stats added there include `ttftMeanMs`, `tpotMeanMs`, `kvOccupancy`,
 `fitsOnGpus`, `budgetRejectRate`, `abuseBlockRate`, `spentUsd`, `leakRate`,
 `scoredRate`, `costPerRunUsd`, and `driftScore`. No F21 engine patch shipped. There is no second, home-grown engine:
-an earlier Archflow implementation was deleted when batch moved onto the vendor
+an earlier Buildsys implementation was deleted when batch moved onto the vendor
 engine so live and batch numbers cannot drift apart.
 
 ## Topology building (`src/lib/sim/topology.ts`)
@@ -34,7 +34,7 @@ by both modes:
   (queue/broker ack costs are vendor-owned and excluded); replicas become
   `instances` (or `replicaCount` for read replicas).
 - Offered traffic is split evenly across client nodes (`trafficRps / clients`).
-  Generation pacing is Archflow-patched in the engine: the `steady` pattern
+  Generation pacing is Buildsys-patched in the engine: the `steady` pattern
   (the slider default) spaces arrivals evenly at the mean gap, so the rate
   the transport slider dials is the rate clients actually offer, second by
   second - shaped patterns (spike, bursty, herd, ramp, diurnal) keep their
@@ -82,7 +82,7 @@ engine headlessly in 100ms steps to `durationSec`, and reads the engine tally
 
 ## API
 
-- `GET /api/health` → `{ ok: true, service: "archflow-simulation" }`
+- `GET /api/health` → `{ ok: true, service: "buildsys-simulation" }`
 - `POST /api/simulate` - JSON in, simulation result out:
 
 ```json

@@ -4,7 +4,7 @@ import type { WorkspaceDocument } from "../domain";
 import type { SimFault } from "./engine";
 
 /**
- * The single Archflow-document -> the vendored engine-topology mapping, shared by the
+ * The single Buildsys-document -> the vendored engine-topology mapping, shared by the
  * live canvas (SimAdapter) and the batch API (lib/sim/engine) so both
  * run the exact same simulation for the same document and settings.
  */
@@ -60,7 +60,7 @@ export const OUR_TO_THEIRS: Record<string, NodeKind> = {
   "tool-executor": "worker",
 };
 
-// First entry wins: several Archflow types share one vendor kind
+// First entry wins: several Buildsys types share one vendor kind
 // (cache + semantic-cache, lb + kv-router, ...). The canonical type listed
 // first in OUR_TO_THEIRS is the reverse mapping, so a lesson's plain cache
 // node comes back as "cache", not "semantic-cache".
@@ -77,12 +77,12 @@ export function ourTypeForTheirKind(kind: string): string | undefined {
   return THEIRS_TO_OURS[kind];
 }
 
-/** Upstream lesson layouts use a 250×130 pitch; Archflow's expanded card is 216×224. */
+/** Upstream lesson layouts use a 250×130 pitch; Buildsys's expanded card is 216×224. */
 const LESSON_X_STRETCH = 1.12;
 const LESSON_Y_STRETCH = 1.9;
 
 /**
- * A vendored-engine topology as an Archflow document, lossless for the engine:
+ * A vendored-engine topology as an Buildsys document, lossless for the engine:
  * each node keeps its exact vendor config in `config.bsConfig`, which
  * buildTopology applies before the inspector mappings so user edits win.
  */
@@ -92,7 +92,7 @@ export function documentFromTopology(t: Topology, name: string): WorkspaceDocume
     name,
     nodes: t.nodes.map((n) => ({
       id: n.id,
-      type: "archflow",
+      type: "buildsys",
       position: { x: Math.round(n.x * LESSON_X_STRETCH), y: Math.round(n.y * LESSON_Y_STRETCH) },
       ...(n.w ? { width: n.w } : {}),
       ...(n.h ? { height: n.h } : {}),
@@ -108,7 +108,7 @@ export function documentFromTopology(t: Topology, name: string): WorkspaceDocume
       id: e.id,
       source: e.from,
       target: e.to,
-      type: "archflow",
+      type: "buildsys",
       data: { protocol: "HTTP", ...(e.weight !== 1 ? { weight: e.weight } : {}) },
     })),
     // The lesson's scheduled faults ride along so buildTopology can replay
@@ -154,7 +154,7 @@ function faultEvents(faults: SimFault[]): FaultEvent[] {
     } else if (fault.type === "slow") {
       events.push({ atMs, action: "inject", nodeId: fault.nodeId, kind: "slow", opts: { factor: 5 } });
     } else {
-      // "stall" is Archflow's name for a pause: the node stops, work waits
+      // "stall" is Buildsys's name for a pause: the node stops, work waits
       // and finishes late, exactly the vendor 'pause' fault. The sanitizer
       // drops pause injects without opts.pauseMs, so carry the window length.
       events.push({
@@ -224,13 +224,13 @@ export function buildTopology(document: WorkspaceDocument, options: TopologyOpti
       else if (chosenReplicas > 1) config.instances = chosenReplicas;
     }
 
-    // Rate limiter: Archflow's config fields are the vendor token-bucket knobs.
+    // Rate limiter: Buildsys's config fields are the vendor token-bucket knobs.
     if (kind === "ratelimiter") {
       if (typeof cfg.rateLimitRps === "number" && cfg.rateLimitRps >= 0) config.rateLimitRps = cfg.rateLimitRps;
       if (typeof cfg.burst === "number" && cfg.burst >= 0) config.burst = Math.round(cfg.burst);
     }
 
-    // Circuit breaker: Archflow fields are the vendor knobs in friendlier
+    // Circuit breaker: Buildsys fields are the vendor knobs in friendlier
     // units (percent / seconds), mapped 1:1.
     if (kind === "breaker") {
       if (typeof cfg.errorThresholdPct === "number" && cfg.errorThresholdPct >= 0 && cfg.errorThresholdPct <= 100) {

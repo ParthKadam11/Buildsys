@@ -1,4 +1,4 @@
-# Archflow engineering and interface standards
+# Buildsys engineering and interface standards
 
 ## Required skills before UI work
 
@@ -6,7 +6,7 @@ Before building, reviewing, or polishing UI, load the narrowest relevant skills 
 
 ## Product and architecture
 
-Archflow is a canvas-first system-design learning tool. The workspace canvas is the primary surface; do not turn it into a generic dashboard or chatbot. Keep the registry, config schemas, learning material, canvas rendering, workspace state, persistence adapter, and UI shell in separate modules. Registering a component must not require changes to canvas behavior. Simulation and AI are interfaces/seams only until implemented; never imply they work.
+Buildsys is a canvas-first system-design learning tool. The workspace canvas is the primary surface; do not turn it into a generic dashboard or chatbot. Keep the registry, config schemas, learning material, canvas rendering, workspace state, persistence adapter, and UI shell in separate modules. Registering a component must not require changes to canvas behavior. Simulation and AI are interfaces/seams only until implemented; never imply they work.
 
 ## Locked design tokens
 

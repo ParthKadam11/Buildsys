@@ -49,7 +49,7 @@ export function LearnPicker({ open, onClose, onOpenQuestion }: LearnPickerProps)
   const { mounted, closing, unmount } = usePresence(open);
   const cardRef = useRef<HTMLDivElement | null>(null);
   const firstRef = useRef<HTMLButtonElement | null>(null);
-  // Archflow patch: ONE ordered path (foundations, then the applied-AI
+  // Buildsys patch: ONE ordered path (foundations, then the applied-AI
   // chapter marked by `ai-` ids) - no tabs to choose between. A beginner
   // reads top to bottom; anyone can still open any row directly.
   const firstProduct = QUESTIONS.findIndex((q) => q.id.startsWith('ai-p'));

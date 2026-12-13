@@ -1,12 +1,12 @@
-import type { ArchflowEdge, ArchflowNode, WorkspaceDocument } from "./domain";
+import type { BuildsysEdge, BuildsysNode, WorkspaceDocument } from "./domain";
 import { getComponentDefinition } from "./registry";
 
-export function createNodeFromRegistry(type: string, id: string, position: { x: number; y: number }): ArchflowNode | null {
+export function createNodeFromRegistry(type: string, id: string, position: { x: number; y: number }): BuildsysNode | null {
   const definition = getComponentDefinition(type);
   if (!definition) return null;
   return {
     id,
-    type: "archflow",
+    type: "buildsys",
     position,
     data: {
       registryType: type,
@@ -31,7 +31,7 @@ export function duplicateSelectedNodes(document: WorkspaceDocument, selectedIds:
         ...structuredClone(node),
         id,
         position: { x: node.position.x + 32, y: node.position.y + 32 },
-      } as ArchflowNode;
+      } as BuildsysNode;
     });
   const edgeCopies = document.edges
     .filter((edge) => selected.has(edge.source) && selected.has(edge.target))
@@ -44,12 +44,12 @@ export function duplicateSelectedNodes(document: WorkspaceDocument, selectedIds:
   return { ...document, nodes: [...document.nodes, ...copies], edges: [...document.edges, ...edgeCopies], selectedNodeId: copies[0]?.id ?? document.selectedNodeId };
 }
 
-export function createArchflowEdge(source: string, target: string, id: string): ArchflowEdge {
+export function createBuildsysEdge(source: string, target: string, id: string): BuildsysEdge {
   return {
     id,
     source,
     target,
-    type: "archflow",
+    type: "buildsys",
     data: { protocol: "HTTP" },
   };
 }

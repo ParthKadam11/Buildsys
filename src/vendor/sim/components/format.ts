@@ -66,7 +66,7 @@ export type Health = 'ok' | 'warn' | 'danger';
 /**
  * Utilization / saturation in 0..1.
  *
- * Archflow patch: load alone never reads danger. Saturation is pressure,
+ * Buildsys patch: load alone never reads danger. Saturation is pressure,
  * not failure - a node can be pinned at capacity and still serving every
  * request (queue absorbing, pool admitting in turns). Danger red is
  * reserved for actual user impact: the error channel (`healthOfErr`),

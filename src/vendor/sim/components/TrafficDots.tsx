@@ -179,7 +179,7 @@ function spawn(L: LoopState, li: number, s: number, k: number): boolean {
 }
 
 /** Fill a lane that just became visible or busy, so it does not start empty.
- * Archflow patch: cap the seeded dots per lane - filling the whole wire at
+ * Buildsys patch: cap the seeded dots per lane - filling the whole wire at
  * once reads as orbs appearing from nowhere; the emitter refills naturally
  * within a second at any real rate. */
 function seed(L: LoopState, li: number, k: number): void {
@@ -486,7 +486,7 @@ export const TrafficDots = memo(function TrafficDots({
       if (!paused) {
         step(loop, dt, k);
       } else if (loop.count > 0) {
-        // Archflow patch: when the sim stalls, retire the dots instead of
+        // Buildsys patch: when the sim stalls, retire the dots instead of
         // freezing them mid-wire forever - stale orbs with no traffic
         // behind them read as noise. Fresh rates on resume re-seed.
         loop.count = 0;

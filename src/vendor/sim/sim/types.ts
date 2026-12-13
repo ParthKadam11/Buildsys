@@ -572,7 +572,7 @@ export interface NodeConfig {
    */
   priorityReserve?: number;
 
-  /* ---- applied-AI kinds (Archflow) ------------------------------------ */
+  /* ---- applied-AI kinds (Buildsys) ------------------------------------ */
 
   /** Observability / evals: fraction of requests sampled, 0..1. */
   sampleRate?: number;
@@ -768,7 +768,7 @@ export interface SimNode {
   x: number;
   y: number;
   config: NodeConfig;
-  /** Archflow patch: persisted canvas size override (world px). Absent = kind default. */
+  /** Buildsys patch: persisted canvas size override (world px). Absent = kind default. */
   w?: number;
   h?: number;
 }
@@ -1500,7 +1500,7 @@ export interface NodeStats {
    */
   cpuExceededRate?: number;
 
-  /* ---- applied-AI readouts (Archflow) ---------------------------------- */
+  /* ---- applied-AI readouts (Buildsys) ---------------------------------- */
 
   /** Observability: traces booked per second. */
   traceRate?: number;

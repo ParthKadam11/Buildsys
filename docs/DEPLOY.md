@@ -1,6 +1,6 @@
-# Deploying Archflow
+# Deploying Buildsys
 
-Archflow is a stateless Next.js server: no database, no required
+Buildsys is a stateless Next.js server: no database, no required
 environment variables, no server-side user data (workspaces live in each
 browser's local storage). One Node process serves the canvas and
 `POST /api/simulate`. This guide covers Docker Compose (recommended on a
@@ -14,7 +14,7 @@ cold local build); treat as sizing guidance, not guarantees.
 
 | Phase | Memory | CPU / time |
 |---|---|---|
-| Image size | 216 MiB on disk (`archflow:latest`) | - |
+| Image size | 216 MiB on disk (`buildsys:latest`) | - |
 | Build (cold, `pnpm build`) | ~1.3 GB peak RAM, ~31 s wall | 1 core mostly; give the builder 2 GB RAM or swap |
 | Runtime idle | ~122 MiB | ~0% CPU |
 | Runtime under batch simulations | ~130 MiB (flat across runs, no growth observed) | ~39k offered requests/s through a saturated 2-node design on one core; typical UI runs (up to 5,000 rps x 30 s) finish in ~1-4 s wall |
@@ -39,8 +39,8 @@ Sizing guidance for a shared VPS:
 Prerequisites: Docker Engine + Compose plugin on the VPS.
 
 ```bash
-git clone <your-repo-url> archflow
-cd archflow
+git clone <your-repo-url> buildsys
+cd buildsys
 APP_PORT=3100 docker compose up -d --build
 curl http://127.0.0.1:3100/api/health
 ```
@@ -50,7 +50,7 @@ never collides with your other apps' ports or proxies. Front it with the
 proxy you already run. Caddy example (add a site block):
 
 ```caddy
-archflow.example.com {
+buildsys.example.com {
     reverse_proxy 127.0.0.1:3100
 }
 ```
@@ -60,7 +60,7 @@ nginx example:
 ```nginx
 server {
     listen 443 ssl;
-    server_name archflow.example.com;
+    server_name buildsys.example.com;
     # ssl_certificate / ssl_certificate_key per your issuer
     location / {
         proxy_pass http://127.0.0.1:3100;
@@ -90,23 +90,23 @@ only the build itself.
 Prerequisites: Node.js 22+, pnpm 12 (`corepack enable`).
 
 ```bash
-git clone <your-repo-url> /srv/archflow
-cd /srv/archflow
+git clone <your-repo-url> /srv/buildsys
+cd /srv/buildsys
 pnpm install --frozen-lockfile
 pnpm build
 ```
 
-Unit file (`/etc/systemd/system/archflow.service`): note the server is
+Unit file (`/etc/systemd/system/buildsys.service`): note the server is
 started via `pnpm exec next start` - passing `-p` through
 `pnpm start -- -p ...` forwards a literal `--` that Next rejects.
 
 ```ini
 [Unit]
-Description=Archflow
+Description=Buildsys
 After=network.target
 
 [Service]
-WorkingDirectory=/srv/archflow
+WorkingDirectory=/srv/buildsys
 ExecStart=/usr/local/bin/pnpm exec next start -p 3000 -H 127.0.0.1
 Restart=on-failure
 Environment=NODE_ENV=production
@@ -115,17 +115,29 @@ Environment=NODE_ENV=production
 WantedBy=multi-user.target
 ```
 
-Then `systemctl daemon-reload && systemctl enable --now archflow` and
+Then `systemctl daemon-reload && systemctl enable --now buildsys` and
 front port 3000 with your existing proxy as above (loopback bind +
 proxy timeout 120 s for `/api/simulate`).
 
 ## MCP server
 
-Not part of web hosting: `pnpm mcp` is a local stdio process each MCP
-client spawns on its own machine (see `MCP.md`). If you want clients to
-reach it on this VPS instead of cloning locally, point their host config
-at SSH, e.g. `"command": "ssh", "args": ["user@your-vps", "cd /srv/archflow && pnpm mcp"]`
-- no extra server process or port is exposed for it.
+Two transports (same tools — see `MCP.md`):
+
+1. **stdio (local):** `pnpm mcp` — each MCP client spawns it on its machine.
+2. **Streamable HTTP (VPS):** `buildsys-mcp` in `docker-compose.yml`, loopback
+   `127.0.0.1:${MCP_PORT:-3031}`. Front with nginx when you have a domain:
+   `DOMAIN=mcp.example.com bash deploy/nginx/enable-buildsys-mcp.sh`.
+
+```bash
+# with the web app
+APP_PORT=3030 MCP_PORT=3031 docker compose up -d --build
+curl http://127.0.0.1:3031/health
+
+# MCP only
+docker compose up -d --build buildsys-mcp
+```
+
+Remote clients (Cursor / Claude connector) use `"url": "https://mcp.your-domain"`.
 
 ## Troubleshooting
 

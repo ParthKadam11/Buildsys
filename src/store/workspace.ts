@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import type { ArchflowEdge, ArchflowNode, ActivityEvent, WorkspaceDocument } from "../lib/domain";
+import type { BuildsysEdge, BuildsysNode, ActivityEvent, WorkspaceDocument } from "../lib/domain";
 
 export type SaveStatus = "idle" | "loading" | "saving" | "saved" | "error";
 
@@ -13,9 +13,9 @@ interface WorkspaceState {
   hydrated: boolean;
   setDocument: (document: WorkspaceDocument) => void;
   replaceDocument: (document: WorkspaceDocument) => void;
-  setNodes: (nodes: ArchflowNode[]) => void;
-  setEdges: (edges: ArchflowEdge[]) => void;
-  updateNode: (id: string, updater: (node: ArchflowNode) => ArchflowNode) => void;
+  setNodes: (nodes: BuildsysNode[]) => void;
+  setEdges: (edges: BuildsysEdge[]) => void;
+  updateNode: (id: string, updater: (node: BuildsysNode) => BuildsysNode) => void;
   removeNode: (id: string) => void;
   removeEdge: (id: string) => void;
   setSelectedNodeId: (id: string | null) => void;

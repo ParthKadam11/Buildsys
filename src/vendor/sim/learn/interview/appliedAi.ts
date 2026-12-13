@@ -5,7 +5,7 @@ import { layoutTopology } from './layout';
 import type { Fact, LearnStep, Question } from './types';
 
 /* ------------------------------------------------------------------ *
- * "Applied AI": Archflow's own learning path (docs/APPLIED_AI_LEARNING_PATH.md).
+ * "Applied AI": Buildsys's own learning path (docs/APPLIED_AI_LEARNING_PATH.md).
  *
  * Experiment-first lessons over the applied-AI kinds in behaviour-ai.ts:
  * predict -> break one knob -> watch a measured stat -> explain. Every
@@ -49,7 +49,7 @@ function patchAct(label: string, nodeId: string, patch: Partial<NodeConfig>): Le
   return { label, change: { kind: 'config', node: nodeId, patch } };
 }
 
-/** Archflow patch helpers: integration steps insert a component into the
+/** Buildsys patch helpers: integration steps insert a component into the
  * live design so the learner watches it appear and traffic reroute through
  * it, instead of only turning a knob on a pre-built graph. */
 function insertBetween(t: Topology, from: string, to: string, mid: SimNode): Topology {

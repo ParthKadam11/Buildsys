@@ -1,7 +1,7 @@
 export type ThemeMode = "dark" | "light";
 
 /** Must match the literal read by the beforeInteractive script in app/layout.tsx. */
-export const THEME_STORAGE_KEY = "archflow.theme.v1";
+export const THEME_STORAGE_KEY = "buildsys.theme.v1";
 
 export function readDocumentTheme(): ThemeMode {
   return document.documentElement.dataset.theme === "light" ? "light" : "dark";

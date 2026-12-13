@@ -1,11 +1,11 @@
 /**
  * Applied-AI component behaviours.
  *
- * Archflow-added vendor file: new kinds for the applied-AI family. The
+ * Buildsys-added vendor file: new kinds for the applied-AI family. The
  * event loop is not edited. Config is read live. RNG rolls at admission
  * are unconditional where a classification exists.
  *
- * Archflow patch: this module itself is not upstream.
+ * Buildsys patch: this module itself is not upstream.
  */
 import type { NodeStats } from './types';
 import type { BehaviourCtx, NodeStateLike, ReqLike } from './engine-types';
@@ -325,7 +325,7 @@ function startInf(
   if (!cachedFresh && fetchMs > 0) fetchAdd = fetchMs;
   if (hosted(state)) {
     const hostedMs = Math.max(0, num(state.config.hostedLatencyMs, 800));
-    // Archflow topology normally maps hostedLatencyMs onto serviceMs (gamma
+    // Buildsys topology normally maps hostedLatencyMs onto serviceMs (gamma
     // draw in serveWithin). If serviceMs is unset/0 (raw vendor preset), the
     // draw would be 0ms - fall back to a deterministic surcharge so hosted
     // duration never collapses to instant.
@@ -635,7 +635,7 @@ const inference: ComponentBehaviour = {
       : started > 0 ? ctx.counterRate(state, 'totalMs') / started : 0;
     stats.staleServes = ctx.counterRate(state, 'staleServes');
     stats.kvOccupancy = hosted(state) ? 0 : ext.activeKv / Math.max(1, kvCap(ctx, state));
-    // Archflow patch: the generic footer "util" reads engine slot occupancy,
+    // Buildsys patch: the generic footer "util" reads engine slot occupancy,
     // which is structurally 0 for this self-managed pool. Report KV
     // occupancy (self-hosted) or concurrent share of nominal capacity
     // (hosted) instead so the footer's busy number means something.

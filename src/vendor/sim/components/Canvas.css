@@ -423,7 +423,7 @@
    rows, which carry data-kind without this class, coloured correctly.
    The fallback now lives in each var() below, which applies only when the
    token is genuinely unset. */
-/* Archflow patch: canvas components carry NO per-kind colour. Identity is
+/* Buildsys patch: canvas components carry NO per-kind colour. Identity is
    icon + kind label only; every kind maps onto the same neutral chrome
    (surface fill, hairline border, strong outline, dim ink). Health/state
    colours (meter, marks, fault dash) remain functional, not identity. */
@@ -549,7 +549,7 @@
   color: var(--k-ink, var(--text-dim));
 }
 
-/* Archflow revamp: the kind icon sits in a chip - surface fill so it reads
+/* Buildsys revamp: the kind icon sits in a chip - surface fill so it reads
    as a raised tile on the kind-tinted body, kind-line border, kind-ink
    glyph. The kind label under the name carries the same ink. */
 .cv-node-chip {
@@ -569,7 +569,7 @@
 }
 
 /* --------------------------------------------------------------------------
-   Archflow card component (HTML inside foreignObject): real CSS layout -
+   Buildsys card component (HTML inside foreignObject): real CSS layout -
    one padding rhythm (12 top / 16 sides / 8 bottom), fixed row heights,
    flex column with the stats footer pinned to the bottom. The SVG meter,
    sparkline, strip and vessel draw in the reserved bands between rows.
@@ -831,7 +831,7 @@
   overflow: hidden;
 }
 
-/* Archflow patch: per-component stat chips (see Readout.chips). */
+/* Buildsys patch: per-component stat chips (see Readout.chips). */
 .cv-card-chips {
   display: flex;
   flex-wrap: wrap;
@@ -868,7 +868,7 @@
   color: var(--text-dim);
 }
 
-/* Archflow patch: corner resize grip. Hit disc is always present (the
+/* Buildsys patch: corner resize grip. Hit disc is always present (the
    surface router claims presses on it); the visible bracket fades in on
    hover/focus/selection only. */
 .cv-resize-hit {
@@ -1105,7 +1105,7 @@
   transition: stroke-opacity var(--dur-fast) var(--ease);
 }
 
-/* Archflow patch: area fill under the trace + a solid endpoint dot, so the
+/* Buildsys patch: area fill under the trace + a solid endpoint dot, so the
    current value reads at the right edge without hunting for the line. */
 .cv-spark-area {
   fill: var(--text-dim);

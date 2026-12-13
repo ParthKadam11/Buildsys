@@ -15,7 +15,7 @@ alwaysApply: true
   changes only with human confirmation.
 - **Numbers discipline:** every displayed number comes from the engine
   snapshot/tally (`decorateStats`, counters). No post-hoc adjustments in
-  Archflow code. No invented constants: defaults are measured (cite
+  Buildsys code. No invented constants: defaults are measured (cite
   source+date in preset/inspector hint), derived (formula in comment),
   assumption (labelled), or unmeasured (slider at 0 / labelled placeholder).
 - **Determinism:** unconditional RNG rolls at admission; config read live
@@ -23,8 +23,8 @@ alwaysApply: true
 - **Vendor seam:** new behaviour only in
   `src/vendor/breakscale/sim/behaviour-ai.ts`, registered in `behaviour.ts`.
   Do not edit `engine.ts` except the flagged patch tasks. Comment every
-  vendor change `Archflow patch` and inventory it in `docs/SIMULATION.md`
-  in the same commit. `behaviour-ai.ts` itself is an Archflow-added vendor
+  vendor change `Buildsys patch` and inventory it in `docs/SIMULATION.md`
+  in the same commit. `behaviour-ai.ts` itself is an Buildsys-added vendor
   file — keep it upstream-style (pure, config-driven).
 - **New-kind touchpoints** (all required): `types.ts` (NodeKind, NodeConfig,
   NodeStats), `presets.ts` (defaultConfig + DEFAULT_LABEL), behaviour object,

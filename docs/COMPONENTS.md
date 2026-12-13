@@ -9,11 +9,11 @@ neighbors, how **faults** affect it, and which **numbers** its card shows and
 what they mean.
 
 Sources: the vendored engine (`src/vendor/sim/sim/` - upstream
-the vendored engine, MIT), the Archflow mapping (`src/lib/sim/topology.ts`,
+the vendored engine, MIT), the Buildsys mapping (`src/lib/sim/topology.ts`,
 `src/lib/registry.ts`), and the contract tests
 (`src/lib/sim/behaviour.test.ts`, `src/lib/sim/engine.test.ts`) named per
 component. Line-level citations were used while writing this; the behavior
-mechanics below are the upstream ones verbatim except one Archflow patch,
+mechanics below are the upstream ones verbatim except one Buildsys patch,
 flagged where it occurs: edge selection excludes crashed targets when a live
 alternative exists (applies to the lb/gateway single-pick routing).
 
@@ -69,7 +69,7 @@ spinning forever - loops terminate, they don’t hang the simulation.
 
 **Edge selection** (`pickWeightedOrLeastLoaded`): cut (partitioned) edges are
 excluded first; crashed/restarting targets are excluded when a live
-alternative exists (Archflow patch - real balancers health-check). Uniform
+alternative exists (Buildsys patch - real balancers health-check). Uniform
 weights ⇒ least-loaded target by `(busy + waiting) / effectiveCapacity`,
 ties by index. Differing weights ⇒ weighted-random, one draw. If every
 backend is down it falls back to the first routable edge so failures read
@@ -112,17 +112,17 @@ One fault per node; re-injection replaces. Kinds: `crash`, `crash-instance`,
   model (`scaleField: 'instances'`) are eligible - in the current catalog:
   service, worker, db, cache, lb, apigateway. Refused for: client, queue,
   streambroker, lambda, objectstore, replica, cdn, ratelimiter, breaker.
-  With 1 instance it degenerates to a whole-node crash. Archflow’s fault UI
+  With 1 instance it degenerates to a whole-node crash. Buildsys’s fault UI
   exposes full `crash`, not crash-instance.
 - **Slow:** multiplies drawn service time (and service surcharges) by the
-  factor (default ×5 in Archflow’s injection), applied at service start only.
+  factor (default ×5 in Buildsys’s injection), applied at service start only.
   Queue waits, downstream waits, backoff, and timestamp-based mechanisms
   (bucket refill, breaker windows) are **not** stretched. RNG stream unchanged.
-- **Pause (Archflow “stall”):** arrivals park at the door (caller timeouts
+- **Pause (Buildsys “stall”):** arrivals park at the door (caller timeouts
   keep running, so callers may time out and retry - duplicating work that
   later also completes); in-service completions and answers shift by the
   pause length; nothing fails by itself. Default 2000ms if no duration given;
-  the Archflow schedule carries the stall window as `pauseMs`.
+  the Buildsys schedule carries the stall window as `pauseMs`.
 - **Errors fault:** independent failure roll after `errorRate`, before hooks.
 - **Partition:** the edge fails at the *caller* as `partitioned` (target
   untouched, retries apply). Production→consumer pull edges (queue→worker)
@@ -134,7 +134,7 @@ One fault per node; re-injection replaces. Kinds: `crash`, `crash-instance`,
 
 **Registry:** `client` → vendor `client` · Compute
 **Preset:** capacity 1, serviceMs 0, queueLimit 0, timeout 1000ms, retries 0,
-offered rps 50 (Archflow splits the global slider value evenly across clients)
+offered rps 50 (Buildsys splits the global slider value evenly across clients)
 
 **What it is.** The traffic source. It serves nothing; it generates requests
 and waits for answers.
@@ -142,7 +142,7 @@ and waits for answers.
 **Mechanics.** Root requests are created directly (own time 0, no admission
 pipeline, no fault check - crashing or slowing a client node does not stop
 generation; pause is not offered). Inter-arrival gaps follow the effective
-rate under the traffic pattern: `steady` is paced evenly (Archflow patch -
+rate under the traffic pattern: `steady` is paced evenly (Buildsys patch -
 the dialled rate is the delivered rate, without Poisson bursts), while
 shaped patterns draw exponential gaps: `ramp` climbs
 0→rps over the period; `spike` alternates 0.1× quiet with 4× bursts in the
@@ -174,7 +174,7 @@ diurnal/herd pattern scenarios in `behaviour.test.ts`.
 
 **Registry:** `load-balancer` → vendor `lb` · Networking
 **Preset:** 256 slots/instance, 0.5ms service, queue 1024, timeout/retries 0;
-Archflow default 1 instance (Resources replicas or Configuration replicas)
+Buildsys default 1 instance (Resources replicas or Configuration replicas)
 
 **What it is.** An event-loop proxy: it spends ~0.5ms deciding, then hands the
 request to exactly one backend. It never blocks on the backend - a slow
@@ -186,7 +186,7 @@ at 256×instances slots that is rare). Routing is `pickWeightedOrLeastLoaded`
 skews toward faster/less-loaded targets automatically; differing weights ⇒
 weighted-random. Cut edges and crashed backends are skipped when alternatives
 exist - killing one backend behind an LB is a non-event for success rate,
-which is the health-check behavior the Archflow patch restored (upstream
+which is the health-check behavior the Buildsys patch restored (upstream
 least-loaded alone prefers the idle crashed node, since a dead node’s load
 reads as zero). Its own timeout/retries govern the single backend call;
 a retry re-sends the *same picked backend*, it does not re-pick.
@@ -790,7 +790,7 @@ teach as rule-of-thumb), **assumption** (a stated starting value, no source),
 present a fake constant).
 
 **Ground rules (inherited, non-negotiable).** Numbers come only from the
-engine snapshot/tally - no Archflow-side adjustments after the fact. New
+engine snapshot/tally - no Buildsys-side adjustments after the fact. New
 behavior lives in vendor behaviour modules, deterministic, config-driven,
 config read live, classification rolls drawn unconditionally at admission.
 Every absolute hardware/price number is a slider carrying a source-and-date
@@ -812,7 +812,7 @@ For each **new vendor kind**, all of these, in this order:
 3. New or existing behaviour module - one `ComponentBehaviour` object per
    kind (`src/vendor/sim/sim/behaviour-ai.ts` for this family),
    registered via `ALL.push(...AI_BEHAVIOURS)` in `behaviour.ts`.
-   `behaviour-ai.ts` is an Archflow-added vendor file: record it in the
+   `behaviour-ai.ts` is an Buildsys-added vendor file: record it in the
    vendor-patch inventory in [`SIMULATION.md`](./SIMULATION.md) and a
    `docs/DECISIONS.md` entry when it lands. Engine (`engine.ts`) is not edited.
 4. `src/vendor/sim/components/Canvas.tsx` - `readoutFor` case
@@ -841,7 +841,7 @@ For each **new vendor kind**, all of these, in this order:
 skip steps 1–4: they reuse an existing vendor kind through a second
 registry type in `OUR_TO_THEIRS`. Reverse mapping (`THEIRS_TO_OURS`, used
 for imported vendor topologies) resolves to the first type - acceptable,
-since Archflow documents always carry their own `registryType`.
+since Buildsys documents always carry their own `registryType`.
 
 ### 16.2 Decision summary
 
@@ -1030,7 +1030,7 @@ shown as a computed memory stat, no latency effect claimed.
 `serviceMs × log2(2 + indexSizeK) / (1 − recallTarget)` - corpus growth
 logarithmic, recall hyperbolic (0.9 → 10×, 0.99 → 100× at the clamp).
 Preset: 0.5 ms × ~10 × 10 ≈ 50 ms at 1M vectors, 16 slots ≈ 320 rps.
-Memory stat computed in the Archflow tally adapter from config
+Memory stat computed in the Buildsys tally adapter from config
 (`indexSizeK×1000 × dims × 4B × tierFactor`) - deliberately **not** a
 vendor patch to `behaviour-store.ts`.
 
@@ -1761,6 +1761,6 @@ unmeasured in the inspector rather than inventing constants.
 
 **Design rule that fell out of this audit:** new behavior belongs in the
 vendor behavior modules (upstream-style, deterministic, config-driven) behind
-the same `buildTopology` mapping - never in Archflow-side adjustments to
+the same `buildTopology` mapping - never in Buildsys-side adjustments to
 numbers after the fact. Every number on a card should trace to a snapshot or
 tally field (see `docs/SIMULATION.md`).

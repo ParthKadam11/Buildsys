@@ -21,11 +21,11 @@ export function AgentationDev() {
   if (process.env.NODE_ENV !== "development") return null;
   return (
     <Agentation
-      appName="Archflow"
+      appName="Buildsys"
       onCopy={(output) => {
         try {
-          localStorage.setItem("archflow.agentation.lastCopy", output);
-          (window as unknown as { __archflowAgentationCopy?: string }).__archflowAgentationCopy = output;
+          localStorage.setItem("buildsys.agentation.lastCopy", output);
+          (window as unknown as { __buildsysAgentationCopy?: string }).__buildsysAgentationCopy = output;
         } catch {
           // Clipboard mirror is best-effort; Agentation's own copy still runs.
         }

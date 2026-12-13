@@ -24,7 +24,7 @@ for slots, waiting, refused, p99, failing. That format teaches *design
 reasoning under questioning*. It does not teach applied AI, and its
 sequence (resources → queues → caches) is not the order AI systems fail in.
 
-Archflow’s path is deliberately different in three ways:
+Buildsys’s path is deliberately different in three ways:
 
 1. **Experiment-first, not interview.** Every lesson is a canvas you can
    break. The loop is always: **Predict → Break → Measure → Explain**.

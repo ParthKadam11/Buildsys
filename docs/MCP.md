@@ -1,36 +1,50 @@
-# Archflow MCP server
+# Buildsys MCP server
 
-Archflow ships a local MCP (Model Context Protocol) server over stdio so an
+Buildsys ships a local MCP (Model Context Protocol) server over stdio so an
 MCP client - Claude Desktop, Claude Code, Cursor, OpenCode, or any other
 MCP host - can compose canvas system designs and simulate them with the
 same engine as the web app, without touching the canvas by hand.
 
-The server is transport-only (`mcp/server.ts`, newline-delimited JSON-RPC
-on stdin/stdout). All design logic lives in `src/lib/mcp/tools.ts` and
-reuses the app's own registry, connection rules, topology builder and
-batch simulation engine, so a design written over MCP behaves exactly as
-it would on the canvas. There is no network listener: the host spawns
-the server as a local process.
+Transports are thin (`mcp/server.ts` stdio, `mcp/http.ts` Streamable HTTP).
+All design logic lives in `src/lib/mcp/tools.ts` and reuses the app's own
+registry, connection rules, topology builder and batch simulation engine,
+so a design written over MCP behaves exactly as it would on the canvas.
 
 ## Run it
 
 From the repository root (after `pnpm install`):
 
 ```bash
-pnpm mcp
+pnpm mcp        # stdio — local MCP hosts spawn this
+pnpm mcp:http   # Streamable HTTP on :3100 (or MCP_HTTP_PORT)
 ```
+
+On the VPS, Docker Compose runs HTTP MCP on loopback
+`127.0.0.1:3031` (`buildsys-mcp` service). See `DEPLOY.md`.
 
 ## Connect a host
 
-Generic `mcpServers` config (Claude Desktop, Claude Code, Cursor):
+**Local stdio** (Claude Desktop, Claude Code, Cursor):
 
 ```json
 {
   "mcpServers": {
-    "archflow": {
+    "buildsys": {
       "command": "pnpm",
       "args": ["mcp"],
-      "cwd": "/absolute/path/to/Archflow"
+      "cwd": "/absolute/path/to/this-repo"
+    }
+  }
+}
+```
+
+**Remote HTTP** (after you point a domain at the VPS MCP):
+
+```json
+{
+  "mcpServers": {
+    "buildsys": {
+      "url": "https://mcp.your-domain"
     }
   }
 }
@@ -45,7 +59,7 @@ to skip the newer revision probe:
   "$schema": "https://opencode.ai/config.json",
   "mcp": {
     "servers": {
-      "archflow": {
+      "buildsys": {
         "type": "local",
         "command": ["pnpm", "mcp"],
         "cwd": ".",
@@ -65,7 +79,7 @@ local `tsx` install resolves.
 |---|---|
 | `list_components` | List placeable components, optionally filtered by `category` or free-text `query`. Returns registry types for `create_design`. |
 | `get_component` | One component in depth: description, learning notes (what/why/behaviour), config schema key, registry defaults, mapped vendor kind. Accepts a registry type (`inference-service`) or a vendor kind (`inference`). |
-| `create_design` | Compose a design from `{id?, type, label?, config?, x?, y?}` nodes and `{from, to}` edges. Types accept registry names or vendor kinds; positions auto-layout by depth when omitted. Invalid edges are skipped and reported in `warnings`. Returns the Archflow workspace document. |
+| `create_design` | Compose a design from `{id?, type, label?, config?, x?, y?}` nodes and `{from, to}` edges. Types accept registry names or vendor kinds; positions auto-layout by depth when omitted. Invalid edges are skipped and reported in `warnings`. Returns the Buildsys workspace document. |
 | `validate_design` | Check a workspace document or a vendor topology: schema/kind errors, dropped fault entries, invalid connections, unreachable components, missing client. Returns `{ok, errors, warnings}`. |
 | `simulate_design` | Run the batch engine on a document or topology: `trafficRps`, `durationSec`, `seed`, optional timeout/retry overrides and fault schedule. Returns exact totals (offered/completed/failed, failure reasons, p50/p95/p99), the per-node table, bottleneck and any warnings. |
 
@@ -80,15 +94,16 @@ fault sanitizer.
 ## Putting an MCP design on your canvas
 
 The server does not reach into a running browser. `create_design` returns
-a standard Archflow workspace document; to open it in the app, save that
+a standard Buildsys workspace document; to open it in the app, save that
 JSON to the browser's local storage under the key
-`archflow.workspace.v1` (the same document `pnpm dev` loads on startup)
+`buildsys.workspace.v1` (the same document `pnpm dev` loads on startup)
 and reload the page. You can also keep iterating over MCP alone -
 `simulate_design` accepts the returned document directly.
 
 ## Notes and limits
 
-- Local stdio only; nothing is exposed on the network.
+- Stdio is local-process only. HTTP MCP binds loopback in Compose; expose
+  it only through your reverse proxy + TLS.
 - Offered load is split evenly across client nodes, exactly as in the app;
   per-client `rps` config is overridden by the `trafficRps` argument.
 - Topology inputs are sanitized entry by entry: dropped fault schedule

@@ -48,9 +48,9 @@ import {
   Zap,
   type LucideIcon,
 } from "lucide-react";
-import type { ArchflowEdge, ArchflowNodeData, WorkspaceDocument } from "../../lib/domain";
+import type { BuildsysEdge, BuildsysNodeData, WorkspaceDocument } from "../../lib/domain";
 import { getComponentDefinition } from "../../lib/registry";
-import { createArchflowEdge, isValidConnection } from "../../lib/workspace-actions";
+import { createBuildsysEdge, isValidConnection } from "../../lib/workspace-actions";
 import { ToolbarButton } from "../../components/ui/primitives";
 import { TrafficDots, type EdgeDotStatsFrame } from "./TrafficDots";
 import { CanvasErrorBoundary } from "../../components/ui/canvas-boundary";
@@ -68,14 +68,14 @@ export interface NodeLiveStats {
   processed: number;
 }
 
-type FlowNodeData = ArchflowNodeData & { live?: NodeLiveStats };
+type FlowNodeData = BuildsysNodeData & { live?: NodeLiveStats };
 type FlowNode = Node<FlowNodeData>;
 type FlowEdge = Edge<{ protocol?: string }>;
 
 function toFlowNode(node: WorkspaceDocument["nodes"][number], selectedIds: string[], live?: NodeLiveStats): FlowNode {
   return {
     id: node.id,
-    type: "archflow",
+    type: "buildsys",
     position: node.position,
     width: node.width,
     height: node.height,
@@ -89,7 +89,7 @@ function toFlowEdge(edge: WorkspaceDocument["edges"][number]): FlowEdge {
     id: edge.id,
     source: edge.source,
     target: edge.target,
-    type: "archflow",
+    type: "buildsys",
     label: edge.data?.protocol,
     data: edge.data,
   } as FlowEdge;
@@ -100,7 +100,7 @@ function stripNode(node: FlowNode): WorkspaceDocument["nodes"][number] {
   delete data.live;
   return {
     id: node.id,
-    type: "archflow",
+    type: "buildsys",
     position: node.position,
     width: node.width,
     height: node.height,
@@ -108,7 +108,7 @@ function stripNode(node: FlowNode): WorkspaceDocument["nodes"][number] {
   };
 }
 
-const ArchflowNodeComponent = memo(function ArchflowNodeComponent({ id, data, selected }: NodeProps<FlowNode>) {
+const BuildsysNodeComponent = memo(function BuildsysNodeComponent({ id, data, selected }: NodeProps<FlowNode>) {
   const definition = getComponentDefinition(data.registryType);
   const Icon = ICONS[definition?.icon ?? "Box"] ?? Box;
   const live = data.live;
@@ -116,45 +116,45 @@ const ArchflowNodeComponent = memo(function ArchflowNodeComponent({ id, data, se
   const hot = !!live && (live.utilization > 0.85 || live.queueNow >= 20);
   return (
     <div
-      className="archflow-node"
+      className="buildsys-node"
       data-selected={selected || undefined}
       data-hot={hot || undefined}
       title={data.label}
       aria-label={`${data.label}, ${definition?.category ?? ""}${live ? `, ${utilPct}% busy, queue ${live.queueNow}` : ""}`}
     >
-      <Handle type="target" position={Position.Left} id="target" className="archflow-handle" />
-      <span className="archflow-node-main">
-        <span className="archflow-node-icon" aria-hidden="true"><Icon size={16} strokeWidth={1.75} /></span>
-        <span className="archflow-node-text">
-          <span className="archflow-node-label">{data.label}</span>
-          <span className="archflow-node-kind">{definition?.name ?? data.registryType}</span>
+      <Handle type="target" position={Position.Left} id="target" className="buildsys-handle" />
+      <span className="buildsys-node-main">
+        <span className="buildsys-node-icon" aria-hidden="true"><Icon size={16} strokeWidth={1.75} /></span>
+        <span className="buildsys-node-text">
+          <span className="buildsys-node-label">{data.label}</span>
+          <span className="buildsys-node-kind">{definition?.name ?? data.registryType}</span>
         </span>
-        <span className="archflow-category-dot" aria-hidden="true" />
+        <span className="buildsys-category-dot" aria-hidden="true" />
       </span>
-      <span className="archflow-node-live">
+      <span className="buildsys-node-live">
         {live ? (
           <>
-            <span className="archflow-node-live-row">
+            <span className="buildsys-node-live-row">
               <strong className="code-value">{utilPct}% busy</strong>
               <span className="code-value">queue {live.queueNow} · done {live.processed.toLocaleString()}</span>
             </span>
-            <span className="archflow-node-bar" aria-hidden="true">
-              <span className="archflow-node-bar-fill" data-hot={hot || undefined} style={{ width: `${Math.min(100, utilPct)}%` }} />
+            <span className="buildsys-node-bar" aria-hidden="true">
+              <span className="buildsys-node-bar-fill" data-hot={hot || undefined} style={{ width: `${Math.min(100, utilPct)}%` }} />
             </span>
           </>
         ) : (
-          <span className="archflow-node-live-row archflow-node-info-row">
-            <span className="archflow-node-info">{data.resources.latencyMs > 0 ? `${data.resources.latencyMs} ms · ×${data.resources.replicas}` : (data.resources.capacity || definition?.category || "")}</span>
+          <span className="buildsys-node-live-row buildsys-node-info-row">
+            <span className="buildsys-node-info">{data.resources.latencyMs > 0 ? `${data.resources.latencyMs} ms · ×${data.resources.replicas}` : (data.resources.capacity || definition?.category || "")}</span>
           </span>
         )}
       </span>
-      <Handle type="source" position={Position.Right} id="source" className="archflow-handle" />
+      <Handle type="source" position={Position.Right} id="source" className="buildsys-handle" />
       <span className="sr-only">{id}</span>
     </div>
   );
 });
 
-function ArchflowEdgeComponent({ id, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, label, selected, markerEnd }: EdgeProps<FlowEdge>) {
+function BuildsysEdgeComponent({ id, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, label, selected, markerEnd }: EdgeProps<FlowEdge>) {
   const [path, labelX, labelY] = getBezierPath({
     sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition,
   });
@@ -171,7 +171,7 @@ function ArchflowEdgeComponent({ id, sourceX, sourceY, targetX, targetY, sourceP
       />
       {label ? (
         <EdgeLabelRenderer>
-          <div className="archflow-edge-label" style={{ transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)` }}>
+          <div className="buildsys-edge-label" style={{ transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)` }}>
             {label}
           </div>
         </EdgeLabelRenderer>
@@ -180,24 +180,24 @@ function ArchflowEdgeComponent({ id, sourceX, sourceY, targetX, targetY, sourceP
   );
 }
 
-const nodeTypes = { archflow: ArchflowNodeComponent };
-const edgeTypes = { archflow: ArchflowEdgeComponent };
+const nodeTypes = { buildsys: BuildsysNodeComponent };
+const edgeTypes = { buildsys: BuildsysEdgeComponent };
 const defaultEdgeOptions = { markerEnd: { type: MarkerType.ArrowClosed } };
 const SNAP_GRID: [number, number] = [16, 16];
 
-export type ArchflowFlowInstance = ReactFlowInstance<FlowNode, FlowEdge>;
+export type BuildsysFlowInstance = ReactFlowInstance<FlowNode, FlowEdge>;
 
 interface CanvasProps {
   document: WorkspaceDocument;
   selectedIds: string[];
   containerRef: RefObject<HTMLDivElement | null>;
-  flowRef: RefObject<ArchflowFlowInstance | null>;
+  flowRef: RefObject<BuildsysFlowInstance | null>;
   zoomLabelRef: RefObject<HTMLSpanElement | null>;
   onSelect: (nodeIds: string[], edgeIds: string[]) => void;
   onCommitNodes: (nodes: WorkspaceDocument["nodes"]) => void;
-  onCommitEdges: (edges: ArchflowEdge[]) => void;
+  onCommitEdges: (edges: BuildsysEdge[]) => void;
   onAddNode: (type: string, position: { x: number; y: number }) => void;
-  onConnectNodes: (edge: ArchflowEdge) => void;
+  onConnectNodes: (edge: BuildsysEdge) => void;
   onDeleteNode: (id: string) => void;
   onDeleteEdge: (id: string) => void;
   onDuplicate: () => void;
@@ -222,7 +222,7 @@ function CanvasInner(props: CanvasProps) {
   const interactedRef = useRef(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
-  const fitWithOffset = useCallback((instance?: ArchflowFlowInstance) => {
+  const fitWithOffset = useCallback((instance?: BuildsysFlowInstance) => {
     const target = instance ?? flow;
     void target.fitView({ padding: 0.16, maxZoom: 1, duration: 0 }).then(() => {
       try {
@@ -332,14 +332,14 @@ function CanvasInner(props: CanvasProps) {
       latest.notifyError("That connection already exists.");
       return;
     }
-    latest.onConnectNodes(createArchflowEdge(connection.source, connection.target, `edge-${Date.now()}-${Math.round(Math.random() * 1e6)}`));
+    latest.onConnectNodes(createBuildsysEdge(connection.source, connection.target, `edge-${Date.now()}-${Math.round(Math.random() * 1e6)}`));
   }, [validate]);
 
   const handleSelection = useCallback(({ nodes, edges }: { nodes: FlowNode[]; edges: FlowEdge[] }) => {
     propsRef.current.onSelect(nodes.map((n) => n.id), edges.map((e) => e.id));
   }, []);
   const handlePaneClick = useCallback(() => propsRef.current.onSelect([], []), []);
-  const handleInit = useCallback((instance: ArchflowFlowInstance) => {
+  const handleInit = useCallback((instance: BuildsysFlowInstance) => {
     flowRef.current = instance;
     fitWithOffset(instance);
   }, [flowRef, fitWithOffset]);
@@ -347,7 +347,7 @@ function CanvasInner(props: CanvasProps) {
   const handleDrop = (event: DragEvent) => {
     event.preventDefault();
     setDropActive(false);
-    const type = event.dataTransfer.getData("application/archflow-component") || event.dataTransfer.getData("text/plain");
+    const type = event.dataTransfer.getData("application/buildsys-component") || event.dataTransfer.getData("text/plain");
     if (!type) return;
     const position = flow.screenToFlowPosition({ x: event.clientX, y: event.clientY });
     props.onAddNode(type, position);
@@ -421,7 +421,7 @@ function CanvasInner(props: CanvasProps) {
         zoomOnPinch
         proOptions={{ hideAttribution: true }}
       >
-        <Background variant={BackgroundVariant.Lines} gap={32} size={1} color="var(--color-border)" className="archflow-grid" />
+        <Background variant={BackgroundVariant.Lines} gap={32} size={1} color="var(--color-border)" className="buildsys-grid" />
         {containerWidth >= 560 ? (
           <MiniMap
             pannable
@@ -431,7 +431,7 @@ function CanvasInner(props: CanvasProps) {
             nodeStrokeColor="var(--color-border)"
             maskColor="var(--color-scrim)"
             bgColor="var(--color-bg-surface)"
-            className="archflow-minimap"
+            className="buildsys-minimap"
             style={{ width: 132, height: 84, marginRight: 10, marginBottom: 10 }}
           />
         ) : null}
@@ -480,7 +480,7 @@ function CanvasInner(props: CanvasProps) {
   );
 }
 
-export function ArchflowCanvas(props: CanvasProps) {
+export function BuildsysCanvas(props: CanvasProps) {
   return (
     <ReactFlowProvider>
       <CanvasInner {...props} />

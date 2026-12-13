@@ -1,4 +1,4 @@
-# Archflow design system - what the current system is
+# Buildsys design system - what the current system is
 
 This document describes the design system **as it currently exists in code**, so
 a person or agent picking the project up can understand the language the
@@ -13,12 +13,12 @@ All paths are relative to the repository root and can be checked directly.
 
 ## The product in one screen
 
-Archflow is a canvas-first system-design learning tool. The architecture canvas
+Buildsys is a canvas-first system-design learning tool. The architecture canvas
 is the whole page; everything else is floating chrome over it:
 
 ```text
 ┌────────────────────────────────────────────────────────────────────────┐
-│ [logo Archflow]   [Load 100 req/s ───○──  p95 · goodput · …  ▶ ⏮]  [Snap ⋯ ⌨] │
+│ [logo Buildsys]   [Load 100 req/s ───○──  p95 · goodput · …  ▶ ⏮]  [Snap ⋯ ⌨] │
 │ ┌────────────┐                                  ┌──────────────────┐ │
 │ │ LIBRARY    │        canvas                    │ INSPECTOR        │ │
 │ │ search     │     component cards + wires      │ Learning first,  │ │
@@ -36,7 +36,7 @@ canvas always keeps a usable minimum.
 
 ## The design language, in one paragraph
 
-Archflow looks like a professional instrument panel, not a marketing site: dark
+Buildsys looks like a professional instrument panel, not a marketing site: dark
 primary theme with a neutral zinc palette, hairline borders instead of shadows
 for structure, one blue accent reserved for interaction state, and dense but
 tabular numbers everywhere. Canvas components are **neutral** - identified by
@@ -78,8 +78,8 @@ only (~1.5:1) - anything that must read as a boundary uses
 
 The vendored canvas has its own token sheet (`src/vendor/sim/tokens.css`):
 upstream’s warm-paper light theme with a dark override block scoped to
-`:root:not([data-theme="light"])` (an Archflow patch - see “Vendor seam”).
-Canvas components consume generic `--k-*` locals which Archflow maps to neutral
+`:root:not([data-theme="light"])` (an Buildsys patch - see “Vendor seam”).
+Canvas components consume generic `--k-*` locals which Buildsys maps to neutral
 surface/border/text tokens, so canvas chrome follows the same theme switch with
 no per-kind color anywhere.
 
@@ -141,7 +141,7 @@ line, 8px from the top, 12px side insets, equal height.
 **Floating panels:** library (left, 264px), inspector (right, 300px), bottom
 dock (256px, between-panels span only). Each resizes from its own embedded
 edge separator (drag; arrow keys with Shift for larger steps; double-click
-resets; sizes in `localStorage["archflow.panel-sizes.v1"]` within per-panel
+resets; sizes in `localStorage["buildsys.panel-sizes.v1"]` within per-panel
 min/max), collapses independently, and collapses to a pill when hidden. Side
 panels start 64px from the top (under the 42px line plus gap) and end 12px
 above the bottom. The library card is its own floating element - a
@@ -308,7 +308,7 @@ assets. One delegated click listener gives every button/menu/tab/node a soft
 click; specific actions override via `data-sound` (add, delete, connect,
 history, play/pause, toggle, batch success/error). The context is created
 lazily inside a user gesture, gains are low (≤0.045), and
-`archflow.sound.v1` records on/off (default on, toggled from the ⋯ menu).
+`buildsys.sound.v1` records on/off (default on, toggled from the ⋯ menu).
 Feedback fires on the same frame as the action it confirms - causality first,
 decoration never.
 
@@ -316,10 +316,10 @@ decoration never.
 
 Theme is a `data-theme` attribute on `<html>`, set before first paint by a
 `beforeInteractive` script in `src/app/layout.tsx` (reads
-`archflow.theme.v1`, falls back to OS `prefers-color-scheme`, then dark).
-Archflow tokens switch in `globals.css`; the vendored canvas tokens switch via
+`buildsys.theme.v1`, falls back to OS `prefers-color-scheme`, then dark).
+Buildsys tokens switch in `globals.css`; the vendored canvas tokens switch via
 their own light/dark blocks, with the dark block scoped to
-`:root:not([data-theme="light"])` (Archflow patch). `src/lib/theme.ts` is the
+`:root:not([data-theme="light"])` (Buildsys patch). `src/lib/theme.ts` is the
 typed accessor (a `useSyncExternalStore` over the attribute) shared by the
 toggle and toasts. Dark remains the default theme; light is a first-class
 peer, not an inversion afterthought (status colors darken to keep ≥4.5:1).
@@ -360,7 +360,7 @@ WorkspaceDocument ──buildTopology──▶ vendor Topology ──▶ vendor 
 - **Batch numbers** are tally-exact: arrived/completed/failed counts,
   per-reason failures, and every successful request’s end-to-end latency
   (percentiles/mean derived from that array). Per-node rows are the final
-  snapshot verbatim. The only arithmetic on Archflow’s side is summing vendor
+  snapshot verbatim. The only arithmetic on Buildsys’s side is summing vendor
   counters (`acceptedAsync`, worker `jobsCompleted`) and bucketing tally
   counts into per-second series points.
 - **Driving:** upstream’s `advanceAtSpeed` (copied verbatim in
@@ -382,10 +382,10 @@ contract (per-component and whole-system scenarios, all seeded):
 `src/lib/sim/behaviour.test.ts`; readout health classification:
 `src/lib/sim/readoutHealth.test.ts`.
 
-## Vendor seam and Archflow patches
+## Vendor seam and Buildsys patches
 
 Everything under `src/vendor/sim/` is upstream code (MIT, see its
-`LICENSE`). Archflow changes to it are kept small, commented `Archflow patch`,
+`LICENSE`). Buildsys changes to it are kept small, commented `Buildsys patch`,
 and inventoried here so upgrades can re-apply them deliberately:
 
 | Area | Patch |
@@ -428,14 +428,14 @@ lesson documents carry the topology fault schedule (`document.faults` in
 `src/lib/domain.ts`, re-emitted by `buildTopology`) so scheduled faults
 (slow provider, restarts) fire exactly as upstream hosting would fire them.
 
-`src/features/canvas/SimAdapter.tsx` is the only seam between Archflow
+`src/features/canvas/SimAdapter.tsx` is the only seam between Buildsys
 and the vendor canvas: topology building inputs, engine ownership/driving,
 snap-preference mirroring, spark-history feeding, and gesture→document
 translation. When upstream moves, diff there first.
 
 ## Primitives inventory
 
-`src/components/ui/primitives.tsx` wraps Base UI (`@base-ui/react`) in Archflow
+`src/components/ui/primitives.tsx` wraps Base UI (`@base-ui/react`) in Buildsys
 tokens: Button, IconButton, ToolbarButton, Badge, TextField, NumberField,
 SelectField, SliderField, SegmentedControl, Switch, Menu/Dialog/Popover/
 Tooltip/Tabs, AccordionSection, TreeRow, and the pointer-press feedback hook
@@ -446,7 +446,7 @@ Features compose these; no raw browser/Base UI surfaces ship unstyled.
 
 | Path | What it is |
 |---|---|
-| `src/app/globals.css` | Archflow tokens (dark + light), shell CSS, motion tokens |
+| `src/app/globals.css` | Buildsys tokens (dark + light), shell CSS, motion tokens |
 | `src/app/layout.tsx` | Root layout, Geist fonts, pre-paint theme script, toaster |
 | `src/app/api/simulate/route.ts` | Batch simulation API (Zod-validated) |
 | `src/features/workspace/Workspace.tsx` | The shell: topbar, library, inspector, dock, dialogs |
@@ -462,7 +462,7 @@ Features compose these; no raw browser/Base UI surfaces ship unstyled.
 | `src/store/workspace.ts` | Zustand document + undo/redo + activity + save status |
 | `src/lib/theme.ts`, `src/lib/sound.ts` | Theme store, interface-sound store |
 | `src/vendor/sim/` | Vendored upstream canvas + engine (MIT) |
-| `src/features/canvas/ArchflowCanvas.tsx` | Legacy XYFlow prototype - **not wired into the app** |
+| `src/features/canvas/BuildsysCanvas.tsx` | Legacy XYFlow prototype - **not wired into the app** |
 
 ## Working in this repo
 
