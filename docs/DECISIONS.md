@@ -118,3 +118,13 @@ a live feed of topology and snapshot. Lesson designs become ordinary workspace
 documents, carrying exact vendor settings in `bsConfig`, so they stay editable
 and persist like any design. The lesson state lives above the adapter, so
 restarting the engine for a new step does not reset the lesson.
+
+## 15. A landing page at `/`, the workspace at `/workspace`
+
+The site root is a marketing landing page (`src/features/landing/`); the
+canvas workspace moved to `/workspace`. The landing is built from the same
+tokens and Base UI primitives as the app, so it reads as the same product, and
+its hero is a static product shot built from the real registry vocabulary -
+not a second, interactive simulation. It renders a fixed, believable run
+(no fake controls, no duplicated engine), with the whole shot described for
+screen readers and cropped rather than shrunk on narrow screens.

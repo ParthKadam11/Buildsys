@@ -1,5 +1,6 @@
-import Workspace from "../features/workspace/Workspace";
+import Landing from "../features/landing/Landing";
+import "../features/landing/landing.css";
 
 export default function Home() {
-  return <Workspace />;
+  return <Landing />;
 }

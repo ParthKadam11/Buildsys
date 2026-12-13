@@ -27,8 +27,22 @@ const geistMono = localFont({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://buildsys.xyz"),
   title: "Buildsys - Build systems to understand them",
   description: "Learn system design by building systems, not just reading about them.",
+  applicationName: "Buildsys",
+  openGraph: {
+    title: "Buildsys - Build systems to understand them",
+    description: "Learn system design by building systems, not just reading about them.",
+    siteName: "Buildsys",
+    type: "website",
+    locale: "en_US",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Buildsys - Build systems to understand them",
+    description: "Learn system design by building systems, not just reading about them.",
+  },
   appleWebApp: {
     capable: true,
     title: "Buildsys",

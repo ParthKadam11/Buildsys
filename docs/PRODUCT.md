@@ -3,7 +3,8 @@
 **Buildsys** teaches system design by letting people build systems. The main
 workspace is a visual architecture canvas, supported by a searchable component
 library and a contextual inspector with short learning notes - not a
-general-purpose dashboard and not a chatbot.
+general-purpose dashboard and not a chatbot. Visitors enter through the
+landing page at `/`; the workspace itself is served at `/workspace`.
 
 ## The user loop
 

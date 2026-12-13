@@ -19,7 +19,8 @@ pnpm install
 pnpm dev
 ```
 
-Open http://localhost:3000.
+Open http://localhost:3000. The site root is the landing page; the
+workspace itself is served at http://localhost:3000/workspace.
 
 ## Design with an MCP client
 

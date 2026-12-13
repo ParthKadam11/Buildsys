@@ -33,6 +33,7 @@ import {
   TextField, ToolbarButton, TooltipPopup, TooltipPortal, TooltipPositioner, TooltipProvider,
   TooltipRoot, TooltipTrigger, TabsIndicator, TabsList, TabsPanel, TabsRoot, TabsTab,
 } from "../../components/ui/primitives";
+import { BrandMark } from "../../components/brand/BrandMark";
 import { notify } from "../../components/ui/toasts";
 import { applyTheme, getServerThemeSnapshot, getThemeSnapshot, subscribeTheme } from "../../lib/theme";
 import { getServerSoundSnapshot, getSoundSnapshot, isSoundKind, playSound, setSoundEnabled, subscribeSound } from "../../lib/sound";
@@ -847,7 +848,7 @@ export default function Workspace() {
                   <WhatHappenedStatus announcement={whatHappened.announcement} />
                   <div className="canvas-topbar">
                     <div className="canvas-topbar-group brand-group">
-                      <span className="brand-mark" aria-hidden="true"><Workflow size={20} /></span>
+                      <span className="brand-mark" aria-hidden="true"><BrandMark size={20} /></span>
                       <span className="brand-name">Buildsys</span>
                                   {saveStatus === "error" ? (
                         <span className="save-error-text">
