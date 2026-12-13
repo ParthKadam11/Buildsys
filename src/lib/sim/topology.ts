@@ -407,11 +407,15 @@ export function buildTopology(document: WorkspaceDocument, options: TopologyOpti
 
     if (kind === "client") {
       if (typeof bs.rps !== "number") config.rps = perClientRps;
-      if (typeof cfg.traffic === "string" && TRAFFIC_PATTERNS.has(cfg.traffic)) {
-        config.traffic = cfg.traffic as NodeConfig["traffic"];
-      }
-      if (typeof cfg.trafficPeriodS === "number" && cfg.trafficPeriodS > 0) config.trafficPeriodS = cfg.trafficPeriodS;
-      if (typeof cfg.burstSize === "number" && cfg.burstSize >= 1) config.burstSize = Math.round(cfg.burstSize);
+      // Inspector traffic fields win; carried lesson config (bs) is the
+      // fallback so a lesson's pattern survives the document round-trip
+      // instead of silently reverting to the preset steady pattern.
+      const traffic = (typeof cfg.traffic === "string" ? cfg.traffic : bs.traffic) as NodeConfig["traffic"] | undefined;
+      if (traffic && TRAFFIC_PATTERNS.has(traffic)) config.traffic = traffic;
+      const periodS = typeof cfg.trafficPeriodS === "number" ? cfg.trafficPeriodS : typeof bs.trafficPeriodS === "number" ? bs.trafficPeriodS : undefined;
+      if (periodS !== undefined && periodS > 0) config.trafficPeriodS = periodS;
+      const burstSize = typeof cfg.burstSize === "number" ? cfg.burstSize : typeof bs.burstSize === "number" ? bs.burstSize : undefined;
+      if (burstSize !== undefined && burstSize >= 1) config.burstSize = Math.round(burstSize);
     }
     // Per-node knobs (upstream Inspector) win over the global run options;
     // both lose to an explicit inspector value, and the global fallback
