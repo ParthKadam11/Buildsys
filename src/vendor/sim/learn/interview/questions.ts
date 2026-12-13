@@ -1,4 +1,4 @@
-import { AI_QUESTIONS, PRODUCT_QUESTIONS } from './appliedAi';
+import { PRODUCT_QUESTIONS } from './appliedAi';
 import { CHAT_APP } from './chatApp';
 import { HOTEL_RESERVATION } from './hotelReservation';
 import { MESSAGE_QUEUE } from './messageQueue';
@@ -18,9 +18,11 @@ import { VIDEO_STREAMING } from './videoStreaming';
  * Archflow patch: ONE path, no tabs. The classic foundations come first
  * (slots, queues, caches - the vocabulary every later lesson spends), then
  * whole-product applied-AI exercises (ids `ai-p*` - products first, the
- * way Foundations teaches), then the applied-AI quiz chapter (ids `ai-*`
- * mechanics experiments, in prerequisite order). The picker renders a
- * chapter heading where each group begins.
+ * way Foundations teaches). The single-mechanism mechanics lessons were
+ * removed from the course (they read as quizzes next to the products);
+ * their definitions remain in appliedAi.ts as the step library the
+ * product exercises compose from, still covered by the lesson harness.
+ * The picker renders a chapter heading where each group begins.
  */
 export const QUESTIONS: readonly Question[] = [
   SCALE_FROM_ZERO,
@@ -34,7 +36,6 @@ export const QUESTIONS: readonly Question[] = [
   MESSAGE_QUEUE,
   HOTEL_RESERVATION,
   ...PRODUCT_QUESTIONS,
-  ...AI_QUESTIONS,
 ];
 
 export function questionById(id: string | null | undefined): Question | undefined {

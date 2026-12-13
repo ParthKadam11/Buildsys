@@ -1,19 +1,19 @@
 # Applied AI learning path - draft for review
 
-> **Status: REVISED and implemented (25 lessons).** The 29-lesson draft
-> below was cut to 15 interactive mechanics lessons (calculation-quiz
-> lessons dropped or merged into the lesson that makes them tangible;
-> see the merged compositions in `appliedAi.ts`). A later extension
-> added 10 whole-product exercises ahead of the mechanics lessons in
-> their own picker chapter, "Applied AI products" (doc Q&A copilot,
-> coding assistant, moderation pipeline, search index, support agent,
-> photo-sharing backend, realtime chat, rate-limited public API,
-> job-processing platform, data platform) - the applied-AI counterparts
-> of the ten Foundations product builds, collectively placing every
-> component kind in the library. Course order is Foundations, then
-> Applied AI products, then the Applied AI quiz chapter. Lessons live
-> in the single unified Learn list - no separate tab. This document
-> remains the design record; `appliedAi.ts` is canonical.
+> **Status: REVISED and implemented (10 applied-AI lessons).** The
+> 29-lesson draft below was first cut to 15 interactive mechanics
+> lessons, then 10 whole-product exercises were added (doc Q&A
+> copilot, coding assistant, moderation pipeline, search index,
+> support agent, photo-sharing backend, realtime chat, rate-limited
+> public API, job-processing platform, data platform) - the applied-AI
+> counterparts of the ten Foundations product builds, collectively
+> placing every component kind in the library. The 15 mechanics
+> lessons were then removed from the course: read as quizzes next to
+> the products, they are retained in `appliedAi.ts` only as the step
+> library the product exercises compose from (still harness-tested).
+> Course order is Foundations (10), then Applied AI products (10).
+> Lessons live in the single unified Learn list - no separate tab.
+> This document remains the design record; `appliedAi.ts` is canonical.
 
 ## 1. Why not the vendored engine’s path
 
