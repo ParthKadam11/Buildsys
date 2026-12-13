@@ -65,12 +65,13 @@ pnpm build
   through `POST /api/simulate` with tally-exact totals and a named
   bottleneck - the numbers the live view approximates, measured.
 - **Follow the lessons.** The Lessons button opens one ordered path:
-  Foundations chapter (classic product builds), then the Applied AI
-  chapter (predict - break - measure experiments), then Applied AI
+  Foundations chapter (classic product builds), then Applied AI
   products (ten whole-product builds covering every component kind:
   doc Q&A, coding assistant, moderation, search indexing, support
   agent, photo sharing, realtime chat, public API, job platform and
-  the data platform capstone). Nothing is locked; jump anywhere.
+  the data platform capstone), then the Applied AI quiz chapter
+  (predict - break - measure mechanics experiments). Nothing is
+  locked; jump anywhere.
 - **Make it yours.** Dark/light themes, synthesized interface sound
   (mutable), resizable/collapsible panels with persisted layout, and a
   versioned workspace document saved to localStorage with a real save

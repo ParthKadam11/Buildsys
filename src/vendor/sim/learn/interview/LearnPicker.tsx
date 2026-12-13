@@ -52,7 +52,7 @@ export function LearnPicker({ open, onClose, onOpenQuestion }: LearnPickerProps)
   // Archflow patch: ONE ordered path (foundations, then the applied-AI
   // chapter marked by `ai-` ids) - no tabs to choose between. A beginner
   // reads top to bottom; anyone can still open any row directly.
-  const firstAi = QUESTIONS.findIndex((q) => q.id.startsWith('ai-'));
+  const firstAi = QUESTIONS.findIndex((q) => q.id.startsWith('ai-') && !q.id.startsWith('ai-p'));
   const firstProduct = QUESTIONS.findIndex((q) => q.id.startsWith('ai-p'));
 
   useEffect(() => {
@@ -144,14 +144,14 @@ export function LearnPicker({ open, onClose, onOpenQuestion }: LearnPickerProps)
                   )}
                   {i === firstAi && firstAi > 0 && (
                     <li className="lp-chapter" aria-hidden="true">
-                      <span className="lp-chapter-title">Applied AI</span>
+                      <span className="lp-chapter-title">Applied AI quiz</span>
                       <span className="lp-chapter-sub">Tokens, inference physics, retrieval, agents - experiment by experiment.</span>
                     </li>
                   )}
                   {i === firstProduct && firstProduct > 0 && (
                     <li className="lp-chapter" aria-hidden="true">
                       <span className="lp-chapter-title">Applied AI products</span>
-                      <span className="lp-chapter-sub">Whole products assembled from the pieces: doc Q&amp;A, coding assistants, moderation, search, agents.</span>
+                      <span className="lp-chapter-sub">Whole products assembled from the pieces: doc Q&amp;A, coding assistants, moderation, search, agents, photo sharing, chat, public APIs, data platforms.</span>
                     </li>
                   )}
                 <li

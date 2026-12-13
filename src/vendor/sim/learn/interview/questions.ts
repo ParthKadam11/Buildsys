@@ -17,9 +17,10 @@ import { VIDEO_STREAMING } from './videoStreaming';
  *
  * Archflow patch: ONE path, no tabs. The classic foundations come first
  * (slots, queues, caches - the vocabulary every later lesson spends), then
- * the applied-AI mechanics chapter (ids `ai-*`, in its own prerequisite
- * order), then whole-product applied-AI exercises (ids `ai-p*`). The
- * picker renders a chapter heading where each group begins.
+ * whole-product applied-AI exercises (ids `ai-p*` - products first, the
+ * way Foundations teaches), then the applied-AI quiz chapter (ids `ai-*`
+ * mechanics experiments, in prerequisite order). The picker renders a
+ * chapter heading where each group begins.
  */
 export const QUESTIONS: readonly Question[] = [
   SCALE_FROM_ZERO,
@@ -32,8 +33,8 @@ export const QUESTIONS: readonly Question[] = [
   PAYMENT_SYSTEM,
   MESSAGE_QUEUE,
   HOTEL_RESERVATION,
-  ...AI_QUESTIONS,
   ...PRODUCT_QUESTIONS,
+  ...AI_QUESTIONS,
 ];
 
 export function questionById(id: string | null | undefined): Question | undefined {
