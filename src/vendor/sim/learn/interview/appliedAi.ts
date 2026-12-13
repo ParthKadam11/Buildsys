@@ -2041,8 +2041,641 @@ const P5: Question = {
   ],
 };
 
+const P6: Question = {
+  id: 'ai-p6',
+  name: 'Design a photo-sharing backend',
+  blurb: 'Static files at the edge, hot data in cache, originals in object storage, metadata in the database - the classic media stack, assembled live.',
+  start: () =>
+    topo(
+      [
+        client_('c', 100),
+        node('svc', 'service', 'Application Server', { capacity: 64, serviceMs: 10 }),
+        node('db', 'db', 'Primary Database', { capacity: 32, serviceMs: 8 }),
+      ],
+      [edge('c', 'svc'), edge('svc', 'db')],
+    ),
+  steps: [
+    step({
+      id: 'cdn-front',
+      name: 'CDN in front',
+      banner: 'Most photo views are the same popular pictures. Put a CDN in front of everything.',
+      predict: {
+        ask: 'CDN hit share at this config ≈',
+        choices: ['About 8%', 'About 50%', 'Exactly 92%'],
+        answer: 1,
+      },
+      ring: 'cdn',
+      act: {
+        label: 'Insert CDN',
+        change: {
+          kind: 'build',
+          build: (t) => insertBetween(t, 'c', 'svc', node('cdn', 'cdn', 'Static CDN', { hitRate: 0.5 })),
+        },
+      },
+      watch: [{ when: [at({ of: 'hits', node: 'cdn' }, 0.4)], holdMs: 1000 }],
+      figs: [fig({ of: 'hits', node: 'cdn' }, 'cdn hit share', 'pct')],
+      facts: { hits: { probe: { of: 'hits', node: 'cdn' }, as: 'pct' } },
+      why: 'Hit share {hits}. Only misses pay the origin trip - edge caching is the cheapest capacity you will ever buy, and it is spent on the read side only.',
+    }),
+    step({
+      id: 'cache-hot-data',
+      name: 'Cache the hot data',
+      banner: 'Feeds and profiles are read far more than written. Cache between the CDN and the service.',
+      act: {
+        label: 'Insert session cache',
+        change: {
+          kind: 'build',
+          build: (t) => insertBetween(t, 'cdn', 'svc', node('cache', 'cache', 'Session Cache', { hitRate: 0.5 })),
+        },
+      },
+      watch: [{ when: [at({ of: 'hits', node: 'cache' }, 0.4)], holdMs: 1000 }],
+      figs: [fig({ of: 'hits', node: 'cache' }, 'cache hit share', 'pct')],
+      facts: { hits: { probe: { of: 'hits', node: 'cache' }, as: 'pct' } },
+      why: 'Cache hit share {hits} - most reads never reach the service or the database. Two cache layers multiply: misses at the edge still get a second chance here.',
+    }),
+    step({
+      id: 'search-tags',
+      name: 'Index the tags',
+      banner: 'Every upload and view feeds the search index: put a search index behind the service.',
+      act: {
+        label: 'Add search index',
+        change: {
+          kind: 'build',
+          build: (t) => insertBetween(t, 'svc', 'db', node('si', 'searchindex', 'Search Index', {})),
+        },
+      },
+      watch: [{ when: [at({ of: 'served', node: 'si' }, 15)], holdMs: 1000 }],
+      figs: [fig({ of: 'served', node: 'si' }, 'indexed/s', 'rate')],
+      facts: { served: { probe: { of: 'served', node: 'si' }, as: 'rate' } },
+      why: 'The index keeps up at {served}/s. Search freshness is a write-path budget: index writes compete with reads on the same service that serves the feed.',
+    }),
+    step({
+      id: 'originals-to-object-storage',
+      name: 'Originals to object storage',
+      banner: 'Original photos do not belong in the database. Append object storage behind the service.',
+      act: {
+        label: 'Add object storage',
+        change: {
+          kind: 'build',
+          build: (t) => insertBetween(t, 'si', 'db', node('os', 'objectstore', 'Object Storage', {})),
+        },
+      },
+      watch: [{ when: [at({ of: 'served', node: 'os' }, 15)], holdMs: 1000 }],
+      figs: [fig({ of: 'served', node: 'os' }, 'stored/s', 'rate')],
+      facts: { served: { probe: { of: 'served', node: 'os' }, as: 'rate' } },
+      why: 'Originals land in object storage at {served}/s while the database keeps only metadata. Blobs in the OLTP store are how a photo app becomes a database-shaped outage.',
+      whatIf: {
+        label: 'Crash the CDN',
+        node: 'cdn',
+        fault: 'crash',
+        watch: [{ when: [at({ of: 'failing' }, 0.5)], holdMs: 1000 }],
+        figs: [fig({ of: 'failing' }, 'failing share', 'pct')],
+        facts: { failing: { probe: { of: 'failing' }, as: 'pct' } },
+        say: 'Failing jumps to {failing}. Cache, search, storage and database are all healthy - the edge cache in front of them was the single point every request still walks through.',
+      },
+    }),
+  ],
+};
+
+const P7: Question = {
+  id: 'ai-p7',
+  name: 'Design a realtime chat backend',
+  blurb: 'Long-lived connections, fan-out delivery, an edge layer and a proxy in front of the core - the pieces a chat product is actually made of.',
+  start: () =>
+    topo(
+      [
+        client_('c', 50),
+        node('svc', 'service', 'Chat Core', { capacity: 64, serviceMs: 10 }),
+      ],
+      [edge('c', 'svc')],
+    ),
+  steps: [
+    step({
+      id: 'tap-the-traffic',
+      name: 'Tap the traffic',
+      banner: 'Before it scales, see it: put an observability tap in front of everything, sampling every trace.',
+      predict: {
+        ask: 'Traces sampled at 100% of 50/s ≈',
+        choices: ['5/s', '50/s', '500/s'],
+        answer: 1,
+      },
+      ring: 'obs',
+      act: {
+        label: 'Insert observability tap',
+        change: {
+          kind: 'build',
+          build: (t) => insertBetween(t, 'c', 'svc', node('obs', 'observability', 'Observability', { sampleRate: 1, overheadMs: 0 })),
+        },
+      },
+      watch: [{ when: [at(stat('obs', 'traceRate'), 40)], holdMs: 1000 }],
+      figs: [fig(stat('obs', 'traceRate'), 'traces/s', 'rate')],
+      facts: { traces: { probe: stat('obs', 'traceRate'), as: 'rate' } },
+      why: '{traces} traces/s at near-zero overhead. You cannot tune what you cannot see - the tap is in the design from day one, not bolted on after the first outage.',
+    }),
+    step({
+      id: 'edge-first',
+      name: 'Edge first',
+      banner: 'Most message handling happens near users: put the edge compute layer in front of the core.',
+      act: {
+        label: 'Insert edge compute',
+        change: {
+          kind: 'build',
+          build: (t) => insertBetween(t, 'obs', 'svc', node('edge', 'edgecompute', 'Edge Compute', {})),
+        },
+      },
+      watch: [{ when: [at({ of: 'served', node: 'edge' }, 30)], holdMs: 1000 }],
+      figs: [fig({ of: 'served', node: 'edge' }, 'handled/s', 'rate')],
+      facts: { served: { probe: { of: 'served', node: 'edge' }, as: 'rate' } },
+      why: 'The edge handles {served}/s locally. Presence, typing indicators and local fan-out live here; only durable history pays the trip to the core.',
+    }),
+    step({
+      id: 'hold-the-sockets',
+      name: 'Hold the sockets',
+      banner: 'Chat is held connections, not requests: put the websocket tier in front of the core.',
+      act: {
+        label: 'Insert websocket gateway',
+        change: {
+          kind: 'build',
+          build: (t) => insertBetween(t, 'edge', 'svc', node('ws', 'websocket', 'WebSocket Gateway', {})),
+        },
+      },
+      watch: [{ when: [at({ of: 'connections', node: 'ws' }, 40)], holdMs: 1000 }],
+      figs: [fig({ of: 'connections', node: 'ws' }, 'open connections', 'count')],
+      facts: { conns: { probe: { of: 'connections', node: 'ws' }, as: 'count' } },
+      why: '{conns} connections held open. The scarce resource changed from requests per second to connections held - capacity planning for chat is a socket budget, not a CPU budget.',
+    }),
+    step({
+      id: 'fan-out-delivery',
+      name: 'Fan out delivery',
+      banner: 'One send must reach every subscriber: put the pub/sub fan-out between sockets and core.',
+      act: {
+        label: 'Insert pub/sub',
+        change: {
+          kind: 'build',
+          build: (t) => insertBetween(t, 'ws', 'svc', node('ps', 'pubsub', 'Pub/Sub', {})),
+        },
+      },
+      watch: [{ when: [at({ of: 'served', node: 'ps' }, 20)], holdMs: 1000 }],
+      figs: [fig({ of: 'served', node: 'ps' }, 'delivered/s', 'rate')],
+      facts: { served: { probe: { of: 'served', node: 'ps' }, as: 'rate' } },
+      why: 'Fan-out delivers {served}/s. Delivery cost multiplies with subscribers per room, not with senders - that asymmetry is the whole scaling story of chat.',
+    }),
+    step({
+      id: 'proxy-the-core',
+      name: 'Proxy the core',
+      banner: 'Guard the core with a sidecar proxy: retries and outlier ejection live at the edge of the service, not inside it.',
+      act: {
+        label: 'Insert sidecar proxy',
+        change: {
+          kind: 'build',
+          build: (t) => insertBetween(t, 'ps', 'svc', node('sc', 'sidecar', 'Sidecar Proxy', {})),
+        },
+      },
+      watch: [{ when: [at({ of: 'served', node: 'sc' }, 20)], holdMs: 1000 }],
+      figs: [fig({ of: 'served', node: 'sc' }, 'proxied/s', 'rate')],
+      facts: { served: { probe: { of: 'served', node: 'sc' }, as: 'rate' } },
+      why: 'The proxy fronts {served}/s of core traffic. When the core starts failing, ejection and retries happen here - the chat core itself never learns it is being protected.',
+      whatIf: {
+        label: 'Crash the socket tier',
+        node: 'ws',
+        fault: 'crash',
+        watch: [{ when: [at({ of: 'failing' }, 0.5)], holdMs: 1000 }],
+        figs: [fig({ of: 'failing' }, 'failing share', 'pct')],
+        facts: { failing: { probe: { of: 'failing' }, as: 'pct' } },
+        say: 'Failing jumps to {failing}. Every tier behind the sockets is healthy - a realtime product is only as alive as its held connections.',
+      },
+    }),
+  ],
+};
+
+const P8: Question = {
+  id: 'ai-p8',
+  name: 'Design a rate-limited public API',
+  blurb: 'Regions, a token bucket, a load balancer, a breaker and an autoscaler in front of one service - the public API platform, layer by layer.',
+  start: () =>
+    topo(
+      [
+        client_('c', 200),
+        node('svc', 'service', 'Application Server', { capacity: 8, serviceMs: 10 }),
+      ],
+      [edge('c', 'svc')],
+    ),
+  steps: [
+    step({
+      id: 'route-by-region',
+      name: 'Route by region',
+      banner: 'Public traffic is global: put the region router in front so calls land near their users.',
+      predict: {
+        ask: 'Healthy regions behind the preset router ≈',
+        choices: ['1 of 1', 'All regions it knows', 'None - it only fails over'],
+        answer: 1,
+      },
+      ring: 'reg',
+      act: {
+        label: 'Insert region router',
+        change: {
+          kind: 'build',
+          build: (t) => insertBetween(t, 'c', 'svc', node('reg', 'region', 'Region Router', {})),
+        },
+      },
+      watch: [{ when: [at({ of: 'served', node: 'reg' }, 100)], holdMs: 1000 }],
+      figs: [fig({ of: 'served', node: 'reg' }, 'routed/s', 'rate')],
+      facts: { served: { probe: { of: 'served', node: 'reg' }, as: 'rate' } },
+      why: 'The router fronts {served}/s. Geography is a latency feature and an outage boundary - but on this canvas it is one region doing all the work until you give it more.',
+    }),
+    step({
+      id: 'bucket-the-abuse',
+      name: 'Bucket the abuse',
+      banner: 'One runaway client must not starve everyone: put a 100 rps token bucket behind the router.',
+      act: {
+        label: 'Insert rate limiter 100/s',
+        change: {
+          kind: 'build',
+          build: (t) => insertBetween(t, 'reg', 'svc', node('rl', 'ratelimiter', 'Rate Limiter', { rateLimitRps: 100, burst: 50 })),
+        },
+      },
+      watch: [{ when: [at({ of: 'refused', node: 'rl' }, 50)], holdMs: 1000 }],
+      figs: [fig({ of: 'refused', node: 'rl' }, 'refused/s', 'rate')],
+      facts: { refused: { probe: { of: 'refused', node: 'rl' }, as: 'rate' } },
+      why: 'About {refused}/s refused: offered load is 200/s, the bucket admits a 100/s sustained trickle plus bursts. A limiter does not make the system faster - it decides who gets in.',
+    }),
+    step({
+      id: 'raise-the-limit',
+      name: 'Raise the limit',
+      banner: 'The refused traffic was legitimate launch-day growth, not abuse. Raise the bucket to 2000/s.',
+      act: patchAct('Rate limit 2000/s', 'rl', { rateLimitRps: 2000 }),
+      watch: [{ when: [below({ of: 'refused', node: 'rl' }, 5)], holdMs: 1500 }],
+      figs: [fig({ of: 'refused', node: 'rl' }, 'refused/s', 'rate')],
+      facts: { refused: { probe: { of: 'refused', node: 'rl' }, as: 'rate' } },
+      why: 'Refusals fall to {refused}/s. Limits are product decisions wearing config clothes: too tight and you turn away your launch, too loose and the limit protects nobody.',
+    }),
+    step({
+      id: 'balance-the-fleet',
+      name: 'Balance the fleet',
+      banner: 'One service instance is a single point of queueing: put the load balancer in front of it.',
+      act: {
+        label: 'Insert load balancer',
+        change: {
+          kind: 'build',
+          build: (t) => insertBetween(t, 'rl', 'svc', node('lb', 'lb', 'Load Balancer', {})),
+        },
+      },
+      watch: [{ when: [at({ of: 'served', node: 'lb' }, 150)], holdMs: 1000 }],
+      figs: [fig({ of: 'served', node: 'lb' }, 'balanced/s', 'rate')],
+      facts: { served: { probe: { of: 'served', node: 'lb' }, as: 'rate' } },
+      why: 'The balancer spreads {served}/s across the fleet and skips crashed backends when alternatives exist - the health-check behaviour that makes one dead instance a non-event.',
+    }),
+    step({
+      id: 'break-the-circuit',
+      name: 'Break the circuit',
+      banner: 'When the service dies, fail fast instead of piling timeouts on clients: put a breaker in front of it.',
+      act: {
+        label: 'Insert circuit breaker',
+        change: {
+          kind: 'build',
+          build: (t) => insertBetween(t, 'lb', 'svc', node('brk', 'breaker', 'Circuit Breaker', {})),
+        },
+      },
+      watch: [{ when: [below({ of: 'breakerOpen', node: 'brk' }, 0.5)], holdMs: 800 }],
+      figs: [fig({ of: 'breakerOpen', node: 'brk' }, 'circuit open', 'count')],
+      facts: { trips: { probe: { of: 'breakerOpen', node: 'brk' }, as: 'count' } },
+      why: 'Circuit closed and calm at {trips} trips. The breaker earns its keep in the next ten seconds - try the what-if.',
+      whatIf: {
+        label: 'Crash the service',
+        node: 'svc',
+        fault: 'crash',
+        watch: [{ when: [at({ of: 'breakerOpen', node: 'brk' }, 1)], holdMs: 1000 }],
+        figs: [fig({ of: 'breakerOpen', node: 'brk' }, 'circuit open', 'count')],
+        facts: { open: { probe: { of: 'breakerOpen', node: 'brk' }, as: 'count' } },
+        say: 'The circuit opens ({open}) and calls now fail fast instead of stacking timeouts. Clients get a fast no; the dead service gets room to recover.',
+      },
+    }),
+    step({
+      id: 'floor-the-load',
+      name: 'Floor the load',
+      banner: 'Launch traffic at 1200/s against one small instance: watch it pin.',
+      act: patchAct('Offer 1200 a second', 'c', { rps: 1200 }),
+      watch: [{ when: [at({ of: 'busy', node: 'svc' }, 0.9)], holdMs: 1000 }],
+      figs: [fig({ of: 'busy', node: 'svc' }, 'service busy', 'pct')],
+      facts: { busy: { probe: { of: 'busy', node: 'svc' }, as: 'pct' } },
+      why: 'The service is {busy} busy and the queue does the talking now. Everything upstream of it - router, limiter, balancer, breaker - is healthy and irrelevant to this number.',
+    }),
+    step({
+      id: 'autoscaler-answers',
+      name: 'Let it scale',
+      banner: 'Beside the service (never in front of it), an autoscaler watches utilisation and steps the fleet up.',
+      act: {
+        label: 'Add autoscaler beside service',
+        change: {
+          kind: 'build',
+          build: (t) =>
+            layoutTopology({
+              ...t,
+              nodes: [...t.nodes, node('as', 'autoscaler', 'Autoscaler', { targetUtil: 0.7, cooldownMs: 1000, warmupMs: 3000 })],
+              edges: [...t.edges, edge('as', 'svc')],
+            }),
+        },
+      },
+      watch: [{ when: [at({ of: 'running', node: 'svc' }, 2)], holdMs: 1000 }],
+      figs: [fig({ of: 'running', node: 'svc' }, 'instances', 'count')],
+      facts: { running: { probe: { of: 'running', node: 'svc' }, as: 'count' } },
+      why: 'The fleet steps up to {running} instances after warm-up. The lag is the lesson: scaling answers in seconds-to-minutes, while the spike arrives in milliseconds - headroom is what covers the gap.',
+    }),
+  ],
+};
+
+const P9: Question = {
+  id: 'ai-p9',
+  name: 'Design a job-processing platform',
+  blurb: 'Shedding, bulkheading, retrying and transcoding - the platform that turns uploads into finished work without dropping the honest failures.',
+  start: () =>
+    topo(
+      [
+        client_('c', 20),
+        node('ls', 'loadshedder', 'Load Shedder', {}),
+        node('q', 'queue', 'Job Queue', { queueLimit: 5000 }),
+        node('w', 'worker', 'Chunk Worker', { capacity: 4, serviceMs: 50 }),
+        node('sink', 'service', 'Done Service', { capacity: 64, serviceMs: 5 }),
+      ],
+      [edge('c', 'ls'), edge('ls', 'q'), edge('q', 'w'), edge('w', 'sink')],
+    ),
+  steps: [
+    step({
+      id: 'jobs-pile-up',
+      name: 'Jobs pile up',
+      banner: 'Media jobs arrive at 20/s; each takes the worker 400ms after a format change. Watch the queue.',
+      predict: {
+        ask: 'Slow each job to 400ms: what happens to the queue?',
+        choices: ['Nothing - workers catch up', 'It grows without bound', 'Clients time out'],
+        answer: 1,
+      },
+      act: patchAct('Jobs take 400ms', 'w', { serviceMs: 400 }),
+      watch: [{ when: [at({ of: 'waiting', node: 'q' }, 40)], holdMs: 1000 }],
+      figs: [fig({ of: 'waiting', node: 'q' }, 'jobs waiting', 'count')],
+      facts: { waiting: { probe: { of: 'waiting', node: 'q' }, as: 'count', peak: true } },
+      why: 'The queue peaks at {waiting} waiting. The load shedder at the door protects the system from collapse, but honest backlog still has to drain somewhere - that somewhere is worker capacity.',
+    }),
+    step({
+      id: 'bulkhead-the-workers',
+      name: 'Bulkhead the workers',
+      banner: 'One slow job class must not starve the rest: put a bulkhead pool in front of the workers.',
+      ring: 'bh',
+      act: {
+        label: 'Insert bulkhead pool',
+        change: {
+          kind: 'build',
+          build: (t) => insertBetween(t, 'ls', 'q', node('bh', 'bulkhead', 'Bulkhead', { capacity: 16 })),
+        },
+      },
+      watch: [{ when: [at({ of: 'served', node: 'bh' }, 5)], holdMs: 1000 }],
+      figs: [
+        fig({ of: 'waiting', node: 'q' }, 'jobs waiting', 'count'),
+        fig({ of: 'served', node: 'bh' }, 'admitted/s', 'rate'),
+      ],
+      facts: { admitted: { probe: { of: 'served', node: 'bh' }, as: 'rate' } },
+      why: 'The bulkhead admits {admitted}/s into a bounded pool. One slow job class can now saturate its own pool without starving the platform - that isolation is the entire point of the bulkhead pattern.',
+    }),
+    step({
+      id: 'drain-and-retry',
+      name: 'Retry what fails',
+      banner: 'Scale the workers back up and route finished work through a retry queue into the transcoders.',
+      act: {
+        label: 'Workers 16 slots + retry path',
+        change: {
+          kind: 'build',
+          build: (t) => {
+            const scaled = {
+              ...t,
+              nodes: t.nodes.map((n) => (n.id === 'w' ? { ...n, config: { ...n.config, capacity: 16 } } : n)),
+            };
+            const withRetry = insertBetween(scaled, 'w', 'sink', node('rq', 'retryqueue', 'Retry Queue', {}));
+            return insertBetween(withRetry, 'rq', 'sink', node('tc', 'transcoder', 'Transcoder', { capacity: 16, serviceMs: 200 }));
+          },
+        },
+      },
+      watch: [{ when: [below({ of: 'waiting', node: 'q' }, 5)], holdMs: 1500 }],
+      figs: [fig({ of: 'waiting', node: 'q' }, 'jobs waiting', 'count')],
+      facts: { waiting: { probe: { of: 'waiting', node: 'q' }, as: 'count' } },
+      why: 'Waiting drains to {waiting} through bulkhead, workers, retry queue and transcoders in series. Each stage here is a place work can wait safely instead of failing - that is the whole platform.',
+      whatIf: {
+        label: 'Crash the workers',
+        node: 'w',
+        fault: 'crash',
+        watch: [{ when: [at(stat('w', 'errorRate'), 0.9)], holdMs: 1000 }],
+        figs: [fig(stat('w', 'errorRate'), 'worker error rate', 'pct')],
+        facts: { err: { probe: stat('w', 'errorRate'), as: 'pct' } },
+        say: 'Worker error rate hits {err}: jobs drain into a dead stage and vanish from the queue\u2019s calm surface. The retry path cannot retry what never arrives.',
+      },
+    }),
+  ],
+};
+
+const P10: Question = {
+  id: 'ai-p10',
+  name: 'Design the data platform',
+  blurb: 'The capstone build: events in, streams and lambdas, privacy at the edge, every store behind one service, a training loop and a schedule - the whole catalogue in one design.',
+  start: () =>
+    topo(
+      [
+        client_('c', 100),
+        node('svc', 'service', 'Core Service', { capacity: 64, serviceMs: 10 }),
+        node('db', 'db', 'Primary Database', { capacity: 32, serviceMs: 8 }),
+      ],
+      [edge('c', 'svc'), edge('svc', 'db')],
+    ),
+  steps: [
+    step({
+      id: 'lambda-first-touch',
+      name: 'Lambda first touch',
+      banner: 'Lightweight transforms (auth checks, shaping) belong in functions, not the core: insert a lambda stage in front.',
+      act: {
+        label: 'Insert function stage',
+        change: {
+          kind: 'build',
+          build: (t) => insertBetween(t, 'c', 'svc', node('fn', 'lambda', 'Function', {})),
+        },
+      },
+      watch: [{ when: [at({ of: 'served', node: 'fn' }, 50)], holdMs: 1000 }],
+      figs: [fig({ of: 'served', node: 'fn' }, 'invoked/s', 'rate')],
+      facts: { served: { probe: { of: 'served', node: 'fn' }, as: 'rate' } },
+      why: 'The function stage fronts {served}/s. Cold starts are its price: watch the cold share in the drawer when traffic idles between bursts.',
+    }),
+    step({
+      id: 'events-in',
+      name: 'Events in',
+      banner: 'User actions are events first, queries second: put a stream broker at the door.',
+      act: {
+        label: 'Insert stream broker',
+        change: {
+          kind: 'build',
+          build: (t) => insertBetween(t, 'c', 'fn', node('brk', 'streambroker', 'Event Stream', {})),
+        },
+      },
+      watch: [{ when: [at({ of: 'served', node: 'brk' }, 50)], holdMs: 1000 }],
+      figs: [fig({ of: 'served', node: 'brk' }, 'delivered/s', 'rate')],
+      facts: { served: { probe: { of: 'served', node: 'brk' }, as: 'rate' } },
+      why: 'The stream delivers {served}/s into the function stage. Retention is the budget: lag past retention drops history, so consumer speed is a correctness property here, not a performance nicety.',
+    }),
+    step({
+      id: 'privacy-first',
+      name: 'Privacy first',
+      banner: 'Personal data enters here: redact before anything downstream can store it.',
+      act: {
+        label: 'Insert PII redaction',
+        change: {
+          kind: 'build',
+          build: (t) => insertBetween(t, 'brk', 'fn', node('red', 'redactor', 'PII Redaction', {})),
+        },
+      },
+      watch: [{ when: [at(stat('red', 'redactedRate'), 50)], holdMs: 1000 }],
+      figs: [fig(stat('red', 'redactedRate'), 'redacted/s', 'rate')],
+      facts: { redacted: { probe: stat('red', 'redactedRate'), as: 'rate' } },
+      why: '{redacted}/s scanned and redacted at the boundary. Privacy placed after storage is archaeology; placed at the door it is architecture.',
+    }),
+    step({
+      id: 'durable-writes',
+      name: 'Durable writes',
+      banner: 'Writes the caller was told are safe must survive a crash: buffer them through write-behind before the database.',
+      act: {
+        label: 'Insert write-behind cache',
+        change: {
+          kind: 'build',
+          build: (t) => insertBetween(t, 'svc', 'db', node('wb', 'writebehind', 'Write-Behind Cache', {})),
+        },
+      },
+      watch: [{ when: [at({ of: 'served', node: 'wb' }, 20)], holdMs: 1000 }],
+      figs: [fig({ of: 'served', node: 'wb' }, 'acked/s', 'rate')],
+      facts: { served: { probe: { of: 'served', node: 'wb' }, as: 'rate' } },
+      why: 'Writes ack at {served}/s through the buffer. The population at risk is the dirty set between ack and flush - durability is a window you size, not a switch you flip.',
+    }),
+    step({
+      id: 'reads-at-scale',
+      name: 'Reads at scale',
+      banner: 'Reads dwarf writes: fan reads out to a replica set beside the primary.',
+      act: {
+        label: 'Add read replicas',
+        change: {
+          kind: 'build',
+          build: (t) => appendAfter(t, 'svc', [node('rep', 'replica', 'Read Replicas', {})]),
+        },
+      },
+      watch: [{ when: [at({ of: 'served', node: 'rep' }, 20)], holdMs: 1000 }],
+      figs: [fig({ of: 'served', node: 'rep' }, 'reads/s', 'rate')],
+      facts: { served: { probe: { of: 'served', node: 'rep' }, as: 'rate' } },
+      why: 'Replicas carry {served}/s of reads. Their price is lag: a read can trail the last confirmed write, and that stale window is a product decision, not a bug.',
+    }),
+    step({
+      id: 'shard-the-writes',
+      name: 'Shard the writes',
+      banner: 'Writes outgrow one primary: shard them by key behind the service.',
+      act: {
+        label: 'Add sharded store',
+        change: {
+          kind: 'build',
+          build: (t) => appendAfter(t, 'svc', [node('sh', 'shard', 'Sharded Store', {})]),
+        },
+      },
+      watch: [{ when: [at({ of: 'served', node: 'sh' }, 20)], holdMs: 1000 }],
+      figs: [fig({ of: 'served', node: 'sh' }, 'writes/s', 'rate')],
+      facts: { served: { probe: { of: 'served', node: 'sh' }, as: 'rate' } },
+      why: 'The shard set absorbs {served}/s. Sharding buys write scale with routing complexity - and a hot key turns one shard into the whole bottleneck while the rest idle.',
+    }),
+    step({
+      id: 'metrics-and-graphs',
+      name: 'Metrics and graphs',
+      banner: 'Telemetry and relationships are stores too: append the time-series and graph databases beside the service.',
+      act: {
+        label: 'Add timeseries + graph stores',
+        change: {
+          kind: 'build',
+          build: (t) => appendAfter(t, 'svc', [node('ts', 'timeseriesdb', 'Metrics Store', {}), node('grf', 'graphdb', 'Graph Store', {})]),
+        },
+      },
+      watch: [
+        { when: [at({ of: 'served', node: 'ts' }, 10)] },
+        { when: [at({ of: 'served', node: 'grf' }, 10)] },
+      ],
+      figs: [
+        fig({ of: 'served', node: 'ts' }, 'points/s', 'rate'),
+        fig({ of: 'served', node: 'grf' }, 'queries/s', 'rate'),
+      ],
+      facts: {
+        ts: { probe: { of: 'served', node: 'ts' }, as: 'rate' },
+        grf: { probe: { of: 'served', node: 'grf' }, as: 'rate' },
+      },
+      why: 'Metrics ingest at {ts}/s and graph queries at {grf}/s behind the same service. Workload shape picks the store: appends, traversals and documents are different physics, so they live in different engines.',
+    }),
+    step({
+      id: 'cold-archive',
+      name: 'Cold archive',
+      banner: 'Old data stops earning its SSD rent: append cold storage for restores and archives.',
+      act: {
+        label: 'Add cold storage',
+        change: {
+          kind: 'build',
+          build: (t) => appendAfter(t, 'svc', [node('cold', 'coldstorage', 'Cold Storage', {})]),
+        },
+      },
+      watch: [{ when: [at({ of: 'served', node: 'cold' }, 1)], holdMs: 1000 }],
+      figs: [fig({ of: 'served', node: 'cold' }, 'restores/s', 'rate')],
+      facts: { served: { probe: { of: 'served', node: 'cold' }, as: 'rate' } },
+      why: 'Restores complete at {served}/s - slow on purpose. Tiering is an access-pattern bet: pay restore latency later to stop paying SSD prices now.',
+    }),
+    step({
+      id: 'train-on-it',
+      name: 'Train on it',
+      banner: 'The platform learns from its own exhaust: append a job queue and fine-tuning behind the service.',
+      act: {
+        label: 'Add training loop',
+        change: {
+          kind: 'build',
+          build: (t) =>
+            appendAfter(t, 'svc', [
+              node('tq', 'queue', 'Training Queue', { queueLimit: 5000 }),
+              node('ft', 'finetune', 'Fine-Tuning', {}),
+            ]),
+        },
+      },
+      watch: [{ when: [at(stat('ft', 'inFlight'), 1)], holdMs: 1000 }],
+      figs: [fig(stat('ft', 'inFlight'), 'training jobs', 'count')],
+      facts: { jobs: { probe: stat('ft', 'inFlight'), as: 'count' } },
+      why: '{jobs} training job(s) running off the live path. Training is a batch tenant: it must never compete with serving for the same machines at the same instant.',
+    }),
+    step({
+      id: 'schedule-the-rest',
+      name: 'Schedule the rest',
+      banner: 'Finally, the clock: a cron trigger feeds the stream on a schedule, no client required.',
+      act: {
+        label: 'Add scheduled ingest',
+        change: {
+          kind: 'build',
+          build: (t) =>
+            layoutTopology({
+              ...t,
+              nodes: [...t.nodes, node('cron', 'cron', 'Scheduled Ingest', { intervalMs: 3000, burstSize: 50 })],
+              edges: [...t.edges, edge('cron', 'brk')],
+            }),
+        },
+      },
+      watch: [{ when: [at(stat('cron', 'batchEmitted'), 1)], holdMs: 500 }],
+      figs: [fig(stat('cron', 'batchEmitted'), 'batches emitted', 'count')],
+      facts: { batches: { probe: stat('cron', 'batchEmitted'), as: 'count' } },
+      why: '{batches} batches emitted into the stream. Every stage in this design has a driver - clients, consumers, trainers, and now the clock. That is the whole catalogue, wired as one product.',
+      whatIf: {
+        label: 'Crash the event stream',
+        node: 'brk',
+        fault: 'crash',
+        watch: [{ when: [at({ of: 'failing' }, 0.5)], holdMs: 1000 }],
+        figs: [fig({ of: 'failing' }, 'failing share', 'pct')],
+        facts: { failing: { probe: { of: 'failing' }, as: 'pct' } },
+        say: 'Failing jumps to {failing}. Ten stages of platform behind one stream - and the stream is the front door every request still has to walk through.',
+      },
+    }),
+  ],
+};
+
 /** Product exercises: whole applied-AI products, after the mechanics path. */
-export const PRODUCT_QUESTIONS: readonly Question[] = [P1, P2, P3, P4, P5];
+export const PRODUCT_QUESTIONS: readonly Question[] = [P1, P2, P3, P4, P5, P6, P7, P8, P9, P10];
 
 /** The applied-AI path: 15 interactive lessons, in course order. */
 export const AI_QUESTIONS: readonly Question[] = [

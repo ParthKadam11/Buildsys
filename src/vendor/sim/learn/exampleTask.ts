@@ -178,7 +178,10 @@ export type StatField =
   | 'queued'
   // Archflow patch: per-node error share (the generic NodeStats field),
   // for product-exercise what-ifs that watch a stage start failing.
-  | 'errorRate';
+  | 'errorRate'
+  // Archflow patch: cumulative cron batches emitted, for the data-platform
+  // exercise's scheduled-ingest step.
+  | 'batchEmitted';
 
 /** A probe's value compared to a bound. Both bounds may be given. */
 export interface Cond {

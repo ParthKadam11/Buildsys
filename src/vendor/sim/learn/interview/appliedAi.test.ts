@@ -120,6 +120,29 @@ describe('applied AI learning path', () => {
   }
 });
 
+describe('product exercises coverage', () => {
+  it('collectively place every component kind in the library', () => {
+    const used = new Set<string>();
+    for (const q of PRODUCT_QUESTIONS) {
+      for (const n of q.start().nodes) used.add(n.kind);
+      const atLast = designAt(q, q.steps.length - 1);
+      const lastAct = q.steps[q.steps.length - 1]?.act;
+      const finalTopo = lastAct ? applyChange(atLast, lastAct.change) : atLast;
+      for (const n of finalTopo.nodes) used.add(n.kind);
+    }
+    const ALL_KINDS = [
+      'client', 'lb', 'service', 'cache', 'db', 'queue', 'worker', 'autoscaler', 'region',
+      'cdn', 'ratelimiter', 'breaker', 'replica', 'shard', 'objectstore', 'searchindex',
+      'timeseriesdb', 'graphdb', 'coldstorage', 'vectordb', 'streambroker', 'pubsub',
+      'websocket', 'apigateway', 'sidecar', 'lambda', 'cron', 'bulkhead', 'retryqueue',
+      'transcoder', 'edgecompute', 'writebehind', 'loadshedder', 'observability', 'evals',
+      'guardrail', 'redactor', 'inference', 'embedding', 'retriever', 'reranker',
+      'reviewqueue', 'finetune',
+    ];
+    expect(ALL_KINDS.filter((k) => !used.has(k))).toEqual([]);
+  });
+});
+
 describe('foundations learning path', () => {
   for (const q of QUESTIONS.filter((x) => !x.id.startsWith('ai-'))) {
     it(`ticks every step: ${q.id} ${q.name} [seed 42]`, () => {

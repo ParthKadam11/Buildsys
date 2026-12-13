@@ -7,8 +7,8 @@ components from the library onto an infinite canvas, wire them together,
 tune typed configuration in the inspector, and watch a real simulation
 engine answer with measured numbers - latency percentiles, queues,
 throughput, failures - instead of opinions. Every component carries
-short learning notes, and 30 guided lessons (10 classic system-design
-questions, 15 applied-AI experiments and 5 whole-product applied-AI
+short learning notes, and 35 guided lessons (10 classic system-design
+questions, 15 applied-AI experiments and 10 whole-product applied-AI
 builds) teach by making you predict,
 break, and measure.
 
@@ -67,9 +67,10 @@ pnpm build
 - **Follow the lessons.** The Lessons button opens one ordered path:
   Foundations chapter (classic product builds), then the Applied AI
   chapter (predict - break - measure experiments), then Applied AI
-  products (whole-product builds: doc Q&A, coding assistant,
-  moderation, search indexing, support agent). Nothing is locked;
-  jump anywhere.
+  products (ten whole-product builds covering every component kind:
+  doc Q&A, coding assistant, moderation, search indexing, support
+  agent, photo sharing, realtime chat, public API, job platform and
+  the data platform capstone). Nothing is locked; jump anywhere.
 - **Make it yours.** Dark/light themes, synthesized interface sound
   (mutable), resizable/collapsible panels with persisted layout, and a
   versioned workspace document saved to localStorage with a real save
