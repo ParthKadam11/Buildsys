@@ -5,8 +5,8 @@ import {
   ArrowUp,
   Bot,
   Check,
+  Copy,
   Database,
-  Link2,
   Monitor,
   Plus,
   Server,
@@ -42,7 +42,7 @@ const AGENTS = [
 function AgentMark({ tone, d }: { tone: string; d: string }) {
   return (
     <span className="landing-mcp-agentmark" data-agent={tone} aria-hidden="true">
-      <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true">
         <path d={d} />
       </svg>
     </span>
@@ -75,6 +75,37 @@ function TileHead({ step, title }: { step: string; title: string }) {
 export default function McpSection() {
   const sectionRef = useRef<HTMLElement>(null);
   const [inView, setInView] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const copiedTimer = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copiedTimer.current) window.clearTimeout(copiedTimer.current);
+    };
+  }, []);
+
+  const copyMcpLink = async () => {
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error("Clipboard unavailable");
+      await navigator.clipboard.writeText(MCP_URL);
+    } catch {
+      const textarea = document.createElement("textarea");
+      textarea.value = MCP_URL;
+      textarea.style.position = "fixed";
+      textarea.style.opacity = "0";
+      document.body.appendChild(textarea);
+      textarea.select();
+      try {
+        document.execCommand("copy");
+      } catch {
+        /* clipboard unavailable: nothing to copy with */
+      }
+      textarea.remove();
+    }
+    setCopied(true);
+    if (copiedTimer.current) window.clearTimeout(copiedTimer.current);
+    copiedTimer.current = window.setTimeout(() => setCopied(false), 1600);
+  };
 
   useEffect(() => {
     const el = sectionRef.current;
@@ -118,13 +149,27 @@ export default function McpSection() {
               {AGENTS.map((agent) => (
                 <AgentMark key={agent.tone} tone={agent.tone} d={agent.d} />
               ))}
-              <Plus size={18} aria-hidden="true" className="landing-mcp-agentmore" />
+              <span className="landing-mcp-agentmore" aria-hidden="true">
+                <Plus size={16} />
+              </span>
             </div>
             <p className="landing-mcp-linkpill">
-              <Link2 size={15} aria-hidden="true" />
               <span>{MCP_URL}</span>
-              <span className="landing-mcp-endpoint-state">
-                <Check size={13} aria-hidden="true" /> Connected
+              <button
+                type="button"
+                className="landing-mcp-copybtn"
+                onClick={copyMcpLink}
+                aria-label="Copy MCP link"
+                title="Copy MCP link"
+                data-copied={copied || undefined}
+              >
+                <span key={copied ? "check" : "copy"} className="landing-mcp-copyicon" aria-hidden="true">
+                  {copied ? <Check size={14} /> : <Copy size={14} />}
+                </span>
+                {copied ? "Copied" : "Copy"}
+              </button>
+              <span className="landing-sr-only" role="status">
+                {copied ? "MCP link copied" : ""}
               </span>
             </p>
           </article>
@@ -162,11 +207,6 @@ export default function McpSection() {
                 </span>
                 <div className="landing-mcp-agentbody">
                   <p className="landing-mcp-agentbubble">Building your checkout in Buildsys.</p>
-                  <div className="landing-mcp-toolcalls" aria-hidden="true">
-                    <code>create_design</code>
-                    <code>validate_design</code>
-                    <code>simulate_design</code>
-                  </div>
                 </div>
               </div>
               <div className="landing-mcp-composer" aria-hidden="true">
@@ -203,13 +243,15 @@ export default function McpSection() {
                 <span>Saved</span>
               </div>
               <div className="landing-mcp-return-flow" aria-hidden="true">
-                {RETURN_NODES.map((node) => (
-                  <span key={node.label} className="landing-mcp-return-point">
+                {RETURN_NODES.map((node, i) => (
+                  <div key={node.label} className="landing-mcp-return-step">
+                    {i > 0 ? <span className="landing-mcp-return-wire" /> : null}
                     <span className="landing-mcp-return-node">
                       <node.Icon size={14} />
+                      {node.label}
+                      <i />
                     </span>
-                    {node.label}
-                  </span>
+                  </div>
                 ))}
               </div>
               <p className="landing-mcp-return-meta">3 nodes · validated · simulated</p>
