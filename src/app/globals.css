@@ -2850,6 +2850,17 @@ kbd,
 .workspace-shell .library-category-title { margin-block-end: 6px; }
 .workspace-shell .library-item { padding: 6px 10px; gap: 12px; }
 .workspace-shell .library-item-name { line-height: 1.2; }
+/* Brand home link mirrors the landing navbar's brand (26px mark, 17px name). */
+.workspace-shell .brand-home {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-text-primary);
+  text-decoration: none;
+  transition: opacity var(--duration-quick) var(--ease-smooth-out);
+}
+.workspace-shell .brand-home:hover { opacity: 0.8; }
+.workspace-shell .brand-name { font-size: 1.0625rem; }
 /* Search matches the library rows' corner language (was a full pill). */
 .workspace-shell .search-input { border-radius: 10px; }
 

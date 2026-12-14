@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
+import Link from "next/link";
 import {
   Activity, Box, Cog, Copy, Database, Download, Gauge, GaugeCircle, Globe2, Keyboard,
   Ellipsis, GraduationCap, ListEnd, Loader2, Monitor, Moon, Network, PackageOpen, PanelBottom,
@@ -887,8 +888,10 @@ export default function Workspace() {
                   <WhatHappenedStatus announcement={whatHappened.announcement} />
                   <div className="canvas-topbar">
                     <div className="canvas-topbar-group brand-group">
-                      <span className="brand-mark" aria-hidden="true"><BrandMark size={20} /></span>
-                      <span className="brand-name">Buildsys</span>
+                      <Link href="/" className="brand-home" aria-label="Buildsys home">
+                        <span className="brand-mark" aria-hidden="true"><BrandMark size={26} /></span>
+                        <span className="brand-name">Buildsys</span>
+                      </Link>
                                   {saveStatus === "error" ? (
                         <span className="save-error-text">
                           {saveError} <button type="button" className="save-retry" onClick={() => setSaveNonce((n) => n + 1)}>Retry</button>
@@ -1004,6 +1007,7 @@ export default function Workspace() {
                     </div>
                   </div>
                     <div className="canvas-topbar-group">
+                      <Link href="/#docs" className="ui-button ui-button--ghost">Docs</Link>
                       <FindProblem
                         finding={finding}
                         onFindingChange={setFinding}
