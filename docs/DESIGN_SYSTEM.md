@@ -34,22 +34,6 @@ inspector right, activity dock bottom-center between them, zoom cluster inside
 the canvas bottom-right. Panels resize from their own edges and collapse; the
 canvas always keeps a usable minimum.
 
-On the `workspace` branch the shell adopts the landing page's ProductShot
-frame, flush with the viewport edge (no inset gap, no rounded corners, no
-outer border): a
-full-width header bar
-(brand / centred transport / actions), and the same three panels docked flush
-inside it (`.workspace-shell` overrides in `globals.css`) instead of floating
-over a full-bleed canvas. Panel sizes still drive `--lib-w` / `--insp-w` /
-`--dock-h`, and the canvas safe rect derives from them. The canvas host is
-inset to the visible column between the panels, the transport is borderless
-on the bar with plain tabular numbers. (No UI-scale zoom is applied: the
-vendor canvas pointer math assumes layout zoom 1, and CSS zoom on the shell
-made connects overshoot and drags miss.)
-Inspector and lesson form one right column: shared surface, square corners
-throughout, and one consistent downward shadow across the shell surfaces
-(the inspector casts it over the lesson seam; the lesson casts none).
-
 ## The design language, in one paragraph
 
 Buildsys looks like a professional instrument panel, not a marketing site: dark
@@ -155,7 +139,7 @@ line, 8px from the top, 12px side insets, equal height.
   examples, batch run), and a shortcuts button.
 
 **Floating panels:** library (left, 264px), inspector (right, 300px), bottom
-dock (192px, between-panels span only). Each resizes from its own embedded
+dock (256px, between-panels span only). Each resizes from its own embedded
 edge separator (drag; arrow keys with Shift for larger steps; double-click
 resets; sizes in `localStorage["buildsys.panel-sizes.v1"]` within per-panel
 min/max), collapses independently, and collapses to a pill when hidden. Side
@@ -322,10 +306,9 @@ and traffic-dot outcomes.
 ## Toasts and sound
 
 Toasts (`src/components/ui/toasts.tsx`, Sonner unstyled with our card) are
-deliberately quiet: 17rem wide, 1 visible at a time (a new toast replaces
-the showing one), top-center under the header, 8px rise + 150ms fade in,
-faster/shorter out, no swipe travel (swipe directions disabled).
-Auto-dismiss 3s (4s when it carries an action); every toast is temporary. Motion collapses
+deliberately quiet: 20rem wide, at most 2 visible, 8px rise + 150ms fade in,
+faster/shorter out, no swipe travel (swipe directions disabled). Auto-dismiss
+4s; error/action toasts persist until dismissed/acted on. Motion collapses
 under `prefers-reduced-motion` via the global rule.
 
 Interface sound (`src/lib/sound.ts`) is synthesized WebAudio blips - no audio
@@ -424,7 +407,6 @@ and inventoried here so upgrades can re-apply them deliberately:
 | `components/format.ts` | `healthOfLoad` caps at warn: load/saturation never paints danger alone, so every load-driven meter/dot/strip cell follows the same impact rule |
 | `components/glance.ts` | Distributed two-line layout with meter anchor |
 | `components/Minimap.css`, `TrafficDots.tsx`, `nodeVisuals.ts` | Neutral minimap marks; smaller traffic dots; larger instance-stack step |
-| `components/fit.ts` | `FIT_MAX` capped at 1.0 (Buildsys patch): fit never enlarges past natural size, so small diagrams don't billboard at 150% |
 | `speed.ts` | Copied verbatim from upstream (not a patch - a previously missing file) |
 | `learn/interview/session.ts` | Predict-only steps (no act button) auto-advance to watch once a guess is picked; without it the card strands in `do` forever |
 | `sim/behaviour-ai.ts` (reranker) | `meanMs` is a cumulative mean over completed jobs, not a 1s-window rate ratio (which reads 0 between completion cohorts and starves lesson holds) |
