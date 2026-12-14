@@ -2,31 +2,42 @@
 
 import { useEffect, useRef, useState } from "react";
 import {
-  BookOpen,
+  ArrowUp,
+  Asterisk,
   Bot,
   Check,
+  Code2,
   Database,
-  Hammer,
   Link2,
-  List,
   MessageSquare,
   Monitor,
-  Play,
+  MousePointer2,
+  Plus,
   Server,
-  ShieldCheck,
   Terminal,
 } from "lucide-react";
-import { MorphText } from "../../components/ui/morph-text";
 
 const MCP_URL = "https://mcp.buildsys.xyz";
-const HOSTS = ["Claude", "Cursor", "OpenCode", "Any MCP host"];
+
+const AGENTS = [
+  { label: "Claude", tone: "claude", Icon: Asterisk },
+  { label: "Cursor", tone: "cursor", Icon: MousePointer2 },
+  { label: "OpenCode", tone: "opencode", Icon: Code2 },
+  { label: "ChatGPT", tone: "chatgpt", Icon: MessageSquare },
+] as const;
+
+const RETURN_NODES = [
+  { label: "Client", Icon: Monitor },
+  { label: "Server", Icon: Server },
+  { label: "Database", Icon: Database },
+] as const;
 
 const TOOLS = [
-  { name: "list_components", Icon: List, desc: "list placeable components" },
-  { name: "get_component", Icon: BookOpen, desc: "one component in depth" },
-  { name: "create_design", Icon: Hammer, desc: "compose nodes and edges" },
-  { name: "validate_design", Icon: ShieldCheck, desc: "check the graph" },
-  { name: "simulate_design", Icon: Play, desc: "run the engine" },
+  { name: "list_components", desc: "list placeable components" },
+  { name: "get_component", desc: "one component in depth" },
+  { name: "create_design", desc: "compose nodes and edges" },
+  { name: "validate_design", desc: "check the graph" },
+  { name: "simulate_design", desc: "run the engine" },
 ] as const;
 
 function TileHead({ step, title }: { step: string; title: string }) {
@@ -76,11 +87,29 @@ export default function McpSection() {
         <div className="landing-mcp-grid">
           <article className="landing-mcp-tile" data-span="7" data-tone="connect" style={{ transitionDelay: "0ms" }}>
             <TileHead step="01" title="Connect" />
+            <div className="landing-mcp-agentrail" aria-label="Compatible agents">
+              {AGENTS.map((agent) => (
+                <span key={agent.tone} className="landing-mcp-agentchip" data-agent={agent.tone}>
+                  <span className="landing-mcp-agentmark" aria-hidden="true">
+                    <agent.Icon size={13} />
+                  </span>
+                  {agent.label}
+                </span>
+              ))}
+              <span className="landing-mcp-agentchip is-more">
+                <span className="landing-mcp-agentmark" aria-hidden="true">
+                  <Plus size={13} />
+                </span>
+                Any MCP host
+              </span>
+            </div>
             <p className="landing-mcp-linkpill">
-              <Link2 size={16} aria-hidden="true" />
+              <Link2 size={15} aria-hidden="true" />
               <span>{MCP_URL}</span>
+              <span className="landing-mcp-endpoint-state">
+                <Check size={13} aria-hidden="true" /> Connected
+              </span>
             </p>
-            <p className="landing-mcp-hosts">{HOSTS.join("  ·  ")}</p>
           </article>
 
           <article className="landing-mcp-tile" data-span="5" data-tone="local" style={{ transitionDelay: "90ms" }}>
@@ -106,29 +135,28 @@ export default function McpSection() {
 
           <article className="landing-mcp-tile" data-span="4" data-tone="ask" style={{ transitionDelay: "180ms" }}>
             <TileHead step="02" title="Ask" />
-            <div className="landing-mcp-chatwin">
-              <div className="landing-mcp-chatbar">
-                <span className="landing-mcp-agents" aria-hidden="true">
-                  <span>
-                    <Bot size={11} />
-                  </span>
-                  <span>
-                    <MessageSquare size={11} />
-                  </span>
-                  <span>
-                    <Terminal size={11} />
-                  </span>
-                </span>
-                <span className="landing-mcp-chatbar-label">Agent</span>
+            <div className="landing-mcp-chat">
+              <div className="landing-mcp-msg is-user">
+                <p className="landing-mcp-bubble">Design a checkout with retries and cache. Simulate 400 req/s.</p>
               </div>
-              <p className="landing-mcp-bubble">Design a checkout with retries and cache. Simulate 400 req/s.</p>
-              <div className="landing-mcp-agentrow">
-                <p className="landing-mcp-agentbubble">Building it in Buildsys</p>
-                <div className="landing-mcp-typing" aria-hidden="true">
-                  <span />
-                  <span />
-                  <span />
+              <div className="landing-mcp-msg is-agent">
+                <span className="landing-mcp-agentavatar" aria-hidden="true">
+                  <Bot size={14} />
+                </span>
+                <div className="landing-mcp-agentbody">
+                  <p className="landing-mcp-agentbubble">Building your checkout in Buildsys.</p>
+                  <div className="landing-mcp-toolcalls" aria-hidden="true">
+                    <code>create_design</code>
+                    <code>validate_design</code>
+                    <code>simulate_design</code>
+                  </div>
                 </div>
+              </div>
+              <div className="landing-mcp-composer" aria-hidden="true">
+                <span>Ask for a system</span>
+                <span className="landing-mcp-send">
+                  <ArrowUp size={14} />
+                </span>
               </div>
             </div>
           </article>
@@ -139,7 +167,6 @@ export default function McpSection() {
               {TOOLS.map((tool, i) => (
                 <li key={tool.name} className="landing-mcp-toolrow" style={{ animationDelay: `${i * 90}ms` }}>
                   <span className="landing-mcp-tool-num">{String(i + 1).padStart(2, "0")}</span>
-                  <tool.Icon size={13} aria-hidden="true" />
                   <code>{tool.name}</code>
                   <span className="landing-mcp-tool-desc">{tool.desc}</span>
                   <Check size={13} aria-hidden="true" className="landing-mcp-tool-done" />
@@ -149,45 +176,26 @@ export default function McpSection() {
           </article>
 
           <article className="landing-mcp-tile" data-span="3" data-tone="result" style={{ transitionDelay: "360ms" }}>
-            <TileHead step="04" title="Get a design back" />
-            <p className="landing-mcp-delivered">
-              <span className="landing-mcp-delivered-check">
-                <Check size={12} aria-hidden="true" />
-              </span>
-              Design ready
-            </p>
-            <div className="landing-mcp-diagram" aria-hidden="true">
-              <span>
-                <Monitor size={12} /> Client
-              </span>
-              <span className="landing-mcp-diagram-line" />
-              <span>
-                <Server size={12} /> Server
-              </span>
-              <span className="landing-mcp-diagram-line" />
-              <span>
-                <Database size={12} /> Database
-              </span>
-            </div>
-            <div className="landing-mcp-stats">
-              <span>
-                <strong>
-                  <MorphText duration={900}>{inView ? "48,120" : "0"}</MorphText>
-                </strong>{" "}
-                arrived
-              </span>
-              <span>
-                <strong>
-                  <MorphText duration={900}>{inView ? "47,933" : "0"}</MorphText>
-                </strong>{" "}
-                completed
-              </span>
-              <span>
-                <strong>
-                  <MorphText duration={900}>{inView ? "187" : "0"}</MorphText>
-                </strong>{" "}
-                failed
-              </span>
+            <TileHead step="04" title="Design returned" />
+            <div className="landing-mcp-return" aria-label="Returned design preview">
+              <div className="landing-mcp-return-bar">
+                <span className="landing-mcp-return-check" aria-hidden="true">
+                  <Check size={12} />
+                </span>
+                <code>checkout.buildsys</code>
+                <span>Saved</span>
+              </div>
+              <div className="landing-mcp-return-flow" aria-hidden="true">
+                {RETURN_NODES.map((node) => (
+                  <span key={node.label} className="landing-mcp-return-point">
+                    <span className="landing-mcp-return-node">
+                      <node.Icon size={14} />
+                    </span>
+                    {node.label}
+                  </span>
+                ))}
+              </div>
+              <p className="landing-mcp-return-meta">3 nodes · validated · simulated</p>
             </div>
           </article>
         </div>
