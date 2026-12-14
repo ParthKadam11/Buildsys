@@ -1850,7 +1850,7 @@ html.theme-switching .landing *::after {
 }
 
 .landing-learn-inner {
-  padding: 6rem 0 6.5rem;
+  padding: 6rem 0 5.5rem;
 }
 
 .landing-learn-head h2 {
@@ -1901,7 +1901,7 @@ html.theme-switching .landing *::after {
   gap: 2.5rem;
   align-items: stretch;
   height: 24rem;
-  margin-top: 3rem;
+  margin-top: 2rem;
 }
 
 .landing-learn-features {
@@ -1962,6 +1962,7 @@ html.theme-switching .landing *::after {
 .landing-learn-scene {
   display: flex;
   flex-direction: column;
+  justify-content: space-between;
   gap: 0.9rem;
   padding: 1.25rem;
   border: 1px solid var(--color-border);
@@ -2121,7 +2122,6 @@ html.theme-switching .landing *::after {
   display: flex;
   align-items: center;
   gap: 0.75rem;
-  margin-top: auto;
 }
 
 .landing-learn-meter-label {
@@ -2235,7 +2235,7 @@ html.theme-switching .landing *::after {
 }
 
 .landing-faq-head h2 {
-  margin: 0;
+  margin: 0.85rem 0 0;
   font-size: clamp(2.5rem, 5vw, 3.75rem);
   font-weight: 600;
   line-height: 1.05;
