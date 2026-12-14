@@ -2233,7 +2233,7 @@ html.theme-switching .landing *::after {
 }
 
 .landing-faq-head h2 {
-  margin: 0.85rem 0 0;
+  margin: 0;
   font-size: clamp(2.5rem, 5vw, 3.75rem);
   font-weight: 600;
   line-height: 1.05;
@@ -2244,6 +2244,19 @@ html.theme-switching .landing *::after {
 .landing-faq-list {
   margin-top: 2.5rem;
   border-top: 1px solid var(--color-border);
+}
+
+@media (min-width: 64rem) {
+  .landing-faq-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 4fr) minmax(0, 7fr);
+    gap: 3rem;
+    align-items: start;
+  }
+
+  .landing-faq-list {
+    margin-top: 0;
+  }
 }
 
 .landing-faq-item {
