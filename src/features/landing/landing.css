@@ -617,8 +617,7 @@
 }
 
 .landing-nav {
-  position: sticky;
-  top: 0;
+  position: relative;
   z-index: var(--z-panels);
   border-bottom: 1px solid transparent;
   background: color-mix(in srgb, var(--color-bg-page) 64%, transparent);
@@ -904,7 +903,7 @@ html.theme-switching .landing *::after {
 .landing-library {
   border-top: 1px solid var(--color-border);
   background: var(--color-bg-surface);
-  scroll-margin-top: 4rem;
+  scroll-margin-top: 0;
 }
 
 .landing-library-inner {
@@ -1152,11 +1151,11 @@ html.theme-switching .landing *::after {
 .landing-mcp {
   border-top: 1px solid var(--color-border);
   background: var(--color-bg-surface);
-  scroll-margin-top: 4rem;
+  scroll-margin-top: 0;
 }
 
 .landing-mcp-inner {
-  padding: 2.25rem 0 2.75rem;
+  padding: 3.5rem 0 2.75rem;
 }
 
 .landing-mcp-head h2 {
@@ -1175,6 +1174,32 @@ html.theme-switching .landing *::after {
   font-size: 1.0625rem;
   line-height: 1.55;
   text-wrap: pretty;
+}
+
+/* Wide screens: title left, sub-copy right — the head stays inside the
+   snapped section instead of stacking tall like the Library head. */
+@media (min-width: 64rem) {
+  .landing-mcp-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 26rem);
+    column-gap: 3rem;
+    align-items: end;
+  }
+
+  .landing-mcp-head .landing-eyebrow {
+    grid-column: 1;
+  }
+
+  .landing-mcp-head h2 {
+    grid-column: 1;
+  }
+
+  .landing-mcp-head .landing-mcp-sub {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    margin: 0;
+    padding-bottom: 0.3rem;
+  }
 }
 
 .landing-mcp-grid {
