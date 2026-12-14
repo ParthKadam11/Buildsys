@@ -58,7 +58,15 @@ export type NodeKind =
   | 'venv'
   | 'curriculum'
   | 'selfplay'
-  | 'rewardshaper';
+  | 'rewardshaper'
+  /* ---- Buildsys wave-4: RAG pipeline components --------------------- */
+  | 'chunker'
+  | 'decomposer'
+  | 'citation'
+  | 'intent'
+  | 'decay'
+  | 'guard'
+  | 'ragtrace';
 
 /** Tunable knobs per node kind. Not every field applies to every kind. */
 export interface NodeConfig {
@@ -867,6 +875,84 @@ export interface NodeConfig {
   stepPenalty?: number;
   /** Terminal (sparse) reward value. */
   sparseReward?: number;
+
+  /* ---- document chunker --------------------------------------------- *
+   * Splits documents into overlapping chunks for offline ingestion.
+   * ------------------------------------------------------------------- */
+
+  /** Max tokens per chunk. */
+  chunkSize?: number;
+  /** Overlap between adjacent chunks, 0..100. */
+  overlapPct?: number;
+
+  /* ---- query decomposer --------------------------------------------- *
+   * Splits complex queries into independent sub-queries.
+   * ------------------------------------------------------------------- */
+
+  /** Most sub-queries to emit per query. */
+  maxSubQueries?: number;
+  /** ms cost to decompose one query. */
+  decompositionLatencyMs?: number;
+
+  /* ---- citation verifier -------------------------------------------- *
+   * Checks if generated answers are grounded in retrieved citations.
+   * ------------------------------------------------------------------- */
+
+  /** ms cost to verify one answer. */
+  verificationLatencyMs?: number;
+  /** Min citation coverage to pass, 0..100. */
+  groundingThresholdPct?: number;
+  /** Reject ungrounded answers instead of just flagging. */
+  strictMode?: boolean;
+
+  /* ---- intent classifier -------------------------------------------- *
+   * Classifies queries as retrieval / general / calculation.
+   * ------------------------------------------------------------------- */
+
+  /** ms cost to classify one query. */
+  classificationLatencyMs?: number;
+  /** Share of traffic classed as retrieval, 0..100. */
+  retrievalSharePct?: number;
+  /** Share of traffic classed as general knowledge, 0..100. */
+  generalSharePct?: number;
+  /** Share of traffic classed as calculation, 0..100. */
+  calcSharePct?: number;
+
+  /* ---- recency filter ----------------------------------------------- *
+   * Filters out retrieved chunks older than a TTL.
+   * ------------------------------------------------------------------- */
+
+  /** Max chunk age in seconds. */
+  ttlSec?: number;
+  /** Decay rate per hour, 0..100 (display only). */
+  decayRatePct?: number;
+
+  /* ---- context guard ------------------------------------------------- *
+   * Ensures retrieved context + prompt fits context limit.
+   * ------------------------------------------------------------------- */
+
+  /** Context window limit in tokens. */
+  contextLimit?: number;
+  /** Tokens reserved for output generation. */
+  reserveForOutput?: number;
+  /** Truncate instead of reject when context exceeds limit. */
+  truncateOldest?: boolean;
+
+  /* ---- RAG tracer ---------------------------------------------------- *
+   * Breaks down RAG latency into per-stage attribution.
+   * ------------------------------------------------------------------- */
+
+  /** Trace embedding stage. */
+  traceEmbedding?: boolean;
+  /** Trace retrieval stage. */
+  traceRetrieve?: boolean;
+  /** Trace rerank stage. */
+  traceRerank?: boolean;
+  /** Trace generation stage. */
+  traceGenerate?: boolean;
+  /** ms overhead per traced stage. */
+  overheadMsPerStage?: number;
+
   budgetUsdPerWindow?: number;
   budgetWindowSec?: number;
   flushIntervalSec?: number;
@@ -1814,6 +1900,35 @@ export interface NodeStats {
   /* ---- reward shaper ------------------------------------------------ */
   shapedRewardMean?: number;
   sparseToShapedRatio?: number;
+
+  /* ---- document chunker --------------------------------------------- */
+  chunksPerDoc?: number;
+  avgChunkSize?: number;
+
+  /* ---- query decomposer --------------------------------------------- */
+  subQueriesPerQuery?: number;
+
+  /* ---- citation verifier -------------------------------------------- */
+  groundedRate?: number;
+  ungroundedRate?: number;
+
+  /* ---- intent classifier -------------------------------------------- */
+  retrievalRate?: number;
+  generalRate?: number;
+  calcRate?: number;
+
+  /* ---- recency filter ----------------------------------------------- */
+  freshRate?: number;
+  staleRate?: number;
+
+  /* ---- context guard ------------------------------------------------- */
+  contextFitRate?: number;
+  truncatedRate?: number;
+
+  /* ---- RAG tracer ---------------------------------------------------- */
+  tracedRate?: number;
+  avgStages?: number;
+  avgOverheadMs?: number;
 }
 
 /** End-to-end results measured at the client. */

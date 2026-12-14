@@ -191,6 +191,13 @@ export function cardWidthFor(kind: NodeKind): number {
     case 'curriculum':
     case 'selfplay':
     case 'rewardshaper':
+    case 'chunker':
+    case 'decomposer':
+    case 'citation':
+    case 'intent':
+    case 'decay':
+    case 'guard':
+    case 'ragtrace':
       return 240;
     default:
       return NODE_W;
@@ -846,6 +853,14 @@ export const FOOTER_CELLS: Record<NodeKind, readonly FooterCell[]> = {
   curriculum: [],
   selfplay: ['util', 'p95', 'done'],
   rewardshaper: [],
+  /* ---- Buildsys wave-4: RAG pipeline components ------------------- */
+  chunker: ['queue', 'done'],
+  decomposer: ['queue', 'done'],
+  citation: ['util', 'p95', 'done'],
+  intent: ['util', 'p95'],
+  decay: ['util', 'p95'],
+  guard: ['util', 'p95', 'done'],
+  ragtrace: ['util', 'p95'],
 };
 
 /** The drawer-footer cells that apply to this kind (may be none). */
@@ -2178,6 +2193,114 @@ export function readoutFor(
         load: util,
         health: healthOfLoad(util),
         spark: shaped,
+        sparkUnit: false,
+        losing,
+      };
+    }
+
+    /* ---- Buildsys wave-4: RAG pipeline components ------------------- */
+
+    case 'chunker': {
+      const chunks = s.chunksPerDoc ?? 0;
+      const avgSize = s.avgChunkSize ?? 0;
+      return {
+        primary: { value: formatCount(chunks), label: 'chunks/doc' },
+        a: { value: formatCount(avgSize), label: 'tok/chunk' },
+        b: { value: '-', label: '' },
+        load: util,
+        health: healthOfLoad(util),
+        spark: chunks,
+        sparkUnit: false,
+        losing,
+      };
+    }
+
+    case 'decomposer': {
+      const subs = s.subQueriesPerQuery ?? 0;
+      return {
+        primary: { value: formatCount(subs), label: 'sub-q' },
+        a: { value: '-', label: '' },
+        b: { value: '-', label: '' },
+        load: util,
+        health: healthOfLoad(util),
+        spark: subs,
+        sparkUnit: false,
+        losing,
+      };
+    }
+
+    case 'citation': {
+      const grounded = s.groundedRate ?? 0;
+      const ungrounded = s.ungroundedRate ?? 0;
+      return {
+        primary: { value: formatPct(grounded), label: 'grounded' },
+        a: { value: formatPct(ungrounded), label: 'ungrounded' },
+        b: { value: '-', label: '' },
+        load: util,
+        health: grounded > 0.7 ? 'ok' : grounded > 0.4 ? 'warn' : 'danger',
+        spark: grounded,
+        sparkUnit: true,
+        losing: ungrounded > 0,
+      };
+    }
+
+    case 'intent': {
+      const retrieval = s.retrievalRate ?? 0;
+      const general = s.generalRate ?? 0;
+      const calc = s.calcRate ?? 0;
+      return {
+        primary: { value: formatRate(retrieval + general + calc), label: 'classified' },
+        a: { value: formatPct(retrieval / Math.max(1, retrieval + general + calc)), label: 'retrieval' },
+        b: { value: formatPct(general / Math.max(1, retrieval + general + calc)), label: 'general' },
+        load: util,
+        health: healthOfLoad(util),
+        spark: retrieval + general + calc,
+        sparkUnit: false,
+        losing,
+      };
+    }
+
+    case 'decay': {
+      const fresh = s.freshRate ?? 0;
+      const stale = s.staleRate ?? 0;
+      return {
+        primary: { value: formatPct(fresh), label: 'fresh' },
+        a: { value: formatPct(stale), label: 'stale' },
+        b: { value: '-', label: '' },
+        load: util,
+        health: fresh > 0.7 ? 'ok' : fresh > 0.4 ? 'warn' : 'danger',
+        spark: fresh,
+        sparkUnit: true,
+        losing: stale > 0,
+      };
+    }
+
+    case 'guard': {
+      const fit = s.contextFitRate ?? 0;
+      const truncated = s.truncatedRate ?? 0;
+      return {
+        primary: { value: formatPct(fit), label: 'fits' },
+        a: { value: formatPct(truncated), label: 'truncated' },
+        b: { value: '-', label: '' },
+        load: util,
+        health: fit > 0.7 ? 'ok' : fit > 0.4 ? 'warn' : 'danger',
+        spark: fit,
+        sparkUnit: true,
+        losing: truncated > 0,
+      };
+    }
+
+    case 'ragtrace': {
+      const traced = s.tracedRate ?? 0;
+      const stages = s.avgStages ?? 0;
+      const overhead = s.avgOverheadMs ?? 0;
+      return {
+        primary: { value: formatRate(traced), label: 'traced' },
+        a: { value: formatCount(stages), label: 'stages' },
+        b: { value: formatMs(overhead), label: 'overhead' },
+        load: util,
+        health: healthOfLoad(util),
+        spark: traced,
         sparkUnit: false,
         losing,
       };
