@@ -11,35 +11,22 @@ import {
   Server,
   Terminal,
 } from "lucide-react";
-import ClaudeCodeColor from "@lobehub/icons/es/ClaudeCode/components/Color";
-import CodexColor from "@lobehub/icons/es/Codex/components/Color";
-import CursorMono from "@lobehub/icons/es/Cursor/components/Mono";
-import GeminiCLIColor from "@lobehub/icons/es/GeminiCLI/components/Color";
-import GithubCopilotMono from "@lobehub/icons/es/GithubCopilot/components/Mono";
-import WindsurfMono from "@lobehub/icons/es/Windsurf/components/Mono";
-import ClineMono from "@lobehub/icons/es/Cline/components/Mono";
-import OpenCodeMono from "@lobehub/icons/es/OpenCode/components/Mono";
-import GrokBotMono from "@lobehub/icons/es/GrokBot/components/Mono";
-
 const MCP_URL = "https://mcp.buildsys.xyz";
 
-// Coding-agent icons from LobeHub (@lobehub/icons): Color variants where
-// LobeHub ships them, Mono otherwise (coloured via CSS on the mark).
+// Coding-agent avatar images from icons.lobehub.com (@lobehub/icons-static-avatar),
+// self-hosted under /lobe-icons.
 const AGENTS = [
-  { tone: "claudecode", label: "Claude Code", Icon: ClaudeCodeColor },
-  { tone: "codex", label: "Codex", Icon: CodexColor },
-  { tone: "cursor", label: "Cursor", Icon: CursorMono },
-  { tone: "geminicli", label: "Gemini CLI", Icon: GeminiCLIColor },
-  { tone: "copilot", label: "GitHub Copilot", Icon: GithubCopilotMono },
-  { tone: "windsurf", label: "Windsurf", Icon: WindsurfMono },
-  { tone: "cline", label: "Cline", Icon: ClineMono },
-  { tone: "opencode", label: "OpenCode", Icon: OpenCodeMono },
+  { tone: "claudecode", label: "Claude Code", src: "/lobe-icons/claudecode.webp" },
+  { tone: "codex", label: "Codex", src: "/lobe-icons/codex.webp" },
+  { tone: "cursor", label: "Cursor", src: "/lobe-icons/cursor.webp" },
+  { tone: "geminicli", label: "Gemini CLI", src: "/lobe-icons/geminicli.webp" },
 ] as const;
 
-function AgentMark({ tone, Icon }: { tone: string; Icon: (props: { size?: number }) => React.ReactNode }) {
+function AgentMark({ tone, src, label }: { tone: string; src: string; label: string }) {
   return (
     <span className="landing-mcp-agentmark" data-agent={tone} aria-hidden="true">
-      <Icon size={20} />
+      {/* eslint-disable-next-line @next/next/no-img-element -- LobeHub avatar webp, fixed 24px display size */}
+      <img src={src} alt={label} width={34} height={34} loading="lazy" decoding="async" />
     </span>
   );
 }
@@ -139,10 +126,10 @@ export default function McpSection() {
             <div
               className="landing-mcp-agentrail"
               role="img"
-              aria-label="Compatible with Claude Code, Codex, Cursor, Gemini CLI, GitHub Copilot, Windsurf, Cline, and OpenCode"
+              aria-label="Compatible with Claude Code, Codex, Cursor, and Gemini CLI"
             >
               {AGENTS.map((agent) => (
-                <AgentMark key={agent.tone} tone={agent.tone} Icon={agent.Icon} />
+                <AgentMark key={agent.tone} tone={agent.tone} src={agent.src} label={agent.label} />
               ))}
               <span className="landing-mcp-agentmore" aria-hidden="true">
                 <Plus size={16} />
@@ -191,14 +178,15 @@ export default function McpSection() {
           </article>
 
           <article className="landing-mcp-tile" data-span="4" data-tone="ask" style={{ transitionDelay: "180ms" }}>
-            <TileHead step="02" title="Ask" />
+            <TileHead step="02" title="Ask it to create a workflow with Buildsys" />
             <div className="landing-mcp-chat">
               <div className="landing-mcp-msg is-user">
                 <p className="landing-mcp-bubble">Design a checkout with retries and cache. Simulate 400 req/s.</p>
               </div>
               <div className="landing-mcp-msg is-agent">
                 <span className="landing-mcp-agentavatar" aria-hidden="true">
-                  <GrokBotMono size={15} color="#ffffff" />
+                  {/* eslint-disable-next-line @next/next/no-img-element -- LobeHub GrokBot avatar webp */}
+                  <img src="/lobe-icons/grokbot.webp" alt="Grok" width={24} height={24} loading="lazy" decoding="async" />
                 </span>
                 <div className="landing-mcp-agentbody">
                   <p className="landing-mcp-agentbubble">Building your checkout in Buildsys.</p>
