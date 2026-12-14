@@ -17,7 +17,7 @@ export default function LibrarySection() {
   const items = componentRegistry.filter((entry) => entry.category === category);
 
   return (
-    <section className="landing-library" aria-labelledby="library-title">
+    <section id="library" className="landing-library" aria-labelledby="library-title">
       <div className="landing-wrap landing-library-inner">
         <div className="landing-library-head">
           <span className="landing-eyebrow">Browse the catalog</span>

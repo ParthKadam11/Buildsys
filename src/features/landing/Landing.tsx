@@ -567,6 +567,7 @@ export default function Landing() {
           <nav aria-label="Page sections">
             <a href="#library">Library</a>
             <a href="#mcp">MCP</a>
+            <a href="#learn">Learn</a>
             <a href="#docs">Docs</a>
             <button
               type="button"

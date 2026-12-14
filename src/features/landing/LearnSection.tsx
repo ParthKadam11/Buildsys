@@ -31,7 +31,7 @@ export default function LearnSection() {
   const [cacheOn, setCacheOn] = useState(true);
 
   return (
-    <section className="landing-learn" aria-labelledby="learn-title">
+    <section id="learn" className="landing-learn" aria-labelledby="learn-title">
       <div className="landing-wrap landing-learn-inner">
         <div className="landing-learn-head">
           <span className="landing-eyebrow">Learn by building</span>
