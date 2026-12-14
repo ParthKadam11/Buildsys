@@ -2083,7 +2083,37 @@ html.theme-switching .landing *::after {
 }
 
 .landing-learn-node[data-active] {
-  border-color: var(--color-text-primary);
+  border-color: var(--color-success);
+}
+
+.landing-learn-scene[data-cache="on"] .landing-learn-wire {
+  background: var(--color-success);
+  opacity: 0.85;
+}
+
+.landing-learn-scene[data-cache="off"] .landing-learn-wire {
+  background: var(--color-danger);
+  opacity: 0.85;
+}
+
+.landing-learn-scene[data-cache="off"] .landing-learn-node[data-node="Database"] {
+  border-color: var(--color-danger);
+}
+
+.landing-learn-scene[data-cache="on"] .landing-learn-meter-fill {
+  background: var(--color-success);
+}
+
+.landing-learn-scene[data-cache="off"] .landing-learn-meter-fill {
+  background: var(--color-danger);
+}
+
+.landing-learn-scene[data-cache="on"] .landing-learn-meter-value {
+  color: var(--color-success);
+}
+
+.landing-learn-scene[data-cache="off"] .landing-learn-meter-value {
+  color: var(--color-danger);
 }
 
 .landing-learn-meter {

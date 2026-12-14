@@ -56,7 +56,7 @@ export default function LearnSection() {
             ))}
           </div>
 
-          <div className="landing-learn-scene" aria-label="Lesson preview: Cache aside">
+          <div className="landing-learn-scene" data-cache={cacheOn ? "on" : "off"} aria-label="Lesson preview: Cache aside">
             <div className="landing-learn-scene-bar">
               <span className="landing-learn-scene-kind">Example</span>
               <strong>Cache aside</strong>
@@ -68,6 +68,7 @@ export default function LearnSection() {
                   {i > 0 ? <span className="landing-learn-wire" aria-hidden="true" /> : null}
                   <span
                     className="landing-learn-node"
+                    data-node={node.label}
                     data-dim={node.label === "Database" && cacheOn ? true : undefined}
                     data-active={node.label === "Cache" && cacheOn ? true : undefined}
                   >
