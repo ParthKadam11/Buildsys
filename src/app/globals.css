@@ -3330,3 +3330,31 @@ kbd,
     right: 8px;
   }
 }
+
+/* Small screens: the workspace is desktop-only. Cover the shell with the
+   same big-screen notice the landing page shows (shell stays mounted,
+   visibility hidden removes it from tab order and interaction). */
+@media (max-width: 47.99rem) {
+  .workspace-shell {
+    visibility: hidden;
+  }
+
+  .workspace-shell::after {
+    content: "Built for big screens\A\AThe Buildsys workspace needs a desktop or laptop screen. Open this page on a larger display to use it.";
+    position: fixed;
+    inset: 0;
+    z-index: 999;
+    display: grid;
+    place-items: center;
+    padding: 2rem;
+    background: var(--color-bg-page);
+    color: var(--color-text-primary);
+    font-family: var(--font-display);
+    font-size: 1.125rem;
+    font-weight: 600;
+    line-height: 1.5;
+    text-align: center;
+    white-space: pre-line;
+    visibility: visible;
+  }
+}

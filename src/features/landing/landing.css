@@ -2095,7 +2095,8 @@ html.theme-switching .landing *::after {
 
 @media (max-width: 47.99rem) {
   .landing main,
-  .landing .landing-footer {
+  .landing .landing-footer,
+  .landing-nav-cta {
     display: none;
   }
 
