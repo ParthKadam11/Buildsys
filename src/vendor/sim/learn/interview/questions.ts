@@ -1,4 +1,4 @@
-import { PRODUCT_QUESTIONS } from './appliedAi';
+import { AI_QUESTIONS, PRODUCT_QUESTIONS } from './appliedAi';
 import { CHAT_APP } from './chatApp';
 import { HOTEL_RESERVATION } from './hotelReservation';
 import { MESSAGE_QUEUE } from './messageQueue';
@@ -17,12 +17,13 @@ import { VIDEO_STREAMING } from './videoStreaming';
  *
  * Buildsys patch: ONE path, no tabs. The classic foundations come first
  * (slots, queues, caches - the vocabulary every later lesson spends), then
- * whole-product applied-AI exercises (ids `ai-p*` - products first, the
- * way Foundations teaches). The single-mechanism mechanics lessons were
- * removed from the course (they read as quizzes next to the products);
- * their definitions remain in appliedAi.ts as the step library the
- * product exercises compose from, still covered by the lesson harness.
- * The picker renders a chapter heading where each group begins.
+ * the applied-AI chapter: the single-mechanism mechanics lessons first
+ * (ids `ai-*` - tokens, inference physics, gateways, retrieval, caching,
+ * measurement, agents), then the whole-product exercises (ids `ai-p*`),
+ * which assemble the same mechanics into products. The earlier
+ * AI-00..AI-29 drafts remain in appliedAi.ts as the step library the
+ * product exercises compose from. The picker renders a chapter heading
+ * where each group begins.
  */
 export const QUESTIONS: readonly Question[] = [
   SCALE_FROM_ZERO,
@@ -35,6 +36,7 @@ export const QUESTIONS: readonly Question[] = [
   PAYMENT_SYSTEM,
   MESSAGE_QUEUE,
   HOTEL_RESERVATION,
+  ...AI_QUESTIONS,
   ...PRODUCT_QUESTIONS,
 ];
 
