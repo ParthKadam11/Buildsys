@@ -78,7 +78,7 @@ export default function LearnSection() {
                 </span>
               ))}
             </div>
-            <p className="landing-learn-question">
+            <p key={cacheOn ? "on" : "off"} className="landing-learn-question">
               {cacheOn ? "Most reads stop at the cache. The database only sees misses." : "Every request hits the database first."}
             </p>
             <div className="landing-learn-choices" role="group" aria-label="Cache">

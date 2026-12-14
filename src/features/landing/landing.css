@@ -196,6 +196,11 @@
   background: var(--color-text-primary);
   color: var(--color-bg-page);
   cursor: pointer;
+  transition: transform var(--duration-quick) var(--ease-smooth-out);
+}
+
+.landing-shot-play:active {
+  transform: scale(0.92);
 }
 
 .landing-shot-play:focus-visible {
@@ -397,6 +402,7 @@
   cursor: grab;
   touch-action: none;
   transform: translate(-50%, -50%);
+  transition: border-color var(--duration-quick) var(--ease-smooth-out);
 }
 
 .landing-shot-node:active {
@@ -584,7 +590,7 @@
 .landing-skip {
   position: absolute;
   left: var(--space-4);
-  top: -4rem;
+  top: var(--space-3);
   z-index: var(--z-dialogs);
   padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-control);
@@ -592,11 +598,12 @@
   color: var(--color-on-primary);
   font-weight: 600;
   text-decoration: none;
-  transition: top var(--duration-quick) var(--ease-smooth-out);
+  transform: translateY(calc(-100% - var(--space-3) - 1rem));
+  transition: transform var(--duration-quick) var(--ease-smooth-out);
 }
 
 .landing-skip:focus-visible {
-  top: var(--space-3);
+  transform: translateY(0);
 }
 
 /* Anchors that wear the shared button styles (components/ui Button is a
@@ -1361,7 +1368,7 @@ html.theme-switching .landing *::after {
 
 @media (prefers-reduced-motion: no-preference) {
   .landing-mcp-copyicon {
-    animation: landing-copy-pop 220ms var(--ease-smooth-out) both;
+    animation: landing-copy-pop var(--duration-fast) var(--ease-smooth-out) both;
   }
 }
 
@@ -2061,7 +2068,12 @@ html.theme-switching .landing *::after {
   transition:
     background-color var(--duration-quick) var(--ease-smooth-out),
     border-color var(--duration-quick) var(--ease-smooth-out),
-    color var(--duration-quick) var(--ease-smooth-out);
+    color var(--duration-quick) var(--ease-smooth-out),
+    transform var(--duration-quick) var(--ease-smooth-out);
+}
+
+.landing-learn-choice:active {
+  transform: scale(0.97);
 }
 
 .landing-learn-choice[data-selected] {
@@ -2145,7 +2157,7 @@ html.theme-switching .landing *::after {
   border-radius: 3px;
   background: var(--color-text-primary);
   transform-origin: left;
-  transition: transform 300ms var(--ease-smooth-out);
+  transition: transform var(--duration-fast) var(--ease-smooth-out);
 }
 
 .landing-learn-meter-value {
@@ -2308,6 +2320,24 @@ html.theme-switching .landing *::after {
   color: var(--color-text-secondary);
   font-size: 0.875rem;
   line-height: 1.55;
+}
+
+@keyframes landing-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .landing-faq-item[open] .landing-faq-answer,
+  .landing-learn-question {
+    animation: landing-fade-in var(--duration-fast) var(--ease-smooth-out) both;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
