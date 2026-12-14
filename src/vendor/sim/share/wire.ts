@@ -134,6 +134,14 @@ const KINDS = [
   'curriculum',
   'selfplay',
   'rewardshaper',
+  /* ---- Buildsys wave-4: RAG pipeline components ------------------- */
+  'chunker',
+  'decomposer',
+  'citation',
+  'intent',
+  'decay',
+  'guard',
+  'ragtrace',
 ] as const satisfies readonly NodeKind[];
 
 /** Every kind the wire can name; exported so a test can prove it is complete. */
@@ -205,6 +213,14 @@ const LABELS: Readonly<Record<NodeKind, string>> = {
   curriculum: 'Curriculum',
   selfplay: 'Self-Play Arena',
   rewardshaper: 'Reward Shaper',
+  /* ---- Buildsys wave-4: RAG pipeline components ------------------- */
+  chunker: 'Document Chunker',
+  decomposer: 'Query Decomposer',
+  citation: 'Citation Verifier',
+  intent: 'Intent Classifier',
+  decay: 'Recency Filter',
+  guard: 'Context Guard',
+  ragtrace: 'RAG Tracer',
 };
 
 type ConfigField = keyof NodeConfig;
@@ -437,6 +453,28 @@ const FIELDS = [
   'potentialScale',
   'stepPenalty',
   'sparseReward',
+  /* Buildsys wave-4: RAG */
+  'chunkSize',
+  'overlapPct',
+  'maxSubQueries',
+  'decompositionLatencyMs',
+  'verificationLatencyMs',
+  'groundingThresholdPct',
+  'strictMode',
+  'classificationLatencyMs',
+  'retrievalSharePct',
+  'generalSharePct',
+  'calcSharePct',
+  'ttlSec',
+  'decayRatePct',
+  'contextLimit',
+  'reserveForOutput',
+  'truncateOldest',
+  'traceEmbedding',
+  'traceRetrieve',
+  'traceRerank',
+  'traceGenerate',
+  'overheadMsPerStage',
 ] as const satisfies readonly ConfigField[];
 
 /** Every field the wire can carry; exported so a test can prove it is complete. */
@@ -601,6 +639,14 @@ const SCHEMA: Record<NodeKind, readonly ConfigField[]> = {
   curriculum: ['startDifficultyPct', 'endDifficultyPct', 'curriculumEpisodes', ...COMMON],
   selfplay: ['matchMs', 'opponentPoolSize', 'winReward', 'drawReward', 'eloStart', 'winProbPct', ...COMMON, ...CORRECTNESS],
   rewardshaper: ['shapingMode', 'potentialScale', 'stepPenalty', 'sparseReward', ...COMMON],
+  /* ---- Buildsys wave-4: RAG pipeline components ------------------- */
+  chunker: ['chunkSize', 'overlapPct', 'fanoutCount', ...COMMON],
+  decomposer: ['maxSubQueries', 'decompositionLatencyMs', ...COMMON],
+  citation: ['verificationLatencyMs', 'groundingThresholdPct', 'strictMode', ...COMMON],
+  intent: ['classificationLatencyMs', 'retrievalSharePct', 'generalSharePct', 'calcSharePct', ...COMMON],
+  decay: ['ttlSec', 'decayRatePct', ...COMMON],
+  guard: ['contextLimit', 'reserveForOutput', 'truncateOldest', ...COMMON],
+  ragtrace: ['traceEmbedding', 'traceRetrieve', 'traceRerank', 'traceGenerate', 'overheadMsPerStage', ...COMMON],
 };
 
 /** Per-kind schema; exported for the size benchmark and its tests. */

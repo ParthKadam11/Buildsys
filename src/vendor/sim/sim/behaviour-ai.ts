@@ -1916,6 +1916,284 @@ const rewardshaper: ComponentBehaviour = {
   },
 };
 
+/* ---- Document Chunker --------------------------------------------- *
+ * Splits documents into overlapping chunks for offline ingestion.
+ * Emits detached copies per chunk via fan-out.
+ * ------------------------------------------------------------------ */
+
+interface ChunkerExt {} // stateless
+
+const chunker: ComponentBehaviour = {
+  kind: 'chunker',
+  blocksOnDownstream: false,
+  servesRequests: false,
+  generatesLoad: false,
+  pullsFromQueues: false,
+  buffersForConsumers: false,
+  pump: 'none',
+  creditsJoinCompletion: true,
+
+  onAdmit(ctx, state, req): AdmitAction {
+    const chunkSize = Math.max(1, Math.floor(num(state.config.chunkSize, 512)));
+    const overlap = clamp01(num(state.config.overlapPct, 10) / 100);
+    const maxFanout = Math.max(1, Math.floor(num(state.config.fanoutCount, 32)));
+    const docTokens = Math.max(1, num(state.config.promptTokens, 1000));
+    const effectiveStep = Math.max(1, Math.floor(chunkSize * (1 - overlap)));
+    const nChunks = Math.min(maxFanout, Math.ceil(docTokens / effectiveStep));
+    ctx.countCustom(state, 'chunks', nChunks);
+    ctx.countCustom(state, 'chunkSizeSum', chunkSize * nChunks);
+    fanoutDetached(ctx, state, req, nChunks);
+    return 'handled';
+  },
+
+  decorateStats(ctx, state, stats: NodeStats): void {
+    const n = ctx.counterRate(state, 'chunks');
+    stats.chunksPerDoc = n;
+    stats.avgChunkSize = n > 0 ? ctx.counterRate(state, 'chunkSizeSum') / n : 0;
+  },
+};
+
+/* ---- Query Decomposer --------------------------------------------- *
+ * Splits complex queries into independent sub-queries for multi-hop RAG.
+ * ------------------------------------------------------------------ */
+
+const decomposer: ComponentBehaviour = {
+  kind: 'decomposer',
+  blocksOnDownstream: false,
+  servesRequests: false,
+  generatesLoad: false,
+  pullsFromQueues: false,
+  buffersForConsumers: false,
+  pump: 'none',
+  creditsJoinCompletion: true,
+
+  onAdmit(ctx, state, req): AdmitAction {
+    const maxSub = Math.max(1, Math.floor(num(state.config.maxSubQueries, 3)));
+    const latency = Math.max(0, num(state.config.decompositionLatencyMs, 50));
+    const promptTokens = Math.max(1, num(state.config.promptTokens, 100));
+    const nSub = Math.min(maxSub, Math.ceil(promptTokens / 100));
+    if (latency > 0) ctx.addServiceDelay(req, latency);
+    ctx.countCustom(state, 'subQueries', nSub);
+    fanoutDetached(ctx, state, req, nSub);
+    return 'handled';
+  },
+
+  decorateStats(ctx, state, stats: NodeStats): void {
+    stats.subQueriesPerQuery = ctx.counterRate(state, 'subQueries');
+  },
+};
+
+/* ---- Citation Verifier -------------------------------------------- *
+ * Checks if generated answers are grounded in retrieved citations.
+ * ------------------------------------------------------------------ */
+
+const citation: ComponentBehaviour = {
+  kind: 'citation',
+  blocksOnDownstream: false,
+  servesRequests: true,
+  instanceModel: 'slots',
+  scaleField: 'instances',
+  generatesLoad: false,
+  pullsFromQueues: false,
+  buffersForConsumers: false,
+  pump: 'none',
+  creditsJoinCompletion: true,
+
+  onAdmit(ctx, state, req): AdmitAction {
+    const latency = Math.max(0, num(state.config.verificationLatencyMs, 100));
+    const threshold = clamp01(num(state.config.groundingThresholdPct, 70) / 100);
+    const strict = state.config.strictMode === true;
+    const roll = ctx.roll();
+    const grounded = roll < threshold;
+    if (latency > 0) ctx.addServiceDelay(req, latency);
+    ctx.countCustom(state, grounded ? 'grounded' : 'ungrounded', 1);
+    if (strict && !grounded) {
+      ctx.reject(state, req, 'rejected');
+      return 'handled';
+    }
+    return 'passthru';
+  },
+
+  decorateStats(ctx, state, stats: NodeStats): void {
+    const grounded = ctx.counterRate(state, 'grounded');
+    const ungrounded = ctx.counterRate(state, 'ungrounded');
+    const total = grounded + ungrounded;
+    stats.groundedRate = total > 0 ? grounded / total : 1;
+    stats.ungroundedRate = total > 0 ? ungrounded / total : 0;
+  },
+};
+
+/* ---- Intent Classifier -------------------------------------------- *
+ * Classifies queries as retrieval / general / calculation.
+ * ------------------------------------------------------------------ */
+
+const intent: ComponentBehaviour = {
+  kind: 'intent',
+  blocksOnDownstream: false,
+  servesRequests: false,
+  generatesLoad: false,
+  pullsFromQueues: false,
+  buffersForConsumers: false,
+  pump: 'none',
+  creditsJoinCompletion: true,
+
+  onAdmit(ctx, state, req): AdmitAction {
+    const latency = Math.max(0, num(state.config.classificationLatencyMs, 10));
+    const retrieval = clamp01(num(state.config.retrievalSharePct, 60) / 100);
+    const general = clamp01(num(state.config.generalSharePct, 30) / 100);
+    const roll = ctx.roll();
+    let kind: 'retrieval' | 'general' | 'calc';
+    if (roll < retrieval) {
+      kind = 'retrieval';
+    } else if (roll < retrieval + general) {
+      kind = 'general';
+    } else {
+      kind = 'calc';
+    }
+    if (latency > 0) ctx.addServiceDelay(req, latency);
+    ctx.countCustom(state, kind, 1);
+    return 'passthru';
+  },
+
+  decorateStats(ctx, state, stats: NodeStats): void {
+    stats.retrievalRate = ctx.counterRate(state, 'retrieval');
+    stats.generalRate = ctx.counterRate(state, 'general');
+    stats.calcRate = ctx.counterRate(state, 'calc');
+  },
+};
+
+/* ---- Recency Filter ----------------------------------------------- *
+ * Filters out retrieved chunks older than a TTL.
+ * ------------------------------------------------------------------ */
+
+interface DecayExt {
+  lastSeen: Map<number, number>;
+}
+
+function decayExt(state: NodeStateLike): DecayExt {
+  const e = state.ext as DecayExt | undefined;
+  if (e) return e;
+  const fresh: DecayExt = { lastSeen: new Map() };
+  state.ext = fresh;
+  return fresh;
+}
+
+const decay: ComponentBehaviour = {
+  kind: 'decay',
+  blocksOnDownstream: false,
+  servesRequests: false,
+  generatesLoad: false,
+  pullsFromQueues: false,
+  buffersForConsumers: false,
+  pump: 'none',
+  creditsJoinCompletion: true,
+
+  initState(): DecayExt {
+    return { lastSeen: new Map() };
+  },
+
+  onAdmit(ctx, state, req): AdmitAction {
+    const ext = decayExt(state);
+    const ttlMs = Math.max(0, num(state.config.ttlSec, 3600)) * 1000;
+    const now = ctx.now;
+    const last = ext.lastSeen.get(req.key) ?? 0;
+    const ageMs = now - last;
+    const stale = ttlMs > 0 && ageMs > ttlMs;
+    ext.lastSeen.set(req.key, now);
+    ctx.countCustom(state, stale ? 'stale' : 'fresh', 1);
+    if (stale) {
+      ctx.reject(state, req, 'rejected');
+      return 'handled';
+    }
+    return 'passthru';
+  },
+
+  decorateStats(ctx, state, stats: NodeStats): void {
+    const fresh = ctx.counterRate(state, 'fresh');
+    const stale = ctx.counterRate(state, 'stale');
+    const total = fresh + stale;
+    stats.freshRate = total > 0 ? fresh / total : 1;
+    stats.staleRate = total > 0 ? stale / total : 0;
+  },
+};
+
+/* ---- Context Guard ------------------------------------------------- *
+ * Ensures retrieved context + prompt fits context limit.
+ * ------------------------------------------------------------------ */
+
+const guard: ComponentBehaviour = {
+  kind: 'guard',
+  blocksOnDownstream: false,
+  servesRequests: false,
+  generatesLoad: false,
+  pullsFromQueues: false,
+  buffersForConsumers: false,
+  pump: 'none',
+  creditsJoinCompletion: true,
+
+  onAdmit(ctx, state, req): AdmitAction {
+    const limit = Math.max(1, Math.floor(num(state.config.contextLimit, 4096)));
+    const reserve = Math.max(0, Math.floor(num(state.config.reserveForOutput, 512)));
+    const promptTokens = Math.max(0, num(state.config.promptTokens, 1000));
+    const contextTokens = Math.max(0, num(state.config.outputTokens, 500));
+    const available = limit - reserve - promptTokens;
+    const fits = contextTokens <= available;
+    ctx.countCustom(state, fits ? 'fits' : 'exceeds', 1);
+    if (!fits && state.config.truncateOldest !== true) {
+      ctx.reject(state, req, 'rejected');
+      return 'handled';
+    }
+    return 'passthru';
+  },
+
+  decorateStats(ctx, state, stats: NodeStats): void {
+    const fits = ctx.counterRate(state, 'fits');
+    const exceeds = ctx.counterRate(state, 'exceeds');
+    const total = fits + exceeds;
+    stats.contextFitRate = total > 0 ? fits / total : 1;
+    stats.truncatedRate = total > 0 ? exceeds / total : 0;
+  },
+};
+
+/* ---- RAG Tracer ---------------------------------------------------- *
+ * Breaks down RAG latency into per-stage attribution.
+ * ------------------------------------------------------------------ */
+
+const ragtrace: ComponentBehaviour = {
+  kind: 'ragtrace',
+  blocksOnDownstream: false,
+  servesRequests: false,
+  generatesLoad: false,
+  pullsFromQueues: false,
+  buffersForConsumers: false,
+  pump: 'none',
+  creditsJoinCompletion: true,
+
+  onAdmit(ctx, state, req): AdmitAction {
+    const stages = [
+      state.config.traceEmbedding !== false,
+      state.config.traceRetrieve !== false,
+      state.config.traceRerank !== false,
+      state.config.traceGenerate !== false,
+    ];
+    const nStages = stages.filter(Boolean).length;
+    const overhead = Math.max(0, num(state.config.overheadMsPerStage, 1));
+    const totalMs = nStages * overhead;
+    if (totalMs > 0) ctx.addServiceDelay(req, totalMs);
+    ctx.countCustom(state, 'traced', 1);
+    ctx.countCustom(state, 'stages', nStages);
+    ctx.countCustom(state, 'overheadMs', totalMs);
+    return 'passthru';
+  },
+
+  decorateStats(ctx, state, stats: NodeStats): void {
+    stats.tracedRate = ctx.counterRate(state, 'traced');
+    const n = ctx.counterRate(state, 'traced');
+    stats.avgStages = n > 0 ? ctx.counterRate(state, 'stages') / n : 0;
+    stats.avgOverheadMs = n > 0 ? ctx.counterRate(state, 'overheadMs') / n : 0;
+  },
+};
+
 export const AI_BEHAVIOURS: ComponentBehaviour[] = [
   observability,
   evals,
@@ -1942,5 +2220,12 @@ export const AI_BEHAVIOURS: ComponentBehaviour[] = [
   curriculum,
   selfplay,
   rewardshaper,
+  chunker,
+  decomposer,
+  citation,
+  intent,
+  decay,
+  guard,
+  ragtrace,
 ];
 

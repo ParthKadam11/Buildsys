@@ -75,6 +75,14 @@ export const OUR_TO_THEIRS: Record<string, NodeKind> = {
   curriculum: "curriculum",
   "self-play-arena": "selfplay",
   "reward-shaper": "rewardshaper",
+  /* ---- Buildsys wave-4: RAG pipeline components ------------------- */
+  "document-chunker": "chunker",
+  "query-decomposer": "decomposer",
+  "citation-verifier": "citation",
+  "intent-classifier": "intent",
+  "recency-filter": "decay",
+  "context-guard": "guard",
+  "rag-tracer": "ragtrace",
 };
 
 // First entry wins: several Buildsys types share one vendor kind

@@ -796,7 +796,7 @@ config read live, classification rolls drawn unconditionally at admission.
 Every absolute hardware/price number is a slider carrying a source-and-date
 inspector hint; durable teaching constants are formulas and relative effects
 against named baselines. The catalog already contains two AI-adjacent
-entries - `vector-database` → vendor `vectordb` (AI Infrastructure) and
+entries - `vector-database` → vendor `vectordb` (RAG Pipeline) and
 `search-index` → vendor `searchindex` - so Vector DB Phase 2 is knobs +
 learning, not a new component.
 
@@ -822,7 +822,7 @@ For each **new vendor kind**, all of these, in this order:
    identity on canvas is glyph + kind label, never color).
 5. `src/lib/registry.ts` - entry `{ type, name, category, icon,
    description, configSchema, defaultConfig, learning }`; new categories
-   already exist (`AI Infrastructure`, `Observability` in
+   already exist (`AI Inference / RAG Pipeline / AI Training & RL / AI Safety & Evals`, `Observability` in
    `registryCategories`), no domain change needed.
 6. `src/lib/sim/topology.ts` - `OUR_TO_THEIRS` entry + a per-kind mapping
    block converting inspector units to vendor units (precedent: breaker
@@ -1315,7 +1315,7 @@ model* on the parent kind, labelled as such, never as silent topology.
 #### 16.18.1 Own-block components (deep specs)
 
 **PII Redaction - `pii-redaction` → new kind `redactor` (S3, Phase 1-knobs wave).**
-Registry: name "PII Redaction", category **AI Infrastructure**, icon
+Registry: name "PII Redaction", category **AI Inference / RAG Pipeline / AI Training & RL / AI Safety & Evals**, icon
 `Fingerprint` (add lucide import + `ICONS`), configSchema `generic`,
 kind label `PII REDACTOR`. Unlike Guardrails (pass/block), this kind
 *transforms*: the request always proceeds; what leaves differs.
@@ -1372,7 +1372,7 @@ linearly; escalateAfterSec fires rejections at the deadline; crash
 loses nothing queued (source queue survives, §9).
 
 **Fine-tuning Pipeline - `fine-tuning` → new kind `finetune` (S5, Phase 5, palette-gated advanced).**
-Registry: name "Fine-tuning", category **AI Infrastructure**, icon
+Registry: name "Fine-tuning", category **AI Inference / RAG Pipeline / AI Training & RL / AI Safety & Evals**, icon
 `GraduationCap` (already imported for the learn UI - add to `ICONS`),
 kind label `FINE-TUNE`, `stage: 'advanced'` (§16.19 gating).
 Job-level, not request-level: behaves like Transcoder (pulls jobs,
@@ -1608,13 +1608,13 @@ primitives only):
 
 | Component | Palette | Category | Icon (lucide, add to `Workspace.tsx` `ICONS`) | Canvas kind label | Primary / a / b / spark | Meter driver |
 |---|---|---|---|---|---|---|
-| PII Redaction (`redactor`) | Own entry | AI Infrastructure | `Fingerprint` | `PII REDACTOR` | leak % / redacted·s⁻¹ / over-redact % / spark leak | slot occupancy |
+| PII Redaction (`redactor`) | Own entry | AI Safety & Evals | `Fingerprint` | `PII REDACTOR` | leak % / redacted·s⁻¹ / over-redact % / spark leak | slot occupancy |
 | Human Review Queue (`reviewqueue`) | Own entry | Messaging | `UserCheck` | `HUMAN REVIEW` | backlog waiting / reviewed·s⁻¹ / busy % / spark backlog | reviewer occupancy |
-| Fine-tuning (`finetune`) | Own entry, advanced | AI Infrastructure | `GraduationCap` (already imported; add to `ICONS`) | `FINE-TUNE` | jobs in flight / $·run⁻¹ est. / jobs·hr⁻¹ / spark in-flight | GPU-slot occupancy |
-| AI Gateway (alias) | Own entry | AI Infrastructure | `Route` | shares `API GATEWAY` | = apigateway readout (admitted / refused / bad auth) | bucket drain (existing) |
-| KV Router (alias) | Own entry, advanced | AI Infrastructure | `Waypoints` (reuse) | shares `LOAD BALANCER` | = lb readout (served / p99 / waiting) | util (existing) |
-| Orchestrator (alias) | Own entry | AI Infrastructure | `Workflow` (reuse) | shares `SERVICE` | = service readout | held share (existing) |
-| Tool Executor (alias) | Own entry | AI Infrastructure | `Cog` (reuse) | shares `WORKER` | = worker readout | held share (existing) |
+| Fine-tuning (`finetune`) | Own entry, advanced | AI Training & RL | `GraduationCap` (already imported; add to `ICONS`) | `FINE-TUNE` | jobs in flight / $·run⁻¹ est. / jobs·hr⁻¹ / spark in-flight | GPU-slot occupancy |
+| AI Gateway (alias) | Own entry | AI Inference / RAG Pipeline / AI Training & RL / AI Safety & Evals | `Route` | shares `API GATEWAY` | = apigateway readout (admitted / refused / bad auth) | bucket drain (existing) |
+| KV Router (alias) | Own entry, advanced | AI Inference / RAG Pipeline / AI Training & RL / AI Safety & Evals | `Waypoints` (reuse) | shares `LOAD BALANCER` | = lb readout (served / p99 / waiting) | util (existing) |
+| Orchestrator (alias) | Own entry | AI Inference / RAG Pipeline / AI Training & RL / AI Safety & Evals | `Workflow` (reuse) | shares `SERVICE` | = service readout | held share (existing) |
+| Tool Executor (alias) | Own entry | AI Inference / RAG Pipeline / AI Training & RL / AI Safety & Evals | `Cog` (reuse) | shares `WORKER` | = worker readout | held share (existing) |
 | Semantic Cache (alias) | Own entry, advanced | Caching | `Gauge` (reuse) | shares `CACHE` | = cache readout (hit / p99 / served) | miss rate (existing) |
 
 Alias honesty: on canvas an alias card is indistinguishable from its
@@ -1838,7 +1838,7 @@ primitives the RL trainer reuses already exist).
 | Experience Replay Buffer | `replay-buffer` | `replay` | **New** (sampled, not FIFO) | 3 |
 | RL Trainer (PPO-style) | `rl-trainer` | `rltrainer` | **New** (pulls, GPU job) | 3 |
 
-Category: all six sit in **AI Infrastructure** except Replay Buffer, which
+Category: all six sit in **AI Inference / RAG Pipeline / AI Training & RL / AI Safety & Evals** except Replay Buffer, which
 sits in **Messaging** (it is staffed/sized buffer infrastructure beside the
 queue, intentional - see §16.19).
 
@@ -2355,21 +2355,21 @@ Workspace inspector branch, tests) before it renders on the canvas.
 
 | # | Canvas block | Registry type | Vendor kind | Family | Category | Role |
 |---|---|---|---|---|---|---|
-| 1 | Continuous Batcher | `continuous-batcher` | `batch` | Inference | AI Infrastructure | Groups requests into GPU batches |
-| 2 | KV Cache Manager | `kv-cache-manager` | `kvcache` | Inference | AI Infrastructure | Paged KV blocks, eviction, prefix residency |
-| 3 | Speculative Decoder | `speculative-decoder` | `specdecode` | Inference | AI Infrastructure | Draft + target model, accept/reject tokens |
-| 4 | Prompt Compressor | `prompt-compressor` | `compress` | Inference | AI Infrastructure | Shrinks prompts before inference |
-| 5 | Model Router | `model-router` | `modelrouter` | Inference | AI Infrastructure | Easy/hard traffic split across models |
-| 6 | RL Environment | `rl-environment` | `env` | RL | AI Infrastructure | Single-agent step, reward, done |
-| 7 | Agent / Policy | `agent` | `agent` | RL | AI Infrastructure | Chooses actions, blocks on env |
-| 8 | Reward Model | `reward-model` | `rewardmodel` | RL | AI Infrastructure | Scores state/action into scalar reward |
+| 1 | Continuous Batcher | `continuous-batcher` | `batch` | Inference | AI Inference | Groups requests into GPU batches |
+| 2 | KV Cache Manager | `kv-cache-manager` | `kvcache` | Inference | AI Inference | Paged KV blocks, eviction, prefix residency |
+| 3 | Speculative Decoder | `speculative-decoder` | `specdecode` | Inference | AI Inference | Draft + target model, accept/reject tokens |
+| 4 | Prompt Compressor | `prompt-compressor` | `compress` | Inference | AI Inference | Shrinks prompts before inference |
+| 5 | Model Router | `model-router` | `modelrouter` | Inference | AI Inference | Easy/hard traffic split across models |
+| 6 | RL Environment | `rl-environment` | `env` | RL | AI Training & RL | Single-agent step, reward, done |
+| 7 | Agent / Policy | `agent` | `agent` | RL | AI Inference | Chooses actions, blocks on env |
+| 8 | Reward Model | `reward-model` | `rewardmodel` | RL | AI Training & RL | Scores state/action into scalar reward |
 | 9 | Experience Replay Buffer | `replay-buffer` | `replay` | RL | Messaging | Random minibatch sampling for trainer |
-| 10 | RL Trainer / PPO | `rl-trainer` | `rltrainer` | RL | AI Infrastructure | GPU training job, detached checkpoints |
-| 11 | Multi-agent Environment | `multi-agent-env` | `menv` | RL | AI Infrastructure | n agents, shared env, joint reward |
-| 12 | Vectorized Environment | `vectorized-env` | `venv` | RL | AI Infrastructure | Parallel env copies, batched steps |
-| 13 | Curriculum Scheduler | `curriculum-scheduler` | `curriculum` | RL | AI Infrastructure | Ramps difficulty over episodes |
-| 14 | Self-Play Arena | `self-play-arena` | `selfplay` | RL | AI Infrastructure | Agent vs past self, ELO tracking |
-| 15 | Reward Shaper | `reward-shaper` | `rewardshaper` | RL | AI Infrastructure | Dense reward from sparse terminal reward |
+| 10 | RL Trainer / PPO | `rl-trainer` | `rltrainer` | RL | AI Training & RL | GPU training job, detached checkpoints |
+| 11 | Multi-agent Environment | `multi-agent-env` | `menv` | RL | AI Training & RL | n agents, shared env, joint reward |
+| 12 | Vectorized Environment | `vectorized-env` | `venv` | RL | AI Training & RL | Parallel env copies, batched steps |
+| 13 | Curriculum Scheduler | `curriculum-scheduler` | `curriculum` | RL | AI Training & RL | Ramps difficulty over episodes |
+| 14 | Self-Play Arena | `self-play-arena` | `selfplay` | RL | AI Training & RL | Agent vs past self, ELO tracking |
+| 15 | Reward Shaper | `reward-shaper` | `rewardshaper` | RL | AI Training & RL | Dense reward from sparse terminal reward |
 
 **Already implemented in code (for context, not part of this list):** inference-service, embedding-model, retriever, reranker, guardrails, evals, observability, pii-redaction, human-review, fine-tuning.
 

@@ -1084,6 +1084,120 @@ function baseConfig(kind: NodeKind): Omit<NodeConfig, keyof typeof EXTRA_DEFAULT
         stepPenalty: 0.01,
         sparseReward: 1,
       };
+    /* ---- Buildsys wave-4: RAG pipeline components ------------------- */
+    case 'chunker':
+      // Splits documents into overlapping chunks for offline ingestion.
+      return {
+        capacity: 1,
+        serviceMs: 0,
+        serviceCv: 0,
+        queueLimit: 256,
+        hitRate: 0,
+        errorRate: 0,
+        timeoutMs: 0,
+        retries: 0,
+        rps: 0,
+        chunkSize: 512,
+        overlapPct: 10,
+        fanoutCount: 32,
+      };
+    case 'decomposer':
+      // Splits complex queries into independent sub-queries.
+      return {
+        capacity: 1,
+        serviceMs: 0,
+        serviceCv: 0,
+        queueLimit: 256,
+        hitRate: 0,
+        errorRate: 0,
+        timeoutMs: 0,
+        retries: 0,
+        rps: 0,
+        maxSubQueries: 3,
+        decompositionLatencyMs: 50,
+      };
+    case 'citation':
+      // Checks if generated answers are grounded in retrieved citations.
+      return {
+        capacity: 64,
+        serviceMs: 0,
+        serviceCv: 0,
+        queueLimit: 512,
+        hitRate: 0,
+        errorRate: 0,
+        timeoutMs: 0,
+        retries: 0,
+        rps: 0,
+        verificationLatencyMs: 100,
+        groundingThresholdPct: 70,
+        strictMode: false,
+      };
+    case 'intent':
+      // Classifies queries as retrieval / general / calculation.
+      return {
+        capacity: 1,
+        serviceMs: 0,
+        serviceCv: 0,
+        queueLimit: 256,
+        hitRate: 0,
+        errorRate: 0,
+        timeoutMs: 0,
+        retries: 0,
+        rps: 0,
+        classificationLatencyMs: 10,
+        retrievalSharePct: 60,
+        generalSharePct: 30,
+        calcSharePct: 10,
+      };
+    case 'decay':
+      // Filters out retrieved chunks older than a TTL.
+      return {
+        capacity: 1,
+        serviceMs: 0,
+        serviceCv: 0,
+        queueLimit: 256,
+        hitRate: 0,
+        errorRate: 0,
+        timeoutMs: 0,
+        retries: 0,
+        rps: 0,
+        ttlSec: 3600,
+        decayRatePct: 5,
+      };
+    case 'guard':
+      // Ensures retrieved context + prompt fits context limit.
+      return {
+        capacity: 1,
+        serviceMs: 0,
+        serviceCv: 0,
+        queueLimit: 256,
+        hitRate: 0,
+        errorRate: 0,
+        timeoutMs: 0,
+        retries: 0,
+        rps: 0,
+        contextLimit: 4096,
+        reserveForOutput: 512,
+        truncateOldest: true,
+      };
+    case 'ragtrace':
+      // Breaks down RAG latency into per-stage attribution.
+      return {
+        capacity: 1,
+        serviceMs: 0,
+        serviceCv: 0,
+        queueLimit: 256,
+        hitRate: 0,
+        errorRate: 0,
+        timeoutMs: 0,
+        retries: 0,
+        rps: 0,
+        traceEmbedding: true,
+        traceRetrieve: true,
+        traceRerank: true,
+        traceGenerate: true,
+        overheadMsPerStage: 1,
+      };
     default:
       return {
         capacity: 1,
@@ -1160,6 +1274,14 @@ const DEFAULT_LABEL: Record<NodeKind, string> = {
   curriculum: 'Curriculum',
   selfplay: 'Self-Play Arena',
   rewardshaper: 'Reward Shaper',
+  /* ---- Buildsys wave-4: RAG pipeline components ------------------- */
+  chunker: 'Document Chunker',
+  decomposer: 'Query Decomposer',
+  citation: 'Citation Verifier',
+  intent: 'Intent Classifier',
+  decay: 'Recency Filter',
+  guard: 'Context Guard',
+  ragtrace: 'RAG Tracer',
 };
 
 let nodeCounter = 0;

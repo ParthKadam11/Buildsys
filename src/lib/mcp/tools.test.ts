@@ -27,7 +27,7 @@ describe("mcp tools", () => {
   it("list_components filters by category and query", () => {
     const all = MCP_HANDLERS.list_components({}) as { count: number; components: { type: string }[] };
     expect(all.count).toBeGreaterThan(40);
-    const ai = MCP_HANDLERS.list_components({ category: "AI Infrastructure" }) as { components: { type: string }[] };
+    const ai = MCP_HANDLERS.list_components({ category: "AI Inference" }) as { components: { type: string }[] };
     expect(ai.components.some((c) => c.type === "inference-service")).toBe(true);
     const q = MCP_HANDLERS.list_components({ query: "vector" }) as { components: { type: string }[] };
     expect(q.components.map((c) => c.type)).toContain("vector-database");

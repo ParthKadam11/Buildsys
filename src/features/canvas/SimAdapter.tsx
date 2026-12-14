@@ -25,6 +25,7 @@ import { doubleChargesAt } from "../../vendor/sim/learn/interview/doubleCharges"
 import { oldReadsAt } from "../../vendor/sim/learn/interview/oldReads";
 import type { WorkspaceDocument } from "../../lib/domain";
 import { buildTopology } from "../../lib/sim/topology";
+import { useWorkspaceStore } from "../../store/workspace";
 import { setPreference } from "../../vendor/sim/content/preferences";
 
 export { ourTypeForTheirKind, theirKindFor } from "../../lib/sim/topology";
@@ -142,6 +143,22 @@ export const SimAdapter = forwardRef<SimHandle, AdapterProps>(function SimAdapte
     () => buildTopology(doc, { trafficRps: props.trafficRps, timeoutMs: props.timeoutMs, retries: props.retries, seed }),
     [doc, props.trafficRps, props.timeoutMs, props.retries, seed],
   );
+
+  /* Transient drag positions (written per pointermove without touching the
+     document): applied only to the render topology, so drags re-render just
+     this adapter + canvas - never the workspace tree - and the engine
+     topology/signature stay stable until the drop commits. */
+  const dragPositions = useWorkspaceStore((s) => s.dragPositions);
+  const renderTopology = useMemo(() => {
+    if (!Object.keys(dragPositions).length) return topology;
+    return {
+      ...topology,
+      nodes: topology.nodes.map((n) => {
+        const p = dragPositions[n.id];
+        return p ? { ...n, x: p.x, y: p.y } : n;
+      }),
+    };
+  }, [topology, dragPositions]);
 
   // Engine identity follows structure/config, not positions or labels:
   // setTopology hot-swaps while preserving runtime state and faults.
@@ -341,7 +358,7 @@ export const SimAdapter = forwardRef<SimHandle, AdapterProps>(function SimAdapte
 
   return (
     <Canvas
-      topology={topology}
+      topology={renderTopology}
       snapshot={snap}
       spotlightId={spotlightOf(current)}
       spotlightKey={current?.atMs ?? null}
