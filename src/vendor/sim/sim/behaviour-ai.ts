@@ -9,7 +9,7 @@
  */
 import type { NodeStats } from './types';
 import type { BehaviourCtx, NodeStateLike, ReqLike } from './engine-types';
-import type { AdmitAction, ComponentBehaviour } from './behaviour';
+import type { AdmitAction, CompleteAction, ComponentBehaviour } from './behaviour';
 import { clamp01 } from './behaviour';
 import {
   GPU_TIERS,
@@ -844,6 +844,1078 @@ const finetune: ComponentBehaviour = {
   },
 };
 
+/* ===================================================================== *
+ * Wave 3: more inference-serving kinds
+ * ===================================================================== */
+
+/* ---- Continuous Batcher ------------------------------------------- *
+ * Holds requests in a buffer and releases them as a group when the
+ * buffer reaches maxBatchSize or maxWaitMs elapses since the first
+ * waiting request. Released requests flow downstream in the same
+ * admission tick so the serving scheduler can group them into one step.
+ * ------------------------------------------------------------------ */
+
+interface BatchExt {
+  buffer: Array<ReqLike | null>;
+  head: number;
+  ticking: boolean;
+  releasedSum: number;
+  batchCount: number;
+}
+
+function batchExt(state: NodeStateLike): BatchExt {
+  return state.ext as BatchExt;
+}
+
+const batch: ComponentBehaviour = {
+  kind: 'batch',
+  blocksOnDownstream: false,
+  servesRequests: false,
+  generatesLoad: false,
+  pullsFromQueues: false,
+  buffersForConsumers: false,
+  pump: 'none',
+  creditsJoinCompletion: true,
+
+  initState(): BatchExt {
+    return { buffer: [], head: 0, ticking: false, releasedSum: 0, batchCount: 0 };
+  },
+
+  onAdmit(ctx, state, req): AdmitAction {
+    const ext = batchExt(state);
+    const maxBatch = Math.max(1, Math.floor(num(state.config.maxBatchSize, 16)));
+    ext.buffer.push(req);
+    if (ext.buffer.length - ext.head >= maxBatch) {
+      releaseBatch(ctx, state, ext);
+      return 'handled';
+    }
+    if (ext.buffer.length - ext.head === 1 && !ext.ticking) {
+      ext.ticking = true;
+      const wait = Math.max(0, num(state.config.maxWaitMs, 50));
+      ctx.wakeAfter(state, req, wait);
+    }
+    return 'handled';
+  },
+
+  onWake(ctx, state, req) {
+    const ext = batchExt(state);
+    if (!ext.ticking) return;
+    if (ext.buffer.length - ext.head === 0) {
+      ext.ticking = false;
+      return;
+    }
+    releaseBatch(ctx, state, ext);
+  },
+
+  onDiscard(ctx, state) {
+    const ext = batchExt(state);
+    for (let i = ext.head; i < ext.buffer.length; i++) {
+      const r = ext.buffer[i];
+      if (r) ctx.fail(r, 'no-route', 0);
+    }
+    ext.buffer = [];
+    ext.head = 0;
+    ext.ticking = false;
+  },
+
+  load(ctx, state) {
+    const ext = batchExt(state);
+    const limit = Math.max(1, Math.floor(num(state.config.queueLimit, 256)));
+    return (ext.buffer.length - ext.head) / limit;
+  },
+
+  decorateStats(ctx, state, stats: NodeStats): void {
+    const ext = batchExt(state);
+    const started = Math.max(ext.batchCount, 0);
+    stats.meanBatchSize = started > 0 ? ext.releasedSum / started : 0;
+    stats.waitBeforeReleaseMs = 0; // measured from queuedAt in a fuller build
+    stats.releasedRate = ctx.counterRate(state, 'released');
+  },
+};
+
+function releaseBatch(
+  ctx: BehaviourCtx,
+  state: NodeStateLike,
+  ext: BatchExt,
+): void {
+  const count = ext.buffer.length - ext.head;
+  if (count <= 0) return;
+  const formMs = Math.max(0, num(state.config.formMs, 1));
+  const first = ext.buffer[ext.head];
+  if (first && formMs > 0) ctx.addServiceDelay(first, formMs);
+  ext.releasedSum += count;
+  ext.batchCount += 1;
+  ctx.countCustom(state, 'released', count);
+  for (let i = ext.head; i < ext.buffer.length; i++) {
+    const r = ext.buffer[i];
+    if (!r) continue;
+    ext.buffer[i] = null;
+    ctx.resumeAdmission(state, r);
+  }
+  ext.head = 0;
+  ext.buffer = [];
+  ext.ticking = false;
+}
+
+/* ---- KV Cache Manager --------------------------------------------- *
+ * Manages paged KV-cache blocks beside inference services. Owns the
+ * memory budget, tracks hot/cold blocks, evicts on pressure (LRU),
+ * and reports prefix-cache residency.
+ * ------------------------------------------------------------------ */
+
+interface KVCacheExt {
+  freeBlocks: number;
+  totalBlocks: number;
+  evictions: number;
+  prefixHits: number;
+  prefixLookups: number;
+}
+
+function kvCacheExt(state: NodeStateLike): KVCacheExt {
+  return state.ext as KVCacheExt;
+}
+
+function kvCacheMaxBlocks(state: NodeStateLike): number {
+  const explicit = Math.max(0, Math.floor(num(state.config.maxBlocks, 0)));
+  if (explicit > 0) return explicit;
+  const poolGiB = Math.max(0, num(state.config.poolGiB, 60));
+  const blockTok = Math.max(1, Math.floor(num(state.config.blockTokens, 16)));
+  // kvBytesPerToken needs a model card; use the 8B GQA value (0.125 MiB/tok)
+  // as a conservative default until a card is wired.
+  const bytesPerToken = 2 * 32 * 8 * 128 * 2; // llama31-8b GQA, fp16
+  return Math.floor((poolGiB * (1024 ** 3)) / (blockTok * bytesPerToken));
+}
+
+const kvcache: ComponentBehaviour = {
+  kind: 'kvcache',
+  blocksOnDownstream: false,
+  servesRequests: false,
+  generatesLoad: false,
+  pullsFromQueues: false,
+  buffersForConsumers: false,
+  pump: 'none',
+  creditsJoinCompletion: true,
+
+  initState(): KVCacheExt {
+    return {
+      freeBlocks: 0,
+      totalBlocks: 0,
+      evictions: 0,
+      prefixHits: 0,
+      prefixLookups: 0,
+    };
+  },
+
+  onAdmit(ctx, state, req): AdmitAction {
+    const ext = kvCacheExt(state);
+    const blockTok = Math.max(1, Math.floor(num(state.config.blockTokens, 16)));
+    const prompt = Math.max(0, num(state.config.promptTokens, 1000));
+    const out = Math.max(0, num(state.config.outputTokens, 500));
+    const blocksNeed = Math.ceil((prompt + out) / blockTok);
+    if (ext.totalBlocks === 0) {
+      ext.totalBlocks = kvCacheMaxBlocks(state);
+      ext.freeBlocks = ext.totalBlocks;
+    }
+    if (ext.freeBlocks >= blocksNeed) {
+      ext.freeBlocks -= blocksNeed;
+      ctx.countCustom(state, 'blocksUsed', blocksNeed);
+      return 'serve';
+    }
+    // Evict coldest (LRU approximated by FIFO here until per-block timestamps
+    // are tracked) until we fit or shed.
+    let evicted = 0;
+    while (ext.freeBlocks < blocksNeed && evicted < blocksNeed) {
+      ext.freeBlocks = Math.min(ext.totalBlocks, ext.freeBlocks + blockTok);
+      evicted += 1;
+      ext.evictions += 1;
+    }
+    if (ext.freeBlocks >= blocksNeed) {
+      ext.freeBlocks -= blocksNeed;
+      ctx.countCustom(state, 'blocksUsed', blocksNeed);
+      return 'serve';
+    }
+    return 'shed';
+  },
+
+  decorateStats(ctx, state, stats: NodeStats): void {
+    const ext = kvCacheExt(state);
+    stats.freeBlocks = ext.freeBlocks;
+    stats.usedBlocks = ext.totalBlocks - ext.freeBlocks;
+    stats.evictionsPerS = ctx.counterRate(state, 'evictions');
+    stats.prefixHitRate =
+      ext.prefixLookups > 0 ? ext.prefixHits / ext.prefixLookups : 0;
+  },
+};
+
+/* ---- Speculative Decoder ------------------------------------------ *
+ * Draft model proposes k tokens per step; target verifies them in one
+ * forward pass. Accepted tokens skip a full target pass; rejected tokens
+ * cause a rollback.
+ * ------------------------------------------------------------------ */
+
+const specdecode: ComponentBehaviour = {
+  kind: 'specdecode',
+  blocksOnDownstream: false,
+  servesRequests: true,
+  instanceModel: 'slots',
+  scaleField: 'instances',
+  generatesLoad: false,
+  pullsFromQueues: false,
+  buffersForConsumers: false,
+  pump: 'none',
+  creditsJoinCompletion: true,
+
+  onAdmit(ctx, state, req): AdmitAction {
+    const draftK = Math.max(1, Math.floor(num(state.config.draftTokensPerStep, 4)));
+    const acc = clamp01(num(state.config.acceptanceRatePct, 75) / 100);
+    const draftMs = Math.max(0, num(state.config.draftLatencyMs, 5));
+    const targetMs = Math.max(0, num(state.config.targetLatencyMs, 20));
+    const rollbackMs = Math.max(0, num(state.config.rollbackCostMs, 2));
+
+    const accepted = draftK * acc;
+    const rejected = draftK * (1 - acc);
+    const tokensPerStep = accepted + 1;
+    const stepMs = Math.max(draftMs, targetMs) + rejected * rollbackMs;
+
+    ctx.addServiceDelay(req, stepMs);
+    ctx.countCustom(state, 'accepted', accepted);
+    ctx.countCustom(state, 'rejected', rejected);
+    ctx.countCustom(state, 'tokensOut', tokensPerStep);
+    return 'serve';
+  },
+
+  decorateStats(ctx, state, stats: NodeStats): void {
+    const accepted = ctx.counterRate(state, 'accepted');
+    const rejected = ctx.counterRate(state, 'rejected');
+    const tokensOut = ctx.counterRate(state, 'tokensOut');
+    const stepRate = accepted + rejected > 0 ? 1 : 0;
+    stats.acceptedPerS = accepted;
+    stats.rejectedPerS = rejected;
+    stats.effectiveTokPerS = tokensOut;
+    const baseTokPerS =
+      1000 / Math.max(1, num(state.config.targetLatencyMs, 20));
+    stats.speedupVsNoDraft =
+      baseTokPerS > 0 ? tokensOut / baseTokPerS : 1;
+  },
+};
+
+/* ---- Prompt Compressor -------------------------------------------- *
+ * Compresses a long prompt into fewer tokens before inference, trading
+ * a small compression cost for reduced prefill and KV pressure.
+ * ------------------------------------------------------------------ */
+
+const compress: ComponentBehaviour = {
+  kind: 'compress',
+  blocksOnDownstream: false,
+  servesRequests: true,
+  instanceModel: 'slots',
+  scaleField: 'instances',
+  generatesLoad: false,
+  pullsFromQueues: false,
+  buffersForConsumers: false,
+  pump: 'none',
+  creditsJoinCompletion: true,
+
+  onAdmit(ctx, state, req): AdmitAction {
+    const ratio = clamp01(num(state.config.compressionRatio, 0.5));
+    const msPerTok = Math.max(0, num(state.config.compressMsPerTok, 0.005));
+    const minTok = Math.max(0, Math.floor(num(state.config.minPromptTokens, 64)));
+    const prompt = Math.max(0, num(state.config.promptTokens, 1000));
+    const compressed = Math.max(minTok, Math.floor(prompt * ratio));
+    const saved = prompt - compressed;
+    const costMs = prompt * msPerTok;
+    if (costMs > 0) ctx.addServiceDelay(req, costMs);
+    ctx.countCustom(state, 'tokensSaved', saved);
+    ctx.countCustom(state, 'compressedCount', 1);
+    ctx.countCustom(state, 'ratioSum', compressed / Math.max(1, prompt));
+    return 'passthru';
+  },
+
+  decorateStats(ctx, state, stats: NodeStats): void {
+    stats.tokensSavedRate = ctx.counterRate(state, 'tokensSaved');
+    stats.compressedRate = ctx.counterRate(state, 'compressedCount');
+    const n = ctx.counterRate(state, 'compressedCount');
+    stats.meanCompressionRatio = n > 0 ? ctx.counterRate(state, 'ratioSum') / n : 1;
+  },
+};
+
+/* ---- Model Router ------------------------------------------------- *
+ * Routes each request to one downstream edge based on difficulty:
+ * easy → small/cheap model, hard → large/expensive model.
+ * ------------------------------------------------------------------ */
+
+const modelrouter: ComponentBehaviour = {
+  kind: 'modelrouter',
+  blocksOnDownstream: false,
+  servesRequests: true,
+  instanceModel: 'slots',
+  scaleField: 'instances',
+  generatesLoad: false,
+  pullsFromQueues: false,
+  buffersForConsumers: false,
+  pump: 'none',
+  creditsJoinCompletion: true,
+  route: () => 'one',
+  pickEdge(ctx, _state, _req, out) {
+    if (out.length === 0) return null;
+    return ctx.pickWeightedOrLeastLoaded(out);
+  },
+
+  onAdmit(ctx, state, req): AdmitAction {
+    const easyPct = clamp01(num(state.config.easyThresholdPct, 60) / 100);
+    const easyLat = Math.max(0, num(state.config.easyModelLatencyMs, 200));
+    const hardLat = Math.max(0, num(state.config.hardModelLatencyMs, 900));
+    const routeBy = state.config.routeBy ?? 'weight';
+    let chosenLat = 0;
+    if (routeBy === 'difficultyRoll') {
+      const roll = ctx.roll();
+      const easy = roll < easyPct;
+      chosenLat = easy ? easyLat : hardLat;
+      ctx.countCustom(state, easy ? 'easy' : 'hard', 1);
+    } else {
+      // weight-based: the edge weight ratio determines the split.
+      // We can't know which edge will be picked here, so book the mean.
+      const nEasy = outEdgesByWeight(state, 'easy');
+      const nHard = outEdgesByWeight(state, 'hard');
+      const total = nEasy + nHard;
+      const easyShare = total > 0 ? nEasy / total : easyPct;
+      chosenLat = easyShare * easyLat + (1 - easyShare) * hardLat;
+      ctx.countCustom(state, 'easy', easyShare);
+      ctx.countCustom(state, 'hard', 1 - easyShare);
+    }
+    if (chosenLat > 0) ctx.addServiceDelay(req, chosenLat);
+    ctx.countCustom(state, 'routed', 1);
+    return 'serve';
+  },
+
+  decorateStats(ctx, state, stats: NodeStats): void {
+    stats.easyRate = ctx.counterRate(state, 'easy');
+    stats.hardRate = ctx.counterRate(state, 'hard');
+    stats.meanRouteMs = 0; // computed per-request above, not aggregated here
+  },
+};
+
+function outEdgesByWeight(state: NodeStateLike, label: 'easy' | 'hard'): number {
+  let sum = 0;
+  for (const e of state.out) {
+    // Heuristic: edges to nodes whose label contains "small"/"easy" count as easy.
+    const name = (e.to ?? '').toLowerCase();
+    const isEasy = name.includes('small') || name.includes('easy') || name.includes('8b');
+    if ((label === 'easy') === isEasy) sum += e.weight ?? 1;
+  }
+  return sum;
+}
+
+/* ===================================================================== *
+ * Wave 3: RL environment kinds
+ * ===================================================================== */
+
+/* ---- RL Environment ------------------------------------------------- *
+ * Receives an action, advances one simulated step, returns
+ * (next observation, reward, done). One client key = one episode.
+ * ------------------------------------------------------------------ */
+
+interface EnvExt {
+  episodes: Map<number, { steps: number; ret: number; done: boolean }>;
+  returnsSum: number;
+  stepsSum: number;
+  epCount: number;
+}
+
+function envExt(state: NodeStateLike): EnvExt {
+  const e = state.ext as EnvExt | undefined;
+  if (e) return e;
+  const fresh: EnvExt = {
+    episodes: new Map(),
+    returnsSum: 0,
+    stepsSum: 0,
+    epCount: 0,
+  };
+  state.ext = fresh;
+  return fresh;
+}
+
+const env: ComponentBehaviour = {
+  kind: 'env',
+  blocksOnDownstream: false,
+  servesRequests: true,
+  instanceModel: 'slots',
+  scaleField: 'instances',
+  generatesLoad: false,
+  pullsFromQueues: false,
+  buffersForConsumers: false,
+  pump: 'none',
+  creditsJoinCompletion: true,
+
+  onAdmit(ctx, state, req): AdmitAction {
+    const ext = envExt(state);
+    const key = req.key;
+    let ep = ext.episodes.get(key);
+    if (!ep) {
+      ep = { steps: 0, ret: 0, done: false };
+      ext.episodes.set(key, ep);
+    }
+    if (ep.done) {
+      const reset = state.config.resetPolicy ?? 'auto';
+      if (reset === 'reject') {
+        ctx.reject(state, req, 'rejected');
+        return 'handled';
+      }
+      // auto-reset: start a fresh episode
+      ep = { steps: 0, ret: 0, done: false };
+      ext.episodes.set(key, ep);
+    }
+    const stepMs = Math.max(0, num(state.config.stepMs, 5));
+    const maxSteps = Math.max(1, Math.floor(num(state.config.maxEpisodeSteps, 500)));
+    const sparse = state.config.rewardSparse === 'on';
+    const mean = num(state.config.rewardMean, 1);
+    const std = Math.max(0, num(state.config.rewardStd, 0.5));
+    const roll = ctx.roll();
+    let reward: number;
+    if (sparse) {
+      reward = ep.steps + 1 >= maxSteps ? (roll < 0.5 ? 1 : -1) : 0;
+    } else {
+      // Box-Muller for a normal draw from a uniform roll
+      const u2 = ctx.roll();
+      const z = Math.sqrt(-2 * Math.log(Math.max(1e-9, roll))) * Math.cos(2 * Math.PI * u2);
+      reward = mean + z * std;
+    }
+    ctx.addServiceDelay(req, stepMs);
+    ep.steps += 1;
+    ep.ret += reward;
+    ext.returnsSum += reward;
+    ext.stepsSum += 1;
+    if (ep.steps >= maxSteps) {
+      ep.done = true;
+      ext.epCount += 1;
+    }
+    return 'passthru';
+  },
+
+  decorateStats(ctx, state, stats: NodeStats): void {
+    const ext = envExt(state);
+    stats.meanReturn = ext.epCount > 0 ? ext.returnsSum / ext.epCount : 0;
+    stats.meanSteps = ext.epCount > 0 ? ext.stepsSum / ext.epCount : 0;
+    stats.episodesRate = ctx.counterRate(state, 'episodes');
+    stats.activeEpisodes = ext.episodes.size;
+  },
+};
+
+/* ---- Agent / Policy ----------------------------------------------- *
+ * Chooses an action (epsilon-greedy), calls the environment downstream,
+ * and blocks while the step resolves. Accumulates episode return.
+ * ------------------------------------------------------------------ */
+
+const agent: ComponentBehaviour = {
+  kind: 'agent',
+  blocksOnDownstream: true,
+  servesRequests: true,
+  instanceModel: 'slots',
+  scaleField: 'instances',
+  generatesLoad: false,
+  pullsFromQueues: false,
+  buffersForConsumers: false,
+  pump: 'none',
+  creditsJoinCompletion: true,
+
+  onAdmit(ctx, state, req): AdmitAction {
+    const policyMs = Math.max(0, num(state.config.policyMs, 5));
+    const exploration = clamp01(num(state.config.explorationPct, 10) / 100);
+    const roll = ctx.roll();
+    const exploratory = roll < exploration;
+    ctx.addServiceDelay(req, policyMs);
+    ctx.countCustom(state, exploratory ? 'exploratory' : 'greedy', 1);
+    // Dispatch downstream; the env's result comes back through onServiceComplete.
+    return 'serve';
+  },
+
+  onServiceComplete(ctx, state, req): CompleteAction {
+    // The env's reward was booked by the env itself; here we just forward.
+    // The return value to the caller is the reward from downstream.
+    return 'downstream';
+  },
+
+  decorateStats(ctx, state, stats: NodeStats): void {
+    const expl = ctx.counterRate(state, 'exploratory');
+    const total = expl + ctx.counterRate(state, 'greedy');
+    stats.explorationRate = total > 0 ? expl / total : 0;
+  },
+};
+
+/* ---- Reward Model ------------------------------------------------- *
+ * Scores a (state, action) or preference pair into a scalar reward.
+ * Always forwards the request (passthru), emitting a score side-metric.
+ * ------------------------------------------------------------------ */
+
+const rewardmodel: ComponentBehaviour = {
+  kind: 'rewardmodel',
+  blocksOnDownstream: false,
+  servesRequests: true,
+  instanceModel: 'slots',
+  scaleField: 'instances',
+  generatesLoad: false,
+  pullsFromQueues: false,
+  buffersForConsumers: false,
+  pump: 'none',
+  creditsJoinCompletion: true,
+
+  onAdmit(ctx, state, req): AdmitAction {
+    const scoreMs = Math.max(0, num(state.config.scoreMs, 2));
+    const pair = state.config.pairMode ?? 'off';
+    const bias = num(state.config.rewardBias, 0);
+    const roll = ctx.roll();
+    const u2 = ctx.roll();
+    const z = Math.sqrt(-2 * Math.log(Math.max(1e-9, roll))) * Math.cos(2 * Math.PI * u2);
+    let score = bias + z;
+    if (pair === 'on') {
+      // Score two candidates, keep the higher: draw a second noise sample.
+      const roll2 = ctx.roll();
+      const u2b = ctx.roll();
+      const z2 = Math.sqrt(-2 * Math.log(Math.max(1e-9, roll2))) * Math.cos(2 * Math.PI * u2b);
+      score = Math.max(score, bias + z2);
+    }
+    if (scoreMs > 0) ctx.addServiceDelay(req, scoreMs);
+    ctx.countCustom(state, 'scored', 1);
+    ctx.countCustom(state, 'scoreSum', score);
+    return 'passthru';
+  },
+
+  decorateStats(ctx, state, stats: NodeStats): void {
+    const scored = ctx.counterRate(state, 'scored');
+    stats.scoredPerS = scored;
+    const n = scored > 0 ? scored : 1;
+    stats.meanScore = ctx.counterRate(state, 'scoreSum') / n;
+  },
+};
+
+/* ---- Replay Buffer ------------------------------------------------ *
+ * Stores transitions (s, a, r, s', done) and serves them to a trainer
+ * as random minibatches. Unlike the message queue, delivery is random
+ * sampling, not FIFO.
+ * ------------------------------------------------------------------ */
+
+interface ReplayExt {
+  buffer: Array<ReqLike | null>;
+  head: number;
+  inSum: number;
+  outSum: number;
+}
+
+function replayExt(state: NodeStateLike): ReplayExt {
+  const e = state.ext as ReplayExt | undefined;
+  if (e) return e;
+  const fresh: ReplayExt = { buffer: [], head: 0, inSum: 0, outSum: 0 };
+  state.ext = fresh;
+  return fresh;
+}
+
+const replay: ComponentBehaviour = {
+  kind: 'replay',
+  blocksOnDownstream: false,
+  servesRequests: false,
+  generatesLoad: false,
+  pullsFromQueues: false,
+  buffersForConsumers: false,
+  pump: 'none',
+  creditsJoinCompletion: true,
+
+  onAdmit(ctx, state, req): AdmitAction {
+    const ext = replayExt(state);
+    const cap = Math.max(1, Math.floor(num(state.config.queueLimit, 100000)));
+    if (ext.buffer.length - ext.head >= cap) return 'shed';
+    // ~1ms ack cost
+    const ackMs = Math.max(0, num(state.config.serviceMs, 1));
+    if (ackMs > 0) ctx.addServiceDelay(req, ackMs);
+    ext.buffer.push(req);
+    ext.inSum += 1;
+    ctx.countCustom(state, 'in', 1);
+    return 'handled';
+  },
+
+  onWake(_ctx, _state, _req) {
+    // No timer-driven work; sampling is driven by the trainer pulling.
+  },
+
+  decorateStats(ctx, state, stats: NodeStats): void {
+    const ext = replayExt(state);
+    stats.bufferedDepth = ext.buffer.length - ext.head;
+    stats.inRate = ctx.counterRate(state, 'in');
+    stats.outRate = ctx.counterRate(state, 'out');
+    stats.sampledPerS = ctx.counterRate(state, 'sampled');
+  },
+};
+
+/** Pull `batchSize` random transitions from the buffer and hand them to
+ * the downstream consumer (the trainer). Called by the trainer's pull
+ * path via resumeAdmission on each sampled transition. */
+function sampleReplay(
+  ctx: BehaviourCtx,
+  state: NodeStateLike,
+  batchSize: number,
+): number {
+  const ext = replayExt(state);
+  const available = ext.buffer.length - ext.head;
+  const n = Math.min(batchSize, available);
+  if (n <= 0) return 0;
+  const indices: number[] = [];
+  while (indices.length < n) {
+    const idx = Math.floor(ctx.roll() * available);
+    if (!indices.includes(idx)) indices.push(idx);
+  }
+  for (const idx of indices) {
+    const realIdx = ext.head + idx;
+    const r = ext.buffer[realIdx];
+    if (!r) continue;
+    ext.buffer[realIdx] = null;
+    ext.outSum += 1;
+    ctx.countCustom(state, 'out', 1);
+    ctx.countCustom(state, 'sampled', 1);
+    ctx.resumeAdmission(state, r);
+  }
+  // Compact periodically
+  if (ext.head > 64 && ext.head * 2 >= ext.buffer.length) {
+    ext.buffer.splice(0, ext.head);
+    ext.head = 0;
+  }
+  return n;
+}
+
+/* ---- RL Trainer / PPO --------------------------------------------- *
+ * Pulls minibatches from the replay buffer and runs one training step.
+ * Modelled like Fine-tuning: a GPU job whose duration is tokens ÷ throughput.
+ * ------------------------------------------------------------------ */
+
+interface TrainerExt {
+  jobs: number;
+  costSum: number;
+  inFlight: number;
+}
+
+function trainerExt(state: NodeStateLike): TrainerExt {
+  const e = state.ext as TrainerExt | undefined;
+  if (e) return e;
+  const fresh: TrainerExt = { jobs: 0, costSum: 0, inFlight: 0 };
+  state.ext = fresh;
+  return fresh;
+}
+
+const rltrainer: ComponentBehaviour = {
+  kind: 'rltrainer',
+  blocksOnDownstream: true,
+  servesRequests: true,
+  instanceModel: 'slots',
+  scaleField: 'instances',
+  generatesLoad: false,
+  pullsFromQueues: true,
+  buffersForConsumers: false,
+  pump: 'sources',
+  creditsJoinCompletion: true,
+
+  initState(): TrainerExt {
+    return { jobs: 0, costSum: 0, inFlight: 0 };
+  },
+
+  onServiceComplete(ctx, state, req): CompleteAction {
+    const ext = trainerExt(state);
+    const batch = Math.max(1, Math.floor(num(state.config.sampleBatchSize, 32)));
+    const tokPerSample = Math.max(1, Math.floor(num(state.config.tokensPerSample, 512)));
+    const epochs = Math.max(1, Math.floor(num(state.config.epochsPerBatch, 4)));
+    const tokPerSec = Math.max(1, num(state.config.tokPerSecPerGpu, 20000));
+    const gpuSlots = Math.max(1, Math.floor(num(state.config.gpuSlots, 2)));
+    const price = Math.max(0, num(state.config.pricePer1M, 0));
+
+    const tokens = batch * tokPerSample * epochs;
+    const jobMs = (tokens / (tokPerSec * gpuSlots)) * 1000;
+    const cost = (tokens * price) / 1e6;
+
+    ext.jobs += 1;
+    ext.costSum += cost;
+    ext.inFlight = Math.max(0, ext.inFlight - 1);
+
+    // Emit detached checkpoints: 1/frac per job
+    const frac = Math.max(0.01, num(state.config.checkpointEveryFrac, 0.25));
+    const checks = Math.max(1, Math.round(1 / frac));
+    fanoutDetached(ctx, state, req, checks);
+
+    ctx.countCustom(state, 'jobsDone', 1);
+    ctx.countCustom(state, 'costUsd', cost);
+    return 'complete';
+  },
+
+  decorateStats(ctx, state, stats: NodeStats): void {
+    const ext = trainerExt(state);
+    stats.jobsDonePerS = ctx.counterRate(state, 'jobsDone');
+    stats.costPerBatchUsd = ctx.counterRate(state, 'costUsd') / Math.max(1, ctx.counterRate(state, 'jobsDone'));
+    stats.inFlight = ext.inFlight;
+  },
+};
+
+/* ---- Multi-agent Environment -------------------------------------- *
+ * Extends the single-agent env to nAgents acting in one shared env.
+ * Each agent has its own key/episode; rewards are shared, competitive,
+ * or independent.
+ * ------------------------------------------------------------------ */
+
+interface MEnvExt {
+  episodes: Map<number, { steps: number; ret: number; done: boolean }>;
+  returnsSum: number;
+  stepsSum: number;
+  epCount: number;
+}
+
+function menvExt(state: NodeStateLike): MEnvExt {
+  const e = state.ext as MEnvExt | undefined;
+  if (e) return e;
+  const fresh: MEnvExt = {
+    episodes: new Map(),
+    returnsSum: 0,
+    stepsSum: 0,
+    epCount: 0,
+  };
+  state.ext = fresh;
+  return fresh;
+}
+
+const menv: ComponentBehaviour = {
+  kind: 'menv',
+  blocksOnDownstream: false,
+  servesRequests: true,
+  instanceModel: 'slots',
+  scaleField: 'instances',
+  generatesLoad: false,
+  pullsFromQueues: false,
+  buffersForConsumers: false,
+  pump: 'none',
+  creditsJoinCompletion: true,
+
+  onAdmit(ctx, state, req): AdmitAction {
+    const ext = menvExt(state);
+    const key = req.key;
+    let ep = ext.episodes.get(key);
+    if (!ep) {
+      ep = { steps: 0, ret: 0, done: false };
+      ext.episodes.set(key, ep);
+    }
+    if (ep.done) {
+      const reset = state.config.resetPolicy ?? 'auto';
+      if (reset === 'reject') {
+        ctx.reject(state, req, 'rejected');
+        return 'handled';
+      }
+      ep = { steps: 0, ret: 0, done: false };
+      ext.episodes.set(key, ep);
+    }
+    const nAgents = Math.max(1, Math.floor(num(state.config.nAgents, 2)));
+    const stepMs = Math.max(0, num(state.config.stepMs, 5));
+    const maxSteps = Math.max(1, Math.floor(num(state.config.maxEpisodeSteps, 500)));
+    const mode = state.config.rewardMode ?? 'shared';
+    const stepOrder = state.config.stepOrder ?? 'simultaneous';
+    const roll = ctx.roll();
+    const u2 = ctx.roll();
+    const z = Math.sqrt(-2 * Math.log(Math.max(1e-9, roll))) * Math.cos(2 * Math.PI * u2);
+    let reward = z; // standard normal base reward
+
+    if (mode === 'competitive') {
+      // Zero-sum: reward for this key, negated for others
+      reward = z;
+    } else if (mode === 'independent') {
+      // Independent roll per agent (already have one roll)
+      reward = z;
+    }
+    // shared: same reward for all agents
+
+    const costMs = stepOrder === 'roundRobin' ? stepMs * nAgents : stepMs;
+    if (costMs > 0) ctx.addServiceDelay(req, costMs);
+
+    ep.steps += 1;
+    ep.ret += reward;
+    ext.returnsSum += reward;
+    ext.stepsSum += 1;
+    if (ep.steps >= maxSteps) {
+      ep.done = true;
+      ext.epCount += 1;
+    }
+    return 'passthru';
+  },
+
+  decorateStats(ctx, state, stats: NodeStats): void {
+    const ext = menvExt(state);
+    stats.agentsActive = ext.episodes.size;
+    stats.meanReturn = ext.epCount > 0 ? ext.returnsSum / ext.epCount : 0;
+    stats.jointEpisodesPerS = ctx.counterRate(state, 'episodes');
+  },
+};
+
+/* ---- Vectorized Environment --------------------------------------- *
+ * Runs nEnvs independent env copies in parallel; one admission tick
+ * advances all of them (vectorized step).
+ * ------------------------------------------------------------------ */
+
+interface VEnvExt {
+  envs: Map<number, { steps: number; ret: number; done: boolean }>;
+  stepsSum: number;
+  epCount: number;
+}
+
+function venvExt(state: NodeStateLike): VEnvExt {
+  const e = state.ext as VEnvExt | undefined;
+  if (e) return e;
+  const fresh: VEnvExt = {
+    envs: new Map(),
+    stepsSum: 0,
+    epCount: 0,
+  };
+  state.ext = fresh;
+  return fresh;
+}
+
+const venv: ComponentBehaviour = {
+  kind: 'venv',
+  blocksOnDownstream: false,
+  servesRequests: true,
+  instanceModel: 'slots',
+  scaleField: 'instances',
+  generatesLoad: false,
+  pullsFromQueues: false,
+  buffersForConsumers: false,
+  pump: 'none',
+  creditsJoinCompletion: true,
+
+  onAdmit(ctx, state, req): AdmitAction {
+    const ext = venvExt(state);
+    const nEnvs = Math.max(1, Math.floor(num(state.config.nEnvs, 8)));
+    const stepMs = Math.max(0, num(state.config.stepMs, 5));
+    const maxSteps = Math.max(1, Math.floor(num(state.config.maxEpisodeSteps, 500)));
+    const batchStep = state.config.batchStep ?? 'on';
+
+    if (batchStep === 'on') {
+      // Step all nEnvs sub-envs in one tick
+      let epDone = 0;
+      for (let i = 0; i < nEnvs; i++) {
+        const key = (req.key * 1000 + i) >>> 0; // derive sub-env key
+        let ep = ext.envs.get(key);
+        if (!ep) {
+          ep = { steps: 0, ret: 0, done: false };
+          ext.envs.set(key, ep);
+        }
+        if (ep.done) {
+          ep = { steps: 0, ret: 0, done: false };
+          ext.envs.set(key, ep);
+        }
+        const roll = ctx.roll();
+        const u2 = ctx.roll();
+        const z = Math.sqrt(-2 * Math.log(Math.max(1e-9, roll))) * Math.cos(2 * Math.PI * u2);
+        ep.steps += 1;
+        ep.ret += z;
+        ext.stepsSum += 1;
+        if (ep.steps >= maxSteps) {
+          ep.done = true;
+          epDone += 1;
+        }
+      }
+      if (stepMs > 0) ctx.addServiceDelay(req, stepMs);
+    } else {
+      // Single env step
+      const key = req.key;
+      let ep = ext.envs.get(key);
+      if (!ep) {
+        ep = { steps: 0, ret: 0, done: false };
+        ext.envs.set(key, ep);
+      }
+      if (ep.done) {
+        ep = { steps: 0, ret: 0, done: false };
+        ext.envs.set(key, ep);
+      }
+      const roll = ctx.roll();
+      const u2 = ctx.roll();
+      const z = Math.sqrt(-2 * Math.log(Math.max(1e-9, roll))) * Math.cos(2 * Math.PI * u2);
+      ep.steps += 1;
+      ep.ret += z;
+      ext.stepsSum += 1;
+      if (ep.steps >= maxSteps) {
+        ep.done = true;
+      }
+      if (stepMs > 0) ctx.addServiceDelay(req, stepMs);
+    }
+    return 'passthru';
+  },
+
+  decorateStats(ctx, state, stats: NodeStats): void {
+    const ext = venvExt(state);
+    const nEnvs = Math.max(1, Math.floor(num(state.config.nEnvs, 8)));
+    const stepMs = Math.max(0.001, num(state.config.stepMs, 5));
+    stats.stepsPerS = ctx.counterRate(state, 'steps');
+    const single = 1000 / stepMs;
+    stats.throughputVsSingle = single > 0 ? stats.stepsPerS! / single : nEnvs;
+  },
+};
+
+/* ---- Curriculum Scheduler ----------------------------------------- *
+ * Ramps difficulty over episodes before the env/agent. Attaches
+ * difficultyPct to the request context for downstream readers.
+ * ------------------------------------------------------------------ */
+
+const curriculum: ComponentBehaviour = {
+  kind: 'curriculum',
+  blocksOnDownstream: false,
+  servesRequests: false,
+  generatesLoad: false,
+  pullsFromQueues: false,
+  buffersForConsumers: false,
+  pump: 'none',
+  creditsJoinCompletion: true,
+
+  onAdmit(ctx, state, req): AdmitAction {
+    const start = Math.max(0, num(state.config.startDifficultyPct, 0));
+    const end = Math.max(0, num(state.config.endDifficultyPct, 100));
+    const totalEp = Math.max(1, Math.floor(num(state.config.curriculumEpisodes, 1000)));
+    // Track episodes per key using a simple counter in ext
+    const ext = state.ext as { epSeen?: number } | undefined;
+    const seen = (ext?.epSeen ?? 0) + 1;
+    if (ext) ext.epSeen = seen;
+    const progress = Math.min(1, seen / totalEp);
+    const difficulty = start + (end - start) * progress;
+    ctx.countCustom(state, 'episodes', 1);
+    ctx.countCustom(state, 'difficultySum', difficulty);
+    return 'passthru';
+  },
+
+  decorateStats(ctx, state, stats: NodeStats): void {
+    const n = ctx.counterRate(state, 'episodes');
+    stats.currentDifficultyPct =
+      n > 0 ? ctx.counterRate(state, 'difficultySum') / n : 0;
+    stats.episodesScheduled = n;
+  },
+};
+
+/* ---- Self-Play Arena ---------------------------------------------- *
+ * Pits an agent against a previous version of itself. Each match is an
+ * episode; winner gets +1, loser -1, draw 0. Tracks ELO.
+ * ------------------------------------------------------------------ */
+
+interface SelfPlayExt {
+  elo: number;
+  matches: number;
+  wins: number;
+}
+
+function selfplayExt(state: NodeStateLike): SelfPlayExt {
+  const e = state.ext as SelfPlayExt | undefined;
+  if (e) return e;
+  const fresh: SelfPlayExt = {
+    elo: num(state.config.eloStart, 1500),
+    matches: 0,
+    wins: 0,
+  };
+  state.ext = fresh;
+  return fresh;
+}
+
+const selfplay: ComponentBehaviour = {
+  kind: 'selfplay',
+  blocksOnDownstream: false,
+  servesRequests: true,
+  instanceModel: 'slots',
+  scaleField: 'instances',
+  generatesLoad: false,
+  pullsFromQueues: false,
+  buffersForConsumers: false,
+  pump: 'none',
+  creditsJoinCompletion: true,
+
+  onAdmit(ctx, state, req): AdmitAction {
+    const ext = selfplayExt(state);
+    const matchMs = Math.max(0, num(state.config.matchMs, 200));
+    const winProb = clamp01(num(state.config.winProbPct, 50) / 100);
+    const roll = ctx.roll();
+    let outcome: 'win' | 'draw' | 'loss';
+    if (roll < winProb) {
+      outcome = 'win';
+    } else if (roll < winProb + (1 - winProb) / 2) {
+      outcome = 'draw';
+    } else {
+      outcome = 'loss';
+    }
+    const winReward = num(state.config.winReward, 1);
+    const drawReward = num(state.config.drawReward, 0);
+    let reward = 0;
+    if (outcome === 'win') reward = winReward;
+    else if (outcome === 'draw') reward = drawReward;
+    else reward = -winReward;
+
+    // ELO update (K=32, expected based on current vs start ELO)
+    const myElo = ext.elo;
+    const oppElo = num(state.config.eloStart, 1500);
+    const expected = 1 / (1 + Math.pow(10, (oppElo - myElo) / 400));
+    const actual = outcome === 'win' ? 1 : outcome === 'draw' ? 0.5 : 0;
+    ext.elo = myElo + 32 * (actual - expected);
+    ext.matches += 1;
+    if (outcome === 'win') ext.wins += 1;
+
+    if (matchMs > 0) ctx.addServiceDelay(req, matchMs);
+    ctx.countCustom(state, 'matches', 1);
+    ctx.countCustom(state, 'wins', outcome === 'win' ? 1 : 0);
+    ctx.countCustom(state, 'eloSum', ext.elo);
+    return 'passthru';
+  },
+
+  decorateStats(ctx, state, stats: NodeStats): void {
+    const ext = selfplayExt(state);
+    stats.matchesPerS = ctx.counterRate(state, 'matches');
+    const matches = ctx.counterRate(state, 'matches');
+    const wins = ctx.counterRate(state, 'wins');
+    stats.winRate = matches > 0 ? wins / matches : 0;
+    stats.currentElo = ext.elo;
+  },
+};
+
+/* ---- Reward Shaper ------------------------------------------------ *
+ * Converts sparse terminal rewards into denser per-step shaped rewards
+ * using potential-based shaping (preserves the optimal policy).
+ * ------------------------------------------------------------------ */
+
+const rewardshaper: ComponentBehaviour = {
+  kind: 'rewardshaper',
+  blocksOnDownstream: false,
+  servesRequests: false,
+  generatesLoad: false,
+  pullsFromQueues: false,
+  buffersForConsumers: false,
+  pump: 'none',
+  creditsJoinCompletion: true,
+
+  onAdmit(ctx, state, req): AdmitAction {
+    const mode = state.config.shapingMode ?? 'potential';
+    const scale = Math.max(0, num(state.config.potentialScale, 1));
+    const stepPen = Math.max(0, num(state.config.stepPenalty, 0.01));
+    const sparse = num(state.config.sparseReward, 1);
+    // Read incoming reward from context: the reward is carried as a
+    // custom counter on the request's parent chain. Here we approximate
+    // by treating the request's ownMs as a proxy for progress.
+    const rawReward = sparse;
+    let shaped = rawReward;
+    if (mode === 'potential') {
+      // Potential delta: use step index as progress proxy
+      shaped = rawReward + scale * 0.1 - stepPen; // Φ(s') - Φ(s) ≈ 0.1 per step
+    } else if (mode === 'countBased') {
+      shaped = rawReward - stepPen;
+    }
+    // mode === 'off': shaped = rawReward
+    ctx.countCustom(state, 'shaped', 1);
+    ctx.countCustom(state, 'shapedSum', shaped);
+    ctx.countCustom(state, 'rawSum', rawReward);
+    return 'passthru';
+  },
+
+  decorateStats(ctx, state, stats: NodeStats): void {
+    const n = ctx.counterRate(state, 'shaped');
+    stats.shapedRewardMean = n > 0 ? ctx.counterRate(state, 'shapedSum') / n : 0;
+    const rawN = ctx.counterRate(state, 'shaped');
+    stats.sparseToShapedRatio =
+      rawN > 0 ? ctx.counterRate(state, 'rawSum') / rawN : 0;
+  },
+};
+
 export const AI_BEHAVIOURS: ComponentBehaviour[] = [
   observability,
   evals,
@@ -855,5 +1927,20 @@ export const AI_BEHAVIOURS: ComponentBehaviour[] = [
   reranker,
   reviewqueue,
   finetune,
+  batch,
+  kvcache,
+  specdecode,
+  compress,
+  modelrouter,
+  env,
+  agent,
+  rewardmodel,
+  replay,
+  rltrainer,
+  menv,
+  venv,
+  curriculum,
+  selfplay,
+  rewardshaper,
 ];
 

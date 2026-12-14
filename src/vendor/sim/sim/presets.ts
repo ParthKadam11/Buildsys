@@ -822,6 +822,268 @@ function baseConfig(kind: NodeKind): Omit<NodeConfig, keyof typeof EXTRA_DEFAULT
         inputFailurePct: 2.9,
         rerankFactor: 0.655,
       };
+    case 'batch':
+      // Continuous batcher: groups requests before inference. serviceMs 0
+      // because the batcher releases and does not pin slots on inference.
+      return {
+        capacity: 1,
+        serviceMs: 0,
+        serviceCv: 0,
+        queueLimit: 256,
+        hitRate: 0,
+        errorRate: 0,
+        timeoutMs: 0,
+        retries: 0,
+        rps: 0,
+        maxBatchSize: 16,
+        maxWaitMs: 50,
+        minBatchSize: 1,
+        formMs: 1,
+      };
+    case 'kvcache':
+      // Paged KV-block manager: 60 GiB pool, 16-token blocks, LRU eviction.
+      return {
+        capacity: 1,
+        serviceMs: 0,
+        serviceCv: 0,
+        queueLimit: 256,
+        hitRate: 0,
+        errorRate: 0,
+        timeoutMs: 0,
+        retries: 0,
+        rps: 0,
+        poolGiB: 60,
+        blockTokens: 16,
+        evictionPolicy: 'lru',
+        prefixResidencyTtlSec: 300,
+        maxBlocks: 0,
+      };
+    case 'specdecode':
+      // Draft proposes, target verifies. 4 draft tokens per step, 75% accept.
+      return {
+        capacity: 16,
+        serviceMs: 0,
+        serviceCv: 0,
+        queueLimit: 128,
+        hitRate: 0,
+        errorRate: 0,
+        timeoutMs: 0,
+        retries: 0,
+        rps: 0,
+        draftTokensPerStep: 4,
+        acceptanceRatePct: 75,
+        draftLatencyMs: 5,
+        targetLatencyMs: 20,
+        rollbackCostMs: 2,
+      };
+    case 'compress':
+      // Prompt compressor: 50% ratio, 0.005 ms/token, floor at 64 tokens.
+      return {
+        capacity: 64,
+        serviceMs: 0,
+        serviceCv: 0,
+        queueLimit: 512,
+        hitRate: 0,
+        errorRate: 0,
+        timeoutMs: 0,
+        retries: 0,
+        rps: 0,
+        compressionRatio: 0.5,
+        compressMsPerTok: 0.005,
+        minPromptTokens: 64,
+      };
+    case 'modelrouter':
+      // Easy/hard split: 60% easy at 200ms, 40% hard at 900ms.
+      return {
+        capacity: 64,
+        serviceMs: 0,
+        serviceCv: 0,
+        queueLimit: 256,
+        hitRate: 0,
+        errorRate: 0,
+        timeoutMs: 0,
+        retries: 0,
+        rps: 0,
+        easyThresholdPct: 60,
+        easyModelLatencyMs: 200,
+        hardModelLatencyMs: 900,
+        routeBy: 'weight',
+      };
+    case 'env':
+      // RL environment: 5 ms per step, 500 max steps, auto-reset.
+      return {
+        capacity: 64,
+        serviceMs: 0,
+        serviceCv: 0,
+        queueLimit: 512,
+        hitRate: 0,
+        errorRate: 0,
+        timeoutMs: 0,
+        retries: 0,
+        rps: 0,
+        stepMs: 5,
+        maxEpisodeSteps: 500,
+        resetPolicy: 'auto',
+        rewardSparse: 'off',
+        rewardMean: 1,
+        rewardStd: 0.5,
+      };
+    case 'agent':
+      // Agent: 5 ms per action, 10% exploration, discrete 6 actions.
+      return {
+        capacity: 16,
+        serviceMs: 0,
+        serviceCv: 0,
+        queueLimit: 128,
+        hitRate: 0,
+        errorRate: 0,
+        timeoutMs: 0,
+        retries: 0,
+        rps: 0,
+        policyMs: 5,
+        explorationPct: 10,
+        actionSpace: 'discrete',
+        actionsN: 6,
+      };
+    case 'rewardmodel':
+      // Reward model: 2 ms per score, single mode, no bias.
+      return {
+        capacity: 64,
+        serviceMs: 0,
+        serviceCv: 0,
+        queueLimit: 512,
+        hitRate: 0,
+        errorRate: 0,
+        timeoutMs: 0,
+        retries: 0,
+        rps: 0,
+        scoreMs: 2,
+        pairMode: 'off',
+        rewardBias: 0,
+      };
+    case 'replay':
+      // Replay buffer: 100k capacity, 32 batch, 1 ms sample.
+      return {
+        capacity: 1,
+        serviceMs: 0,
+        serviceCv: 0,
+        queueLimit: 100000,
+        hitRate: 0,
+        errorRate: 0,
+        timeoutMs: 0,
+        retries: 0,
+        rps: 0,
+        sampleBatchSize: 32,
+        sampleMs: 1,
+      };
+    case 'rltrainer':
+      // RL trainer: 2 GPU slots, 32 batch, 512 tokens/sample, 4 epochs.
+      return {
+        capacity: 2,
+        serviceMs: 0,
+        serviceCv: 0,
+        queueLimit: 0,
+        hitRate: 0,
+        errorRate: 0,
+        timeoutMs: 0,
+        retries: 0,
+        rps: 0,
+        gpuSlots: 2,
+        batchSize: 32,
+        tokensPerSample: 512,
+        epochsPerBatch: 4,
+        tokPerSecPerGpu: 20000,
+        pricePer1M: 0,
+        checkpointEveryFrac: 0.25,
+        inferencePremiumPct: 50,
+      };
+    case 'menv':
+      // Multi-agent env: 2 agents, simultaneous steps, shared reward.
+      return {
+        capacity: 64,
+        serviceMs: 0,
+        serviceCv: 0,
+        queueLimit: 512,
+        hitRate: 0,
+        errorRate: 0,
+        timeoutMs: 0,
+        retries: 0,
+        rps: 0,
+        nAgents: 2,
+        stepMs: 5,
+        maxEpisodeSteps: 500,
+        rewardMode: 'shared',
+        stepOrder: 'simultaneous',
+      };
+    case 'venv':
+      // Vectorized env: 8 parallel copies, batched steps.
+      return {
+        capacity: 64,
+        serviceMs: 0,
+        serviceCv: 0,
+        queueLimit: 512,
+        hitRate: 0,
+        errorRate: 0,
+        timeoutMs: 0,
+        retries: 0,
+        rps: 0,
+        nEnvs: 8,
+        stepMs: 5,
+        maxEpisodeSteps: 500,
+        batchStep: 'on',
+      };
+    case 'curriculum':
+      // Curriculum: ramps 0->100% over 1000 episodes.
+      return {
+        capacity: 256,
+        serviceMs: 0,
+        serviceCv: 0,
+        queueLimit: 256,
+        hitRate: 0,
+        errorRate: 0,
+        timeoutMs: 0,
+        retries: 0,
+        rps: 0,
+        startDifficultyPct: 0,
+        endDifficultyPct: 100,
+        curriculumEpisodes: 1000,
+      };
+    case 'selfplay':
+      // Self-play arena: 200 ms per match, pool of 5 opponents.
+      return {
+        capacity: 16,
+        serviceMs: 0,
+        serviceCv: 0,
+        queueLimit: 128,
+        hitRate: 0,
+        errorRate: 0,
+        timeoutMs: 0,
+        retries: 0,
+        rps: 0,
+        matchMs: 200,
+        opponentPoolSize: 5,
+        winReward: 1,
+        drawReward: 0,
+        eloStart: 1500,
+        winProbPct: 50,
+      };
+    case 'rewardshaper':
+      // Reward shaper: potential-based, scale 1.0, 0.01 step penalty.
+      return {
+        capacity: 64,
+        serviceMs: 0,
+        serviceCv: 0,
+        queueLimit: 512,
+        hitRate: 0,
+        errorRate: 0,
+        timeoutMs: 0,
+        retries: 0,
+        rps: 0,
+        shapingMode: 'potential',
+        potentialScale: 1,
+        stepPenalty: 0.01,
+        sparseReward: 1,
+      };
     default:
       return {
         capacity: 1,
@@ -881,6 +1143,23 @@ const DEFAULT_LABEL: Record<NodeKind, string> = {
   reranker: 'Reranker',
   reviewqueue: 'Human Review',
   finetune: 'Fine-tune',
+  /* ---- Buildsys wave-3: inference ----------------------------------- */
+  batch: 'Continuous Batcher',
+  kvcache: 'KV Cache Manager',
+  specdecode: 'Speculative Decoder',
+  compress: 'Prompt Compressor',
+  modelrouter: 'Model Router',
+  /* ---- Buildsys wave-3: RL ------------------------------------------ */
+  env: 'RL Environment',
+  agent: 'Agent / Policy',
+  rewardmodel: 'Reward Model',
+  replay: 'Replay Buffer',
+  rltrainer: 'RL Trainer',
+  menv: 'Multi-agent Env',
+  venv: 'Vectorized Env',
+  curriculum: 'Curriculum',
+  selfplay: 'Self-Play Arena',
+  rewardshaper: 'Reward Shaper',
 };
 
 let nodeCounter = 0;
