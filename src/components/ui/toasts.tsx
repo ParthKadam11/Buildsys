@@ -30,26 +30,28 @@ function ToastCard({
         <p className="ui-toast-title">{title}</p>
         {description ? <p className="ui-toast-description">{description}</p> : null}
       </div>
-      {action ? (
+      <div className="ui-toast-actions">
+        {action ? (
+          <button
+            className="ui-toast-action"
+            type="button"
+            onClick={() => {
+              action.onClick();
+              toast.dismiss(id);
+            }}
+          >
+            {action.label}
+          </button>
+        ) : null}
         <button
-          className="ui-toast-action"
+          className="ui-toast-close"
           type="button"
-          onClick={() => {
-            action.onClick();
-            toast.dismiss(id);
-          }}
+          aria-label={`Dismiss ${title}`}
+          onClick={() => toast.dismiss(id)}
         >
-          {action.label}
+          <X aria-hidden="true" />
         </button>
-      ) : null}
-      <button
-        className="ui-toast-close"
-        type="button"
-        aria-label={`Dismiss ${title}`}
-        onClick={() => toast.dismiss(id)}
-      >
-        <X aria-hidden="true" />
-      </button>
+      </div>
     </div>
   );
 }
@@ -70,13 +72,13 @@ export function BuildsysToaster() {
   return (
     <SonnerToaster
       theme={theme}
-      position="top-center"
+      position="bottom-center"
       expand={false}
       visibleToasts={1}
       gap={6}
-      swipeDirections={[]}
-      offset={60}
-      mobileOffset={60}
+      swipeDirections={["bottom"]}
+      offset={16}
+      mobileOffset={16}
       closeButton={false}
       toastOptions={{ unstyled: true }}
       className="ui-toast-region"

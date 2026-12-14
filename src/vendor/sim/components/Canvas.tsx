@@ -5440,11 +5440,20 @@ export default function Canvas({
    * an exact 1 on reset, with the % readout rounding for display only.
    */
   const zoomAnimRef = useRef<{ raf: number } | null>(null);
+  /* Buildsys patch: wheel-gesture smoothing target (see the wheel effect).
+     The target is where accumulated trackpad input wants the view; the
+     displayed view chases it in log-scale with a short time constant.
+     cancelZoomAnim drops it, so button/keyboard flights, fits and resets
+     always win over a wheel burst still settling. */
+  const wheelTargetRef = useRef<Viewport | null>(null);
+  const wheelLastWrittenRef = useRef<Viewport | null>(null);
   const cancelZoomAnim = useCallback(() => {
     if (zoomAnimRef.current) {
       cancelAnimationFrame(zoomAnimRef.current.raf);
       zoomAnimRef.current = null;
     }
+    wheelTargetRef.current = null;
+    wheelLastWrittenRef.current = null;
   }, []);
   useEffect(() => () => cancelZoomAnim(), [cancelZoomAnim]);
 
@@ -6870,39 +6879,58 @@ export default function Canvas({
 
     // Buildsys patch: wheel input is normalised across deltaModes (a
     // Firefox line-mode notch used to pan 3px where a pixel-mode notch
-    // panned 100px), gentler per notch, clamped per event against delta
-    // spikes, and coalesced into one view write per animation frame
-    // instead of one React render per trackpad event. Continuous gestures
-    // stay 1:1 - the flush lands at most one frame after the last event.
+    // panned 100px) and clamped per event against delta spikes, then
+    // accumulated into a TARGET view. A per-frame chase in log-scale
+    // (time constant below) moves the displayed view toward the target:
+    // trackpad events arrive faster than frames render, and applying each
+    // coalesced batch instantly made scale arrive in coarse jumps whenever
+    // a frame ran long. Time-based interpolation is frame-rate independent
+    // - a dropped frame just covers more of the gap next frame - and the
+    // ~26ms tail after the last event reads as the glide trackpad gestures
+    // already have on macOS. Any discrete camera move (fit, button flight,
+    // lesson install) abandons the chase via the divergence guard below.
+    // Reduced motion jumps straight to the target.
+    const TAU_MS = 26;
     let raf = 0;
-    let panX = 0;
-    let panY = 0;
-    let zoomFactor = 1;
-    let zoomPx = 0;
-    let zoomPy = 0;
-    let hasZoom = false;
-    const flush = () => {
+    let lastT = 0;
+    const frame = (now: number) => {
       raf = 0;
-      // Capture before resetting: functional updaters run after this frame,
-      // so reading the accumulators inside them would apply the NEXT
-      // frame's zeroes (intermittent no-op zoom/pan).
-      const f = zoomFactor;
-      const px = zoomPx;
-      const py = zoomPy;
-      const dx = panX;
-      const dy = panY;
-      const zoomed = hasZoom;
-      panX = 0;
-      panY = 0;
-      zoomFactor = 1;
-      hasZoom = false;
-      if (zoomed) zoomAt(px, py, (k) => k * f);
-      if (dx !== 0 || dy !== 0) {
-        setView((v) => ({ ...v, x: v.x - dx, y: v.y - dy }));
+      const target = wheelTargetRef.current;
+      if (!target) return;
+      const cur = viewRef.current;
+      const written = wheelLastWrittenRef.current;
+      if (written && (written.k !== cur.k || written.x !== cur.x || written.y !== cur.y)) {
+        wheelTargetRef.current = null;
+        wheelLastWrittenRef.current = null;
+        return;
+      }
+      if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+        wheelTargetRef.current = null;
+        wheelLastWrittenRef.current = target;
+        setView(target);
+        return;
+      }
+      const dt = Math.min(100, Math.max(0, now - lastT));
+      lastT = now;
+      const a = 1 - Math.exp(-dt / TAU_MS);
+      const k = Math.exp(Math.log(cur.k) + (Math.log(target.k) - Math.log(cur.k)) * a);
+      const x = cur.x + (target.x - cur.x) * a;
+      const y = cur.y + (target.y - cur.y) * a;
+      const settled = Math.abs(Math.log(target.k / k)) < 1e-4 && Math.abs(target.x - x) < 0.05 && Math.abs(target.y - y) < 0.05;
+      const next: Viewport = settled ? target : { k, x, y };
+      wheelLastWrittenRef.current = next;
+      setView(next);
+      if (settled) {
+        wheelTargetRef.current = null;
+      } else {
+        raf = requestAnimationFrame(frame);
       }
     };
     const schedule = () => {
-      if (!raf) raf = requestAnimationFrame(flush);
+      if (!raf) {
+        lastT = performance.now();
+        raf = requestAnimationFrame(frame);
+      }
     };
 
     const onWheel = (e: WheelEvent) => {
@@ -6911,22 +6939,27 @@ export default function Canvas({
       const dy = e.deltaY * unit;
       const dx = e.deltaX * unit;
       // Trackpad pinch arrives as ctrlKey wheel events on every platform.
-      // Keep the world point under the CURSOR pinned to the cursor.
+      // Accumulate into the target (not the displayed view) so a burst of
+      // events between frames compounds exactly, pinned at the cursor.
       if (e.ctrlKey || e.metaKey) {
         e.preventDefault();
+        const base = wheelTargetRef.current ?? viewRef.current;
         cancelZoomAnim();
+        const px = e.clientX - r.left;
+        const py = e.clientY - r.top;
         const step = Math.exp(-dy * 0.0012);
-        zoomFactor *= Math.min(1.18, Math.max(0.85, step));
-        zoomPx = e.clientX - r.left;
-        zoomPy = e.clientY - r.top;
-        hasZoom = true;
+        const k = clamp(base.k * Math.min(1.18, Math.max(0.85, step)), MIN_ZOOM, MAX_ZOOM);
+        const wx = (px - base.x) / base.k;
+        const wy = (py - base.y) / base.k;
+        wheelTargetRef.current = { k, x: px - wx * k, y: py - wy * k };
         schedule();
         return;
       }
-      // Plain wheel / two-finger scroll pans.
+      // Plain wheel / two-finger scroll pans, into the same target.
       e.preventDefault();
-      panX += dx;
-      panY += dy;
+      const base = wheelTargetRef.current ?? viewRef.current;
+      cancelZoomAnim();
+      wheelTargetRef.current = { k: base.k, x: base.x - dx, y: base.y - dy };
       schedule();
     };
 

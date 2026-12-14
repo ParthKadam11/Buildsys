@@ -807,6 +807,18 @@ textarea:focus-visible,
   font-family: var(--font-ui);
 }
 
+/* Bottom-center, anchored just above the activity dock: the canvas centre
+   bottom is empty workspace, while top-center covered canvas content under
+   the transport. --workspace-dock-h is published on <html> by the workspace
+   (mirroring the shell's --dock-h) so the toast rides the dock's height;
+   outside the workspace it falls back to a plain 12px inset. */
+[data-sonner-toaster] {
+  bottom: calc(var(--workspace-dock-h, 0px) + var(--space-3)) !important;
+  /* Sonner's slot defaults to 356px; our card is 17rem. Match the slot to
+     the card so bottom-center actually centres (was 42px left of centre). */
+  --width: min(17rem, calc(100vw - 2rem)) !important;
+}
+
 .ui-toast {
   display: flex;
   width: min(17rem, calc(100vw - 2rem));
@@ -828,7 +840,10 @@ textarea:focus-visible,
 [data-sonner-toaster] [data-sonner-toast] {
   transition: transform 180ms var(--ease-smooth-out), opacity 150ms ease, height 180ms var(--ease-smooth-out), box-shadow 180ms ease;
 }
-[data-sonner-toaster] [data-sonner-toast][data-y-position="bottom"] {
+[data-sonner-toaster] [data-sonner-toast][data-y-position="bottom"]:not([data-mounted="true"]) {
+  --y: translateY(8px);
+}
+[data-sonner-toaster] [data-sonner-toast][data-y-position="bottom"][data-removed="true"] {
   --y: translateY(8px);
 }
 [data-sonner-toaster] [data-sonner-toast][data-removed="true"][data-front="false"][data-swipe-out="false"][data-expanded="false"] {
@@ -868,6 +883,18 @@ textarea:focus-visible,
   line-height: 1.4;
 }
 
+/* Trailing cluster (action + close): pulled up half the difference between
+   the 1.75rem button height and the title's first line box, so the buttons
+   centre on the title line instead of hanging below it - the misalignment
+   visible whenever a description or second line was present. */
+.ui-toast-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--space-1);
+  margin-block-start: calc((1.4 * var(--text-ui) - 1.75rem) / 2);
+}
+
 .ui-toast-action,
 .ui-toast-close {
   min-height: 1.75rem;
@@ -887,6 +914,18 @@ textarea:focus-visible,
 @media (hover: hover) and (pointer: fine) {
   .ui-toast-action:hover,
   .ui-toast-close:hover { background: var(--color-bg-raised); }
+}
+
+/* Phones: Sonner left-aligns at the mobile offset instead of centring, so
+   stretch the card between the 16px margins rather than leaving a ragged
+   right gap. */
+@media (max-width: 600px) {
+  [data-sonner-toaster] {
+    --width: calc(100vw - 2rem) !important;
+  }
+  .ui-toast {
+    width: calc(100vw - 2rem);
+  }
 }
 
 /* Shared focused and selected states */
