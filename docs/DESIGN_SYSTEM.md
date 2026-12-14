@@ -46,8 +46,9 @@ inset to the visible column between the panels, the transport is borderless
 on the bar with plain tabular numbers. (No UI-scale zoom is applied: the
 vendor canvas pointer math assumes layout zoom 1, and CSS zoom on the shell
 made connects overshoot and drags miss.)
-Inspector and lesson form one right column: shared surface, no shadows or
-perimeter borders, square corners throughout.
+Inspector and lesson form one right column: shared surface, square corners
+throughout, and one consistent downward shadow across the shell surfaces
+(the inspector casts it over the lesson seam; the lesson casts none).
 
 ## The design language, in one paragraph
 

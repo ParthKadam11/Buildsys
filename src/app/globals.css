@@ -3091,15 +3091,25 @@ kbd,
 }
 
 /* One right column: inspector + lesson read as a single vertical component.
-   Shared surface, a single hairline separator between the sections, and
-   square corners on every control inside the column. No shadows: the
-   panels' blurred shadows overlapped at the seam and smeared a dark band
-   onto the canvas - the hairline alone carries the structure, matching
-   the library side. */
+   Shared surface, square corners on every control inside the column, and
+   one consistent downward shadow across the shell's surfaces (header,
+   library, inspector, dock). The inspector casts it over the lesson seam
+   - a single shadow there, never doubled - and the lesson casts none. */
+.workspace-shell .canvas-topbar,
+.workspace-shell .library-card,
+.workspace-shell .inspector-card,
+.workspace-shell .bottom-dock {
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.3);
+}
+:root[data-theme="light"] .workspace-shell .canvas-topbar,
+:root[data-theme="light"] .workspace-shell .library-card,
+:root[data-theme="light"] .workspace-shell .inspector-card,
+:root[data-theme="light"] .workspace-shell .bottom-dock {
+  box-shadow: 0 12px 32px rgb(9 9 11 / 0.1);
+}
 .workspace-shell .inspector-card,
 .workspace-shell .lesson-panel {
   background: var(--color-bg-surface);
-  box-shadow: none;
   /* Own layer so panel scroll/re-renders composite independently of the
      canvas beneath during pan/drag. */
   transform: translateZ(0);
@@ -3186,6 +3196,17 @@ kbd,
   border: 1px solid var(--color-bg-page);
   border-radius: 0;
   background: var(--color-text-primary);
+}
+
+/* The lesson's inner vendor surfaces remap onto the same zinc ramp as
+   every other tab, so its whites/greys match the inspector's exactly. */
+.workspace-shell .lesson-panel {
+  --surface: var(--color-bg-surface);
+  --surface-2: var(--color-bg-panel);
+  --surface-3: var(--color-bg-raised);
+  --border: var(--color-border);
+  --text: var(--color-text-primary);
+  --text-dim: var(--color-text-secondary);
 }
 
 /* The one vertical slider for the right column (inspector + lesson):
