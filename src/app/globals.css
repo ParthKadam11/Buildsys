@@ -3144,6 +3144,19 @@ kbd,
   border-radius: 0;
 }
 
+/* No perimeter hairlines on edge-touching panels: the background step
+   against the canvas carries the separation, so no black edge reads as
+   a shadow around the tabs. (Functional grip lines on the resize
+   separators stay.) */
+.workspace-shell .library-card { border-inline-end: 0; }
+.workspace-shell .inspector-card { border-inline-start: 0; }
+.workspace-shell .lesson-panel {
+  border-inline-start: 0;
+  border-block-start: 0;
+}
+.workspace-shell .bottom-dock { border-block-start: 0; }
+.workspace-shell .canvas-topbar { border-block-end: 0; }
+
 /* Native range thumbs are OS-round; square them to match the column. */
 .workspace-shell .inspector-card .ui-range {
   -webkit-appearance: none;
