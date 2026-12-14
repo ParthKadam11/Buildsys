@@ -1150,19 +1150,13 @@ html.theme-switching .landing *::after {
 /* ---------- MCP section ---------- */
 
 .landing-mcp {
-  display: flex;
-  flex-direction: column;
-  min-height: calc(100dvh - 4rem);
   border-top: 1px solid var(--color-border);
   background: var(--color-bg-page);
   scroll-margin-top: 4rem;
 }
 
 .landing-mcp-inner {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-  padding: 3rem 0 3.5rem;
+  padding: 2.25rem 0 2.75rem;
 }
 
 .landing-mcp-head h2 {
@@ -1176,7 +1170,7 @@ html.theme-switching .landing *::after {
 
 .landing-mcp-sub {
   max-width: 38rem;
-  margin: 1.1rem 0 0;
+  margin: 0.9rem 0 0;
   color: var(--color-text-secondary);
   font-size: 1.0625rem;
   line-height: 1.55;
@@ -1186,20 +1180,19 @@ html.theme-switching .landing *::after {
 .landing-mcp-grid {
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
-  flex: 1 1 auto;
-  grid-template-rows: 1fr 1fr;
-  gap: 1rem;
-  margin-top: 2.25rem;
+  grid-template-rows: none;
+  gap: 0.75rem;
+  margin-top: 1.75rem;
 }
 
 .landing-mcp-tile {
   display: flex;
   flex-direction: column;
   grid-column: span 12;
-  gap: 1rem;
+  gap: 0.75rem;
   min-height: 0;
   overflow: hidden;
-  padding: 1.125rem;
+  padding: 1rem;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-panel);
   background-color: var(--color-bg-surface);
@@ -1222,15 +1215,6 @@ html.theme-switching .landing *::after {
   grid-column: span 7;
 }
 
-.landing-mcp-tile[data-tone="connect"],
-.landing-mcp-tile[data-tone="tools"] {
-  background-color: var(--color-bg-panel);
-}
-
-.landing-mcp-tile[data-tone="result"] {
-  background-color: var(--color-bg-raised);
-}
-
 @media (hover: hover) and (pointer: fine) {
   .landing-mcp-tile:hover {
     border-color: var(--color-control-boundary);
@@ -1245,57 +1229,26 @@ html.theme-switching .landing *::after {
 
 .landing-mcp-agentrail {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  margin-top: auto;
-}
-
-.landing-mcp-agentchip {
-  display: inline-flex;
   align-items: center;
-  gap: 0.45rem;
-  padding: 0.4rem 0.65rem 0.4rem 0.4rem;
-  border: 1px solid var(--color-border);
-  border-radius: 999px;
-  background: var(--color-bg-surface);
-  color: var(--color-text-primary);
-  font-size: 0.8125rem;
-  font-weight: 500;
-  white-space: nowrap;
+  gap: 1.25rem;
+  margin-top: 1rem;
 }
 
 .landing-mcp-agentmark {
-  display: grid;
-  width: 1.375rem;
-  height: 1.375rem;
+  display: inline-flex;
   flex: 0 0 auto;
-  place-items: center;
-  border-radius: 50%;
-  background: var(--color-bg-raised);
-  color: var(--color-text-secondary);
+  color: var(--color-text-primary);
 }
 
-.landing-mcp-agentchip[data-agent="claude"] .landing-mcp-agentmark {
-  background: #d97757;
-  color: #fff7f2;
+.landing-mcp-agentmark[data-agent="claude"] {
+  color: #d97757;
 }
 
-.landing-mcp-agentchip[data-agent="cursor"] .landing-mcp-agentmark {
-  background: #111111;
-  color: #fafafa;
+.landing-mcp-agentmark[data-agent="chatgpt"] {
+  color: #10a37f;
 }
 
-.landing-mcp-agentchip[data-agent="opencode"] .landing-mcp-agentmark {
-  background: #fafafa;
-  color: #09090b;
-}
-
-.landing-mcp-agentchip[data-agent="chatgpt"] .landing-mcp-agentmark {
-  background: #10a37f;
-  color: #ffffff;
-}
-
-.landing-mcp-agentchip.is-more {
+.landing-mcp-agentmore {
   color: var(--color-text-secondary);
 }
 
@@ -1320,8 +1273,8 @@ html.theme-switching .landing *::after {
   gap: 0.55rem;
   width: 100%;
   max-width: 100%;
-  margin: 1.25rem 0 0;
-  padding: 0.7rem 0.85rem;
+  margin: 1rem 0 0;
+  padding: 0.6rem 0.8rem;
   border: 1px solid var(--color-control-boundary);
   border-radius: var(--radius-control);
   background: var(--color-bg-page);
@@ -1353,11 +1306,10 @@ html.theme-switching .landing *::after {
   display: flex;
   flex-direction: column;
   gap: 0.45rem;
-  margin: auto -1.125rem -2.75rem;
-  padding: 0.8rem 0.9rem 2.5rem;
+  margin-top: 1rem;
+  padding: 0.75rem 0.85rem;
   border: 1px solid #26262b;
-  border-bottom: 0;
-  border-radius: var(--radius-panel) var(--radius-panel) 0 0;
+  border-radius: var(--radius-control);
   background: #0b0b0d;
 }
 
@@ -1439,8 +1391,8 @@ html.theme-switching .landing *::after {
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
-  gap: 1.35rem;
-  margin-top: 0.5rem;
+  gap: 0.9rem;
+  margin-top: 0.25rem;
 }
 
 .landing-mcp-msg {
@@ -1456,18 +1408,18 @@ html.theme-switching .landing *::after {
 .landing-mcp-bubble {
   max-width: 86%;
   margin: 0;
-  padding: 0.85rem 1rem;
-  border-radius: 18px 18px 4px 18px;
+  padding: 0.65rem 0.8rem;
+  border-radius: 16px 16px 4px 16px;
   background: var(--color-bg-raised);
   color: var(--color-text-primary);
-  font-size: 0.9375rem;
-  line-height: 1.55;
+  font-size: 0.875rem;
+  line-height: 1.5;
 }
 
 .landing-mcp-agentavatar {
   display: grid;
-  width: 1.75rem;
-  height: 1.75rem;
+  width: 1.5rem;
+  height: 1.5rem;
   flex: 0 0 auto;
   place-items: center;
   border-radius: 50%;
@@ -1484,12 +1436,12 @@ html.theme-switching .landing *::after {
 
 .landing-mcp-agentbubble {
   margin: 0;
-  padding: 0.8rem 0.95rem;
+  padding: 0.65rem 0.8rem;
   border: 1px solid var(--color-border);
-  border-radius: 18px 18px 18px 4px;
+  border-radius: 16px 16px 16px 4px;
   background: var(--color-bg-panel);
   color: var(--color-text-primary);
-  font-size: 0.9375rem;
+  font-size: 0.875rem;
   line-height: 1.5;
 }
 
@@ -1500,7 +1452,7 @@ html.theme-switching .landing *::after {
 }
 
 .landing-mcp-toolcalls code {
-  padding: 0.3rem 0.5rem;
+  padding: 0.25rem 0.45rem;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-control);
   background: var(--color-bg-surface);
@@ -1515,18 +1467,18 @@ html.theme-switching .landing *::after {
   justify-content: space-between;
   gap: 1rem;
   margin-top: auto;
-  padding: 0.65rem 0.65rem 0.65rem 1rem;
+  padding: 0.5rem 0.5rem 0.5rem 0.8rem;
   border: 1px solid var(--color-border);
   border-radius: 999px;
   background: var(--color-bg-page);
   color: var(--color-text-secondary);
-  font-size: 0.875rem;
+  font-size: 0.8125rem;
 }
 
 .landing-mcp-send {
   display: grid;
-  width: 1.75rem;
-  height: 1.75rem;
+  width: 1.5rem;
+  height: 1.5rem;
   flex: 0 0 auto;
   place-items: center;
   border-radius: 50%;
@@ -1560,7 +1512,7 @@ html.theme-switching .landing *::after {
 .landing-mcp-toolstack {
   display: flex;
   flex-direction: column;
-  margin: auto 0 0;
+  margin-top: 0.75rem;
   padding: 0;
   list-style: none;
 }
@@ -1569,7 +1521,7 @@ html.theme-switching .landing *::after {
   display: flex;
   align-items: center;
   gap: 0.65rem;
-  padding: 0.55rem 0.15rem;
+  padding: 0.42rem 0.15rem;
   border-bottom: 1px solid var(--color-border);
   color: var(--color-text-secondary);
 }
@@ -1611,9 +1563,9 @@ html.theme-switching .landing *::after {
 .landing-mcp-return {
   display: flex;
   flex-direction: column;
-  gap: 0.85rem;
-  margin-top: auto;
-  padding: 0.9rem;
+  gap: 0.65rem;
+  margin-top: 0.75rem;
+  padding: 0.8rem;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-panel);
   background: var(--color-bg-page);
@@ -1696,7 +1648,7 @@ html.theme-switching .landing *::after {
 
 .landing-mcp-return-meta {
   margin: 0;
-  padding-top: 0.7rem;
+  padding-top: 0.55rem;
   border-top: 1px solid var(--color-border);
   color: var(--color-text-secondary);
   font-size: 0.75rem;
