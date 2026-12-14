@@ -1244,6 +1244,7 @@ html.theme-switching .landing *::after {
   flex: 0 0 auto;
   place-items: center;
   margin-inline-start: -10px;
+  overflow: hidden;
   border-radius: 50%;
   background: var(--color-bg-raised);
   color: var(--color-text-primary);
@@ -1266,6 +1267,26 @@ html.theme-switching .landing *::after {
 
 .landing-mcp-agentmark[data-agent="chatgpt"] {
   background: #10a37f;
+  color: #ffffff;
+}
+
+.landing-mcp-agentmark[data-agent="windsurf"] {
+  background: #0b100f;
+  color: #fafafa;
+}
+
+.landing-mcp-agentmark[data-agent="gemini"] {
+  background: #111827;
+  color: #8ab4f8;
+}
+
+.landing-mcp-agentmark[data-agent="copilot"] {
+  background: #8957e5;
+  color: #ffffff;
+}
+
+.landing-mcp-agentmark[data-agent="jetbrains"] {
+  background: #000000;
   color: #ffffff;
 }
 
@@ -1458,6 +1479,7 @@ html.theme-switching .landing *::after {
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
+  justify-content: flex-end;
   gap: 0.9rem;
   margin-top: 0.25rem;
 }
@@ -1490,8 +1512,8 @@ html.theme-switching .landing *::after {
   flex: 0 0 auto;
   place-items: center;
   border-radius: 50%;
-  background: #d97757;
-  color: #fff7f2;
+  background: #000000;
+  color: #ffffff;
 }
 
 .landing-mcp-agentbody {
@@ -1517,7 +1539,6 @@ html.theme-switching .landing *::after {
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
-  margin-top: auto;
   padding: 0.5rem 0.5rem 0.5rem 0.8rem;
   border: 1px solid var(--color-border);
   border-radius: 999px;
