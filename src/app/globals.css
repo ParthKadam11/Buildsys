@@ -3091,23 +3091,21 @@ kbd,
 }
 
 /* One right column: inspector + lesson read as a single vertical component.
-   Shared surface, one soft shadow falling from the column's leading edge
-   onto the canvas, a single hairline separator between the sections, and
-   square corners on every control inside the column. */
+   Shared surface, a single hairline separator between the sections, and
+   square corners on every control inside the column. No shadows: the
+   panels' blurred shadows overlapped at the seam and smeared a dark band
+   onto the canvas - the hairline alone carries the structure, matching
+   the library side. */
 .workspace-shell .inspector-card,
 .workspace-shell .lesson-panel {
   background: var(--color-bg-surface);
-  box-shadow: -16px 0 32px rgb(0 0 0 / 0.28);
-  /* Own layer: the blurred leading shadow rasterizes once and composites
-     during canvas pan/drag instead of repainting under every frame. */
+  box-shadow: none;
+  /* Own layer so panel scroll/re-renders composite independently of the
+     canvas beneath during pan/drag. */
   transform: translateZ(0);
 }
 .workspace-shell .inspector-card.is-collapsed {
   transform: translateX(16px);
-}
-:root[data-theme="light"] .workspace-shell .inspector-card,
-:root[data-theme="light"] .workspace-shell .lesson-panel {
-  box-shadow: -16px 0 32px rgb(9 9 11 / 0.12);
 }
 .workspace-shell .inspector-card .panel-heading,
 .workspace-shell .lesson-panel .panel-heading,
