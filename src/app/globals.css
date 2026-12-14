@@ -802,7 +802,7 @@ textarea:focus-visible,
 
 .ui-toast {
   display: flex;
-  width: min(20rem, calc(100vw - 2rem));
+  width: min(17rem, calc(100vw - 2rem));
   min-width: 0;
   align-items: flex-start;
   gap: var(--space-2);
@@ -2570,7 +2570,8 @@ kbd,
    --dock-h, which the workspace still sets inline.
    ========================================================================== */
 .workspace-shell {
-  /* Flush with the viewport: no inset gap, no rounded frame corners.
+  /* Flush with the viewport: no inset gap, no rounded frame corners, and
+     no outer border - panels touching the page edges meet them directly.
      Safe-area insets still apply on notched devices via --frame-*. */
   --frame-inset: 0px;
   --frame-radius: 0px;
@@ -2580,51 +2581,52 @@ kbd,
   --frame-right: max(var(--frame-inset), var(--safe-right, 0px));
   --frame-bottom: max(var(--frame-inset), var(--safe-bottom, 0px));
   --frame-left: max(var(--frame-inset), var(--safe-left, 0px));
-  /* UI scale (⋯ menu, 90–125%) zooms the shell; height/margins divide by the
-     same factor so the frame still fits the viewport exactly. Width is not
-     divided: percentage widths resolve in zoomed space, so they already
-     fill the containing block visually. */
-  zoom: var(--ui-scale, 1);
-  width: calc(100% - (var(--frame-left) + var(--frame-right)) / var(--ui-scale, 1));
-  height: calc((100dvh - var(--frame-top) - var(--frame-bottom)) / var(--ui-scale, 1));
-  margin: calc(var(--frame-top) / var(--ui-scale, 1)) calc(var(--frame-right) / var(--ui-scale, 1)) calc(var(--frame-bottom) / var(--ui-scale, 1)) calc(var(--frame-left) / var(--ui-scale, 1));
-  border: 1px solid var(--color-border);
+  width: calc(100% - var(--frame-left) - var(--frame-right));
+  height: calc(100dvh - var(--frame-top) - var(--frame-bottom));
+  margin: var(--frame-top) var(--frame-right) var(--frame-bottom) var(--frame-left);
+  border: 0;
   border-radius: var(--frame-radius);
   background: var(--color-bg-surface);
   box-shadow: none;
 }
 
 /* The canvas ground is the darkest surface inside the frame (the landing
-   shot paints its dotted canvas against the page, not the chrome). */
+   shot paints its dotted canvas against the page, not the chrome). Vendor
+   surface tokens remap onto the same zinc ramp as the panels so canvas
+   nodes sit in the page palette instead of the vendor's grey-violet. */
 .workspace-shell .canvas-region {
   --bg: var(--color-bg-page);
+  --surface: var(--color-bg-surface);
+  --surface-2: var(--color-bg-panel);
+  --surface-3: var(--color-bg-raised);
+  --border: var(--color-border);
+  --text: var(--color-text-primary);
+  --text-dim: var(--color-text-secondary);
+  --accent: var(--color-accent);
+  --accent-hover: var(--color-accent-hover);
+  --accent-soft: color-mix(in srgb, var(--color-accent) 18%, transparent);
+  --accent-ink: var(--color-accent);
+  --grid-line: color-mix(in srgb, var(--color-border) 55%, var(--color-bg-page));
+  --grid-major: color-mix(in srgb, var(--color-border) 80%, var(--color-bg-page));
 }
 
-/* Vendor chrome (hints, minimap) clears the docked header. The host itself
-   now starts below the bar (see .cv-host below), so this is just the gap. */
+/* Vendor chrome (hints, minimap) clears the docked header. */
 .workspace-shell .canvas-region-full {
-  --bar-clear: 8px;
+  --bar-clear: calc(var(--bar-h) + 8px);
 }
 
-/* The canvas component IS the visible column: the host is inset to the space
-   between library, inspector, header and dock instead of painting the full
-   shell underneath them. Zoom cluster, minimap and hints then position
-   inside the column from the vendor's own offsets - no compensating rules.
-   Fit uses the sentinel, which describes the same rect. */
-.workspace-shell .cv-host {
-  position: absolute;
-  inset-block-start: var(--bar-h);
-  inset-block-end: calc(var(--dock-h, 252px) - 12px);
-  inset-inline-start: var(--lib-w, 264px);
-  inset-inline-end: var(--insp-w, 300px);
-  width: auto;
-  height: auto;
-}
+/* The host keeps the vendor's full-surface geometry: the engine refits on
+   any surface resize, so inseting the host to the column made panel
+   toggles (inspector open on select) resize the surface mid-gesture.
+   Fit uses the sentinel, which describes the visible column - that is
+   what it exists for. Zoom/minimap offsets below account for the docked
+   panels instead. */
 
 /* Two empty states would stack (vendor .cv-empty + our onboarding card);
    ours carries the actions, so the vendor card stands down while it shows.
-   Dismissing onboarding brings the vendor hint back. */
-.workspace-shell:has(.canvas-onboarding) .cv-empty {
+   Dismissing onboarding brings the vendor hint back. (Data attribute, not
+   :has() - :has re-evaluates on every sim-tick DOM mutation.) */
+.workspace-shell[data-onboarding="true"] .cv-empty {
   display: none;
 }
 
@@ -2632,6 +2634,15 @@ kbd,
    dot outcomes are also carried by the node readouts and the transport. */
 .workspace-shell .cv-key {
   display: none;
+}
+
+/* Dock collapsed: fit uses the full height (the pill floats over the
+   canvas); the host itself is always full-surface now. */
+.workspace-shell[data-dock-collapsed="true"] .canvas-safe-sentinel {
+  bottom: 8px;
+}
+.workspace-shell[data-dock-collapsed="true"] .canvas-onboarding {
+  inset-block-end: 8px;
 }
 
 /* --- top bar: brand left, transport centred, actions right --- */
@@ -2761,14 +2772,19 @@ kbd,
 }
 
 /* Zoom cluster: bottom-right of the canvas column, a little space above
-   the dock. The host already ends at the dock's top edge, so plain corner
-   offsets land it there - the older floating-layout rule offsets by
-   --insp-w/--dock-h and would double-count both. */
+   the dock. The host is full-surface, so offsets account for the docked
+   inspector (right) and dock (bottom) explicitly. */
 .workspace-shell .canvas-region .cv-zoom {
-  inset-inline-end: 12px;
-  right: 12px;
-  inset-block-end: 12px;
-  bottom: 12px;
+  inset-inline-end: calc(var(--insp-w, 300px) + 12px);
+  right: calc(var(--insp-w, 300px) + 12px);
+  inset-block-end: var(--dock-h, 252px);
+  bottom: var(--dock-h, 252px);
+}
+
+/* Minimap shares the canvas top-right corner, which the inspector owns;
+   hold it inside the canvas column. */
+.workspace-shell .canvas-region .mm {
+  right: calc(var(--insp-w, 300px) + 12px);
 }
 
 .workspace-shell .fp-answer {
@@ -2786,12 +2802,67 @@ kbd,
 .workspace-shell .live-transport { gap: 10px; }
 .workspace-shell .transport-metrics { gap: 12px; }
 
+/* Transport breathes: the bar has room, so clusters separate clearly and
+   play/reset become proper square targets instead of cramped icons. */
+@media (min-width: 761px) {
+  .workspace-shell .live-transport { gap: 20px; }
+  .workspace-shell .transport-load-cluster { gap: 16px; }
+  .workspace-shell .transport-slider-wrap { flex-basis: 264px; }
+  .workspace-shell .transport-metrics { gap: 24px; }
+  .workspace-shell .transport-metric { gap: 2px; }
+  .workspace-shell .transport-controls {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .workspace-shell .transport-controls .ui-icon-button {
+    width: 36px;
+    height: 36px;
+    border-radius: 0;
+  }
+  .workspace-shell .transport-controls .transport-play {
+    width: 40px;
+    height: 40px;
+  }
+  .workspace-shell .transport-controls .ui-icon-button svg {
+    width: 18px;
+    height: 18px;
+  }
+}
+
+/* Play/pause carries no filled box: the color lives inside the glyph
+   itself (filled triangle/bars), button stays transparent. */
+.workspace-shell .transport-controls .transport-play {
+  background: transparent;
+  color: var(--color-text-primary);
+}
+.workspace-shell .transport-controls .transport-play:hover:not(:disabled) {
+  background: transparent;
+}
+.workspace-shell .transport-controls .transport-play svg {
+  fill: currentColor;
+}
+
 .workspace-shell .panel-heading { padding: 10px 16px 2px; }
 .workspace-shell .library-search { padding: 2px 16px 8px; }
 .workspace-shell .library-scroll { padding: 2px 10px 12px; }
 .workspace-shell .library-category { margin-block-end: 12px; }
 .workspace-shell .library-category-title { margin-block-end: 6px; }
-.workspace-shell .library-item { padding: 6px 10px; gap: 8px; }
+.workspace-shell .library-item { padding: 6px 10px; gap: 12px; }
+.workspace-shell .library-item-name { line-height: 1.2; }
+/* Brand home link mirrors the landing navbar's brand (26px mark, 17px name). */
+.workspace-shell .brand-home {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-text-primary);
+  text-decoration: none;
+  transition: opacity var(--duration-quick) var(--ease-smooth-out);
+}
+.workspace-shell .brand-home:hover { opacity: 0.8; }
+.workspace-shell .brand-name { font-size: 1.0625rem; }
+/* Search matches the library rows' corner language (was a full pill). */
+.workspace-shell .search-input { border-radius: 10px; }
 
 .workspace-shell .inspector-identity { padding: 12px; }
 .workspace-shell .ui-accordion > summary {
@@ -2857,13 +2928,66 @@ kbd,
 }
 .workspace-shell .bottom-panel-head .ui-tabs-tab[data-active] {
   background: transparent;
-  border-block-end-color: var(--color-accent);
+  border-block-end-color: var(--color-text-primary);
   color: var(--color-text-primary);
   font-weight: 600;
+}
+/* Tab state change rides the quick token; panel exits are quicker than
+   enters (transitions.dev open/close asymmetry). */
+.workspace-shell .bottom-panel-head .ui-tabs-tab {
+  transition: border-color var(--duration-quick) var(--ease-smooth-out), color var(--duration-quick) var(--ease-smooth-out);
+}
+.workspace-shell .floating-card.is-collapsed {
+  transition-duration: var(--duration-quick), var(--duration-quick);
+}
+/* Square transport slider thumb/track, matching the inspector ranges. */
+.workspace-shell .transport-slider::-webkit-slider-runnable-track,
+.workspace-shell .transport-slider::-moz-range-track {
+  border-radius: 0;
+}
+.workspace-shell .transport-slider::-webkit-slider-thumb,
+.workspace-shell .transport-slider::-moz-range-thumb {
+  border-radius: 0;
+}
+/* Mount reveals: quiet fades on infrequent appearances only, opt-in
+   under reduced-motion (transitions.dev panel-reveal tokens). */
+@keyframes ws-panel-in {
+  from { opacity: 0; transform: translateY(4px); }
+}
+@keyframes ws-fade-in {
+  from { opacity: 0; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .workspace-shell .canvas-onboarding {
+    animation: ws-panel-in var(--duration-fast) var(--ease-smooth-out);
+  }
+  .workspace-shell .lesson-panel,
+  .workspace-shell .bottom-dock {
+    animation: ws-fade-in var(--duration-quick) var(--ease-smooth-out);
+  }
 }
 .workspace-shell .bottom-dock-info,
 .workspace-shell .bottom-panel-head > .ui-icon-button {
   align-self: center;
+}
+
+/* Dock revamp: same language as the other tabs - control radii matching
+   the component cards, flat surfaces, 16px inline rhythm, space instead
+   of separator lines, and no decorative blue (the active-tab bar and
+   sparkline go neutral primary; semantic state colors and focus rings
+   keep their roles). */
+.workspace-shell .bottom-panel-head { padding-inline-start: 16px; }
+.workspace-shell .bottom-tab-panel { padding-inline: 16px; }
+.workspace-shell .bottom-dock .sim-stat { box-shadow: none; }
+.workspace-shell .bottom-dock .sim-sparkline polyline { stroke: var(--color-text-primary); }
+.workspace-shell .bottom-dock .wh2-list { gap: var(--space-2); }
+.workspace-shell .bottom-dock .wh2-row + .wh2-row { border-top: 0; }
+.workspace-shell .bottom-dock .bottom-empty {
+  place-content: start;
+  justify-items: start;
+  text-align: start;
+  min-height: 0;
+  padding: 16px;
 }
 
 /* --- lesson panel: proper breathing room between question, prompt,
@@ -2948,22 +3072,70 @@ kbd,
   background: var(--color-text-secondary);
 }
 
+/* Lesson card type speaks the panel's voice now: the vendor headline
+   treatment is gone (statement = semibold lead line at body size, block
+   labels = inspector-style uppercase group labels, card title = inspector
+   identity heading scale), and content is contained to the panel width. */
+.workspace-shell .lesson-panel .card-float { min-width: 0; }
+.workspace-shell .lesson-panel .card-float-title {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+  color: var(--color-text-primary);
+}
+.workspace-shell .lesson-panel .learn-headline {
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.45;
+  letter-spacing: -0.01em;
+  color: var(--color-text-primary);
+  overflow-wrap: break-word;
+}
+.workspace-shell .lesson-panel .learn-more-title {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--color-text-secondary);
+}
+
 /* One right column: inspector + lesson read as a single vertical component.
-   Shared surface, one soft shadow falling from the column's leading edge
-   onto the canvas, a single hairline separator between the sections, and
-   square corners on every control inside the column. */
+   Shared surface, square corners on every control inside the column, and
+   one consistent downward shadow across the shell's surfaces (header,
+   library, inspector, dock). The inspector casts it over the lesson seam
+   - a single shadow there, never doubled - and the lesson casts none. */
+.workspace-shell .canvas-topbar,
+.workspace-shell .library-card,
+.workspace-shell .inspector-card,
+.workspace-shell .bottom-dock {
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.3);
+}
+:root[data-theme="light"] .workspace-shell .canvas-topbar,
+:root[data-theme="light"] .workspace-shell .library-card,
+:root[data-theme="light"] .workspace-shell .inspector-card,
+:root[data-theme="light"] .workspace-shell .bottom-dock {
+  box-shadow: 0 12px 32px rgb(9 9 11 / 0.1);
+}
 .workspace-shell .inspector-card,
 .workspace-shell .lesson-panel {
   background: var(--color-bg-surface);
-  box-shadow: -16px 0 40px rgb(0 0 0 / 0.32);
+  /* Own layer so panel scroll/re-renders composite independently of the
+     canvas beneath during pan/drag. */
+  transform: translateZ(0);
 }
-:root[data-theme="light"] .workspace-shell .inspector-card,
-:root[data-theme="light"] .workspace-shell .lesson-panel {
-  box-shadow: -16px 0 40px rgb(9 9 11 / 0.14);
+.workspace-shell .inspector-card.is-collapsed {
+  transform: translateX(16px);
 }
 .workspace-shell .inspector-card .panel-heading,
-.workspace-shell .lesson-panel .panel-heading {
+.workspace-shell .lesson-panel .panel-heading,
+.workspace-shell .library-card .panel-heading {
   padding: 12px 16px 4px;
+  /* One heading height across library, inspector and lesson: rows with
+     32px icon buttons and rows with only a label align on the same
+     baseline grid instead of drifting by content. */
+  min-height: 48px;
 }
 .workspace-shell .inspector-identity { padding: 12px 16px 16px; }
 .workspace-shell .inspector-card .library-item-icon,
@@ -2973,7 +3145,7 @@ kbd,
 .workspace-shell .inspector-card .ui-icon-button,
 .workspace-shell .inspector-card .ui-toolbar-button,
 .workspace-shell .inspector-card .ui-segment-button,
-.workspace-shell .inspector-card .ui-segmented-control,
+.workspace-shell .inspector-card .ui-segmented,
 .workspace-shell .inspector-card .ui-switch,
 .workspace-shell .inspector-card .ui-switch-thumb,
 .workspace-shell .inspector-card .ui-badge,
@@ -2986,6 +3158,90 @@ kbd,
   border-radius: 0;
 }
 
+/* The inspector's inner aside still carried the old floating-card 16px
+   radius inside the square wrapper - its corners showed at the panel
+   edges and the lesson seam. Square it like everything else in the column. */
+.workspace-shell .inspector-card .side-panel {
+  border-radius: 0;
+}
+
+/* No perimeter hairlines on edge-touching panels: the background step
+   against the canvas carries the separation, so no black edge reads as
+   a shadow around the tabs. (Functional grip lines on the resize
+   separators stay.) */
+.workspace-shell .library-card { border-inline-end: 0; }
+.workspace-shell .inspector-card { border-inline-start: 0; }
+.workspace-shell .lesson-panel {
+  border-inline-start: 0;
+  border-block-start: 0;
+}
+.workspace-shell .bottom-dock { border-block-start: 0; }
+.workspace-shell .canvas-topbar { border-block-end: 0; }
+
+/* Native range thumbs are OS-round; square them to match the column. */
+.workspace-shell .inspector-card .ui-range {
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+}
+.workspace-shell .inspector-card .ui-range::-webkit-slider-runnable-track {
+  height: 2px;
+  background: var(--color-border);
+}
+.workspace-shell .inspector-card .ui-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 12px;
+  height: 12px;
+  margin-top: -5px;
+  border: 1px solid var(--color-bg-page);
+  border-radius: 0;
+  background: var(--color-text-primary);
+}
+.workspace-shell .inspector-card .ui-range::-moz-range-track {
+  height: 2px;
+  background: var(--color-border);
+}
+.workspace-shell .inspector-card .ui-range::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border: 1px solid var(--color-bg-page);
+  border-radius: 0;
+  background: var(--color-text-primary);
+}
+
+/* The lesson's inner vendor surfaces remap onto the same zinc ramp as
+   every other tab, so its whites/greys match the inspector's exactly. */
+.workspace-shell .lesson-panel {
+  --surface: var(--color-bg-surface);
+  --surface-2: var(--color-bg-panel);
+  --surface-3: var(--color-bg-raised);
+  --border: var(--color-border);
+  --text: var(--color-text-primary);
+  --text-dim: var(--color-text-secondary);
+}
+
+/* One body-text white across every tab: substantive copy is
+   --color-text-primary in library, inspector, lesson, and activity alike;
+   secondary stays reserved for labels, meta, timestamps, and hints. */
+.workspace-shell .inspector-card .learning-group p,
+.workspace-shell .inspector-card .learning-group ul,
+.workspace-shell .inspector-card .inspector-copy,
+.workspace-shell .inspector-card .inspector-empty p,
+.workspace-shell .lesson-panel .learn-list,
+.workspace-shell .lesson-panel .learn-banner,
+.workspace-shell .library-card .library-item-desc {
+  color: var(--color-text-primary);
+}
+
+/* The header bar's shadow is the lightest of the set - it should lift the
+   bar off the canvas without a visible band. */
+.workspace-shell .canvas-topbar {
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.18);
+}
+:root[data-theme="light"] .workspace-shell .canvas-topbar {
+  box-shadow: 0 6px 18px rgb(9 9 11 / 0.08);
+}
+
 /* The one vertical slider for the right column (inspector + lesson):
    shell-level, spanning from under the header to the frame's bottom edge,
    its grip line on the column seam. */
@@ -2995,21 +3251,6 @@ kbd,
   inset-inline-start: auto;
   inset-inline-end: calc(var(--insp-w, 300px) - 12px);
   z-index: calc(var(--z-panels) + 1);
-}
-
-/* Zoomed UI is effectively a narrower viewport, but media queries cannot
-   see element zoom - fold the same chrome here that the width breakpoints
-   fold, so nothing clips out of the frame at 110–125%. */
-.workspace-shell[data-ui-scale]:not([data-ui-scale="100"]) .topbar-action-label,
-.workspace-shell[data-ui-scale]:not([data-ui-scale="100"]) .fp-trigger-label {
-  display: none;
-}
-.workspace-shell[data-ui-scale]:not([data-ui-scale="100"]) .transport-metrics > :nth-child(2),
-.workspace-shell[data-ui-scale]:not([data-ui-scale="100"]) .transport-metrics > :nth-child(4) {
-  display: none;
-}
-.workspace-shell[data-ui-scale="125"] .canvas-topbar-group button[aria-label="Keyboard shortcuts"] {
-  display: none;
 }
 
 /* Two lines on narrower desktops: pills first, transport pill below. */
@@ -3052,8 +3293,7 @@ kbd,
     --frame-right: 0px;
     --frame-bottom: 0px;
     --frame-left: 0px;
-    width: 100%;
-    height: calc(100dvh / var(--ui-scale, 1));
+    height: 100dvh;
     border: 0;
     box-shadow: none;
   }

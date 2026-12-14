@@ -11,6 +11,11 @@ interface WorkspaceState {
   saveError: string | null;
   activity: ActivityEvent[];
   hydrated: boolean;
+  /* Transient node positions during a canvas drag gesture. Written per
+     pointermove and consumed only by SimAdapter's render topology, so a
+     drag never re-renders the workspace tree or rebuilds the engine
+     topology; committed to `document` once on drop. */
+  dragPositions: Record<string, { x: number; y: number }>;
   setDocument: (document: WorkspaceDocument) => void;
   replaceDocument: (document: WorkspaceDocument) => void;
   setNodes: (nodes: BuildsysNode[]) => void;
@@ -56,6 +61,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   saveError: null,
   activity: [],
   hydrated: false,
+  dragPositions: {},
 
   setDocument: (document) => set((state) => commit(state, document)),
   replaceDocument: (document) => set({ document, past: [], future: [] }),

@@ -104,8 +104,9 @@ export const FIT_MIN_TIGHT = MINIMAL_ZOOM;
  */
 export const FIT_MIN_EXPLICIT = 0.25;
 
-/** 1.5 stops a 3-node preset becoming a billboard. */
-export const FIT_MAX = 1.5;
+/** Buildsys patch: fit never enlarges past natural size - at 1.5 a small
+ *  diagram becomes a billboard next to the surrounding chrome. */
+export const FIT_MAX = 1.0;
 
 /** The zoom that frames a `bw` by `bh` diagram in `view` with `margin`. */
 function rawFit(bw: number, bh: number, view: FitRect, margin: number): number {
