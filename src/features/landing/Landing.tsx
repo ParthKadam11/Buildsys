@@ -58,6 +58,7 @@ import { componentRegistry } from "../../lib/registry";
 import LibrarySection from "./LibrarySection";
 import McpSection from "./McpSection";
 import LearnSection from "./LearnSection";
+import FaqSection from "./FaqSection";
 import Footer from "./Footer";
 
 const MCP_LINK = "https://mcp.buildsys.xyz";
@@ -567,7 +568,6 @@ export default function Landing() {
           <nav aria-label="Page sections">
             <a href="#library">Library</a>
             <a href="#mcp">MCP</a>
-            <a href="#learn">Learn</a>
             <a href="#docs">Docs</a>
             <button
               type="button"
@@ -654,6 +654,7 @@ export default function Landing() {
         <LibrarySection />
         <McpSection />
         <LearnSection />
+        <FaqSection />
       </main>
       <Footer />
     </div>
