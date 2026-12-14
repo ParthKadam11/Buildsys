@@ -2786,6 +2786,11 @@ kbd,
   right: calc(var(--insp-w, 300px) + 12px);
   inset-block-end: var(--dock-h, 252px);
   bottom: var(--dock-h, 252px);
+  /* Control radius from the design system, like every other button group. */
+  border-radius: var(--radius-control);
+}
+.workspace-shell .canvas-region .cv-zoom .btn {
+  border-radius: var(--radius-control);
 }
 
 /* Minimap shares the canvas top-right corner, which the inspector owns;
@@ -2804,8 +2809,10 @@ kbd,
    dialogs and the lesson picker keep their own rhythm. --- */
 .workspace-shell .canvas-topbar {
   gap: 10px;
-  padding-inline: 12px;
+  /* Edge buttons sit clear of the viewport edge, not flush against it. */
+  padding-inline: 20px;
 }
+.workspace-shell .brand-group .topbar-docs-link { margin-inline-start: 12px; }
 .workspace-shell .live-transport { gap: 10px; }
 .workspace-shell .transport-metrics { gap: 12px; }
 
@@ -2946,15 +2953,6 @@ kbd,
 }
 .workspace-shell .floating-card.is-collapsed {
   transition-duration: var(--duration-quick), var(--duration-quick);
-}
-/* Square transport slider thumb/track, matching the inspector ranges. */
-.workspace-shell .transport-slider::-webkit-slider-runnable-track,
-.workspace-shell .transport-slider::-moz-range-track {
-  border-radius: 0;
-}
-.workspace-shell .transport-slider::-webkit-slider-thumb,
-.workspace-shell .transport-slider::-moz-range-thumb {
-  border-radius: 0;
 }
 /* Mount reveals: quiet fades on infrequent appearances only, opt-in
    under reduced-motion (transitions.dev panel-reveal tokens). */
@@ -3304,6 +3302,7 @@ kbd,
     border: 0;
     box-shadow: none;
   }
+  .workspace-shell .canvas-topbar { padding-inline: 12px; }
 }
 
 /* Phone sheets keep their own inset while collapsed panels vanish. */
