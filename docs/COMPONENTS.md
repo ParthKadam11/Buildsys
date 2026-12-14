@@ -1764,3 +1764,258 @@ vendor behavior modules (upstream-style, deterministic, config-driven) behind
 the same `buildTopology` mapping - never in Buildsys-side adjustments to
 numbers after the fact. Every number on a card should trace to a snapshot or
 tally field (see `docs/SIMULATION.md`).
+
+---
+
+## 16.21 More inference-serving components (wave 3)
+
+The inference-service kind (§16.4) is one block per model deployment. These
+components sit around it inside an inference environment: the batcher that
+forms groups before they reach the GPU, and the canvas-level primitives that
+make an inference system trainable and observable end-to-end.
+
+### Continuous Batcher (`continuous-batcher` → new kind `batch`, wave 3)
+
+Sits between clients and the Inference Service. It accepts requests into a
+batch buffer and releases them as a group: either when the buffer reaches
+`maxBatchSize` or when `maxWaitMs` has elapsed since the first waiting
+request. Released requests are dispatched to downstream inference in the same
+admission tick so the serving scheduler can group them into one step - the
+canvas-level model of continuous batching (vLLM-style). Bigger batches
+amortize prefill across more tokens; head-of-line wait grows with
+`maxWaitMs`. A batcher that never fills is just a queue with extra latency,
+so batch size - not raw speed - is the knob.
+
+**Config:** `maxBatchSize` (16), `maxWaitMs` (50 - **assumption**, no
+sourced batcher latency; set from your scheduler), `minBatchSize` (1 - don't
+release below this unless the timeout fires), `formMs` (1 - **assumption**,
+cost to form and dispatch a batch), `queueLimit` (256).
+
+**Behaviour:** self-managed ext buffer exactly like `db` (§6) - arrivals park
+in the buffer, the queue is killed on crash, in-flight batches drain and
+complete or fail at completion. `blocksOnDownstream: false` - the batcher
+releases and does not pin slots while inference works. `pump: 'none'`. On
+admit: enqueue with an arrival timestamp; if the buffer count reaches
+`maxBatchSize`, release a full batch now; otherwise, if this is the first
+waiting request, arm `wakeAfter(maxWaitMs)` to release a partial batch. On
+release: book `formMs` service, then each released request proceeds
+downstream as an ordinary call stamped with the same batch id. Shed at
+`queueLimit` when the buffer fills.
+
+**Readout.** Primary: mean batch size. Beside it: wait-before-release ms and
+released/s. Spark: mean batch size. Meter: buffer occupancy
+(`load() = buffered / queueLimit`).
+
+**Learning seed.** "Batch size, not speed, is the knob - a half-empty batch
+pays full prefill per token."
+
+**Acceptance tests.** maxBatchSize 4 at a steady 100 rps → mean batch ≈ 4
+(±1); maxWaitMs 0 → wait ≈ 0 ms and batch ≈ 1; maxBatchSize 16 at low rps →
+wait climbs toward maxWaitMs; buffer full at queueLimit → shed.
+
+---
+
+## 16.22 RL environments (wave 3)
+
+A new component family: the reinforcement-learning half of an applied-AI
+canvas. Where §16 models serving (one request → one answer), RL models a
+loop: an **agent** acts on an **environment**, the environment returns
+reward, a **reward model** scores outcomes, transitions are stored in a
+**replay buffer**, and a **trainer** (PPO-style) consumes minibatches to
+update the policy. None of these kinds exist in `behaviour-ai.ts` yet - this
+section is the build-ready spec; each needs a new vendor kind registered via
+the §16.1 touchpoint checklist, with behaviour added to `behaviour-ai.ts`
+and an engine mapping block in `topology.ts`. No engine edit is required
+beyond the kind registration (the `onWake`/`wakeAfter` and `emitDetached`
+primitives the RL trainer reuses already exist).
+
+| Canvas block | Registry type | Vendor kind | New behaviour? | Wave |
+|---|---|---|---|---|
+| Continuous Batcher | `continuous-batcher` | `batch` | **New** (self-managed batch buffer) | 3 |
+| RL Environment | `rl-environment` | `env` | **New** (per-key episode state) | 3 |
+| Agent / Policy | `agent` | `agent` | **New** (blocks on env) | 3 |
+| Reward Model | `reward-model` | `rewardmodel` | **New** (passthru scorer) | 3 |
+| Experience Replay Buffer | `replay-buffer` | `replay` | **New** (sampled, not FIFO) | 3 |
+| RL Trainer (PPO-style) | `rl-trainer` | `rltrainer` | **New** (pulls, GPU job) | 3 |
+
+Category: all six sit in **AI Infrastructure** except Replay Buffer, which
+sits in **Messaging** (it is staffed/sized buffer infrastructure beside the
+queue, intentional - see §16.19).
+
+### 16.22.1 RL Environment (`rl-environment` → new kind `env`, wave 3)
+
+The environment half of the loop. It receives an action, advances one
+simulated step, and returns (next observation, reward, done). One client key
+= one episode; when `done` the episode auto-resets (or is rejected if
+auto-reset is off). The step itself is fast - the environment is the model,
+not the learner, so there is no training inside this block.
+
+**Config:** `stepMs` (5 - **assumption/unmeasured**, no sourced env step
+time; set from your simulator), `maxEpisodeSteps` (500), `resetPolicy`
+select `auto|reject` (auto - auto-reset the key after `done`), `rewardSparse`
+select `off|on` (off), `rewardMean` (1.0 - **assumption**), `rewardStd`
+(0.5 - **assumption**).
+
+**Behaviour:** engine `serve` (capacity 64, queue 512, `serviceMs` 0),
+non-blocking, `blocksOnDownstream: false`, `pump: 'own'`. Maintains per-key
+episode state (step count, running return, `done` flag) in ext. On admit:
+if `done` for that key and `resetPolicy === reject` → reject `'rejected'`;
+otherwise advance one step: add `stepMs` service delay, sample a reward
+(sparse: 0 until terminal then ±1; dense: normal(`rewardMean`,
+`rewardStd`)), increment the step, mark `done` at `maxEpisodeSteps` or a
+terminal roll, book the reward into the key's running return, return
+`'downstream'` so the reward continues to a reward model or logger.
+`decorateStats`: `episodesPerKey` (resets per key), `meanReturn`,
+`meanSteps`, `activeEpisodes` (keys with an open episode).
+
+**Readout.** Primary: mean return/episode. Beside it: episodes/s and mean
+steps/episode. Spark: return.
+
+**Learning seed.** "The environment is deterministic given a seed; the
+policy is what varies - put the knob on the agent, not the env."
+
+**Acceptance tests.** maxEpisodeSteps 10 at a steady 10 rps on one key →
+episodes/s ≈ 1 and mean steps ≈ 10; `resetPolicy: reject` after done → new
+requests on that key rejected as `rejected` until a fresh key; rewardMean 1
+× meanSteps 10 → mean return ≈ 10.
+
+### 16.22.2 Agent / Policy (`agent` → new kind `agent`, wave 3)
+
+The learner half: chooses an action, calls the environment (downstream), and
+accumulates the episode return. It **blocks on downstream** while the env
+step resolves, so a slow environment pins agent slots exactly like a slow db
+pins a server (§3). Action choice is an epsilon-greedy roll so the
+exploration knob is visible on canvas.
+
+**Config:** `policyMs` (5 - **assumption**), `explorationPct` (10),
+`actionSpace` select `discrete|continuous` (discrete), `actionsN` (6).
+
+**Behaviour:** engine `serve` (capacity 16, queue 128),
+`blocksOnDownstream: true`. On admit: roll exploration (adds `policyMs`
+delay either way), dispatch downstream to the env; on env completion book the
+received reward into the key's running return, increment step, count the
+action, return `'downstream'` so the result continues. `decorateStats`:
+`meanReturn`, `episodesPerKey`, `explorationRate` (share of exploratory
+actions).
+
+**Readout.** Primary: mean return. Beside it: episodes/s and exploration %.
+Spark: return.
+
+**Learning seed.** "Success compounds per step (p^steps) - the orchestrator
+lesson (§16.15) applies to agents too: long loops collapse end-to-end
+success."
+
+**Acceptance tests.** explorationPct 100 → every action exploratory;
+policyMs 5 at 20 rps → service time ≈ 5 ms; mean return ≈ rewardMean ×
+meanSteps of the wired env.
+
+### 16.22.3 Reward Model (`reward-model` → new kind `rewardmodel`, wave 3)
+
+Scores a (state, action) or preference pair and turns model output into a
+scalar reward - the RLHF scoring piece. Like Guardrails it is a gate, but
+instead of block/pass it emits a score side-metric and **always forwards**
+the request. Place it after the environment (or after inference in an RLHF
+loop).
+
+**Config:** `scoreMs` (2 - **assumption**), `pairMode` select `off|on` (off -
+score two candidates and keep the higher), `rewardBias` (0).
+
+**Behaviour:** engine `serve` (capacity 64, queue 512), non-blocking,
+passthru. On admit: add `scoreMs` delay; sample a score =
+`rewardBias` + noise (normal 0, 1 - **assumption**, label it); book the
+score into counters; return `'passthru'` so downstream still receives the
+original request. `decorateStats`: `scoredPerS`, `meanScore`.
+
+**Readout.** Primary: mean score. Beside it: scored/s and rewardBias. Spark:
+score.
+
+**Acceptance tests.** pairMode off → scored == offered; scoreMs 0 →
+downstream throughput unchanged (±2%); meanScore tracks rewardBias ±0.1 at
+10k requests.
+
+### 16.22.4 Experience Replay Buffer (`replay-buffer` → new kind `replay`, wave 3)
+
+Stores transitions `(s, a, r, s', done)` and serves them to a trainer as
+random minibatches - unlike the message queue, which delivers
+oldest-first. A producer enqueues transitions with an instant ~1ms ack and
+sheds when the buffer fills; the buffer is lost on crash (engine queue
+semantics, like message-queue). A trainer wired from it pulls random
+minibatches (structural pull: queue→trainer wiring), paced by the trainer's
+slots, booking `sampleMs` per batch.
+
+**Config:** `capacity` (100000 transitions), `batchSize` (32),
+`sampleMs` (1 - **assumption**, cost to sample/draw a minibatch).
+
+**Behaviour:** message-queue substrate (`ackAndBuffer`, shed at `capacity`,
+buffer lost on crash) with sampling instead of FIFO delivery: enqueue acks
+in ~1ms and detaches the transition onto a self-managed buffer; a downstream
+trainer pulls `batchSize` random transitions per wake. Non-blocking enqueue;
+the pull holds trainer slots. `decorateStats`: `bufferedDepth`, `inRate`,
+`outRate`, `sampledPerS`.
+
+**Readout.** Primary: buffered depth. Beside it: in/out rates and sampled/s.
+Spark: depth.
+
+**Learning seed.** "Random sampling breaks correlation between consecutive
+transitions - that is the whole point of replay."
+
+**Acceptance tests.** capacity 100 at a sustained 1000 rps → depth caps at
+100 then sheds; batchSize 32 with a trainer pulling → sampled/s ≈ offered /
+32.
+
+### 16.22.5 RL Trainer / PPO (`rl-trainer` → new kind `rltrainer`, wave 3)
+
+Pulls minibatches from the replay buffer and runs one training step (policy
+/ value update). Modelled like Fine-tuning (§16.18.1): a GPU job whose
+duration is tokens ÷ throughput, emitting a detached checkpoint on
+completion. One pull = one training job from the buffer.
+
+**Config:** `gpuSlots` (capacity preset 2), `batchSize` (32),
+`tokensPerSample` (512), `epochsPerBatch` (4), `tokPerSecPerGpu` (20000 -
+**assumption**, set from your trainer), `pricePer1M` (0 - unpriced),
+`checkpointEveryFrac` (0.25 → detached checkpoint emits to Object Storage
+via `emitDetached`).
+
+**Behaviour:** `pullsFromQueues`, `blocksOnDownstream: true`. Job ms =
+`batchSize × tokensPerSample × epochsPerBatch / (tokPerSecPerGpu ×
+gpuSlots) × 1000` via `addServiceDelay` over `serviceMs: 0`. On completion:
+`jobsDone`, `costUsd = tokens × epochs × price / 1e6`, `fanoutDetached`
+checkpoints (`1/frac` per job). `decorateStats`: `costPerBatchUsd`,
+`jobsDonePerS`, `inferencePremiumPct` (50, display-only analogue of
+fine-tuning's inference premium).
+
+**Readout.** Primary: jobs in flight. Beside it: $/batch est. and batches/hr.
+Spark: in flight (transcoder/fine-tune pattern).
+
+**Learning seed.** "A training step is a billed GPU job - duration is the
+formula, not a slider you tune by feel."
+
+**Acceptance tests.** doubling `epochsPerBatch` doubles jobMs; cost counter
+matches the formula; checkpoints emitted = 1/frac per job.
+
+---
+
+## 16.23 Registry and behaviour status (wave 3)
+
+None of the six RL wave-3 kinds, nor the continuous batcher, have vendor
+behaviour in `src/vendor/sim/sim/behaviour-ai.ts` yet, and none are in
+`src/lib/registry.ts`. To land them, follow §16.1 steps 1–9 per kind:
+`NodeKind` + `NodeConfig` fields → presets + `DEFAULT_LABEL` → behaviour
+module registered via `ALL.push(...)` → `Canvas.tsx` `readoutFor` case +
+`nodeVisuals.ts` glyph/label → `registry.ts` entry → `topology.ts`
+`OUR_TO_THEIRS` mapping block → `Workspace.tsx` `ConfigFields` branch +
+lucide import + `ICONS` entry → tally plumbing if a new stat appears in the
+"Last simulation" line → tests in `behaviour.test.ts`. The RL trainer and
+continuous batcher reuse existing primitives (`emitDetached`, `wakeAfter`,
+self-managed pools) so they need no engine-core change.
+
+**Icon risk note:** candidate lucide names (`Layers` for batcher, `Bot` /
+`Play` for agent, `Target` for env, `Shuffle` for replay, `Gauge` / `Save`
+for reward model and trainer) must exist in the installed `lucide-react`
+version - a wrong name fails at compile via the `ICONS` import, which is the
+safe failure mode; verify at implementation and fall back to `Box` rather
+than guessing twice (same rule as §16.19).
+
+**Typography/tokens unchanged:** Geist/UI scale, tabular numbers, semantic
+tokens, no per-kind color - color on canvas remains state (selection,
+health, faults, traffic outcomes), and identity stays glyph + kind label.

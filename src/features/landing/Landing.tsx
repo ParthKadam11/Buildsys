@@ -55,6 +55,7 @@ import {
 import { BrandMark } from "../../components/brand/BrandMark";
 import { MorphText } from "../../components/ui/morph-text";
 import { componentRegistry } from "../../lib/registry";
+import LibrarySection from "./LibrarySection";
 
 const MCP_LINK = "https://mcp.buildsys.xyz";
 
@@ -80,7 +81,7 @@ const SHOT_NODES: ReadonlyArray<ShotNode> = [
   { id: "database", type: "database", name: "Database", icon: Database, util: 38, min: 20, max: 70, cx: 86, cy: 42 },
 ];
 
-const SHOT_ICONS: Record<string, LucideIcon> = {
+export const SHOT_ICONS: Record<string, LucideIcon> = {
   Monitor,
   Network,
   Waypoints,
@@ -635,6 +636,8 @@ export default function Landing() {
             </p>
           </div>
         </section>
+
+        <LibrarySection />
       </main>
     </div>
   );
