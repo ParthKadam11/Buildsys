@@ -27,14 +27,8 @@ const SCENE_NODES = [
   { label: "Database", Icon: Database },
 ] as const;
 
-const CHOICES = [
-  { label: "12%", load: 12 },
-  { label: "48%", load: 48 },
-  { label: "96%", load: 96 },
-] as const;
-
 export default function LearnSection() {
-  const [choice, setChoice] = useState(1);
+  const [cacheOn, setCacheOn] = useState(true);
 
   return (
     <section className="landing-learn" aria-labelledby="learn-title">
@@ -68,31 +62,50 @@ export default function LearnSection() {
               <strong>Cache aside</strong>
               <span className="landing-learn-scene-step">Step 2 of 4</span>
             </div>
-            <div className="landing-learn-nodes" aria-hidden="true">
+            <div className="landing-learn-nodes">
               {SCENE_NODES.map((node, i) => (
                 <span key={node.label} className="landing-learn-node-wrap">
-                  {i > 0 ? <span className="landing-learn-wire" /> : null}
-                  <span className="landing-learn-node">
-                    <node.Icon size={13} />
+                  {i > 0 ? <span className="landing-learn-wire" aria-hidden="true" /> : null}
+                  <span
+                    className="landing-learn-node"
+                    data-dim={node.label === "Database" && cacheOn ? true : undefined}
+                    data-active={node.label === "Cache" && cacheOn ? true : undefined}
+                  >
+                    <node.Icon size={13} aria-hidden="true" />
                     {node.label}
                   </span>
                 </span>
               ))}
             </div>
-            <p className="landing-learn-question">Database load with the cache on ≈</p>
-            <div className="landing-learn-choices" role="group" aria-label="Predicted database load">
-              {CHOICES.map((option, i) => (
-                <button
-                  key={option.label}
-                  type="button"
-                  className="landing-learn-choice"
-                  data-selected={i === choice || undefined}
-                  aria-pressed={i === choice}
-                  onClick={() => setChoice(i)}
-                >
-                  {option.label}
-                </button>
-              ))}
+            <p className="landing-learn-question">
+              {cacheOn ? "Most reads stop at the cache. The database only sees misses." : "Every request hits the database first."}
+            </p>
+            <div className="landing-learn-choices" role="group" aria-label="Cache">
+              <button
+                type="button"
+                className="landing-learn-choice"
+                data-selected={!cacheOn || undefined}
+                aria-pressed={!cacheOn}
+                onClick={() => setCacheOn(false)}
+              >
+                Cache off
+              </button>
+              <button
+                type="button"
+                className="landing-learn-choice"
+                data-selected={cacheOn || undefined}
+                aria-pressed={cacheOn}
+                onClick={() => setCacheOn(true)}
+              >
+                Cache on
+              </button>
+            </div>
+            <div className="landing-learn-meter">
+              <span className="landing-learn-meter-label">DB load</span>
+              <span className="landing-learn-meter-track" aria-hidden="true">
+                <span className="landing-learn-meter-fill" style={{ transform: `scaleX(${cacheOn ? 0.18 : 1})` }} />
+              </span>
+              <span className="landing-learn-meter-value">{cacheOn ? "18%" : "100%"}</span>
             </div>
           </div>
         </div>
