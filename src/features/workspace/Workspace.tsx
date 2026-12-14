@@ -8,7 +8,8 @@ import {
   PanelLeft, PanelRight, Pause, Play, Plus, Redo2, RotateCcw, Search, Server, ShieldAlert, Sun, Trash2, Undo2, Volume2, VolumeX, Waypoints,
   Workflow, X, Zap, Scaling, Earth, Grid3x3, Share2, Snowflake, Sparkles, Radio, Cable, Container,
   Clock, Columns3, RotateCw, Film, Cloud, PenLine, TrendingDown, Fingerprint, BrainCircuit, Binary, ListOrdered, Route, UserCheck, type LucideIcon,
-  Layers, Minimize, Gamepad, Cpu, Award, Users, Table, Sword, Settings,
+  Layers, HardDrive, Minimize, Router, Gamepad, Cpu, Award, Medal, Inbox, Flame, Users, Table, TrendingUp, Sword, Settings,
+  Scissors, GitBranch, CheckCircle2, Target, History, ShieldCheck, PlayCircle,
 } from "lucide-react";
 import type { BuildsysEdge, BuildsysNode, ComponentDefinition, WorkspaceDocument } from "../../lib/domain";
 import { componentCategories } from "../../lib/domain";
@@ -69,7 +70,8 @@ const ICONS: Record<string, LucideIcon> = {
   ListEnd, Workflow, PackageOpen, Globe2, GaugeCircle, ShieldAlert, Box,
   Scaling, Earth, Grid3x3, Activity, Share2, Snowflake, Sparkles, Radio, Cable, Container,
   Clock, Columns3, RotateCw, Film, Cloud, PenLine, TrendingDown, Search, Fingerprint, BrainCircuit, Binary, ListOrdered, Route, UserCheck, GraduationCap,
-  Layers, Minimize, Gamepad, Cpu, Award, Users, Table, Sword, Settings,
+  Layers, HardDrive, Minimize, Router, Gamepad, Cpu, Award, Medal, Inbox, Flame, Users, Table, TrendingUp, Sword, Settings,
+  Scissors, GitBranch, CheckCircle2, Target, History, ShieldCheck, PlayCircle,
 };
 
 export function componentIcon(type: string): LucideIcon {
@@ -1993,6 +1995,70 @@ function ConfigFields({ schemaKey, config, onChange, kind }: { schemaKey: string
         {numField("challengeMs", "Challenge delay", "ms", 0, 10000, fb("challengeMs", 0), "Unmeasured.")}
         {capacityFields(false)}
         {queueField()}
+      </div>
+    );
+  }
+  if (kind === "chunker") {
+    return (
+      <div className="inspector-fields">
+        {numField("chunkSize", "Chunk size", "tok", 1, 100000, 512, "Max tokens per chunk.")}
+        {numField("overlapPct", "Overlap", "%", 0, 100, 10, "Overlap between adjacent chunks.")}
+        {numField("fanoutCount", "Fan-out copies", undefined, 1, 256, 32, "Max chunks emitted per doc.")}
+      </div>
+    );
+  }
+  if (kind === "decomposer") {
+    return (
+      <div className="inspector-fields">
+        {numField("maxSubQueries", "Max sub-queries", undefined, 1, 20, 3, "Most sub-queries per query.")}
+        {numField("decompositionLatencyMs", "Decomposition time", "ms", 0, 10000, 50, "Assumption - no sourced latency.")}
+      </div>
+    );
+  }
+  if (kind === "citation") {
+    return (
+      <div className="inspector-fields">
+        {numField("verificationLatencyMs", "Verify time", "ms", 0, 10000, 100, "Assumption - no sourced latency.")}
+        {numField("groundingThresholdPct", "Grounding threshold", "%", 0, 100, 70, "Min citation coverage to pass.")}
+        {numField("strictMode", "Strict mode", undefined, 0, 1, 0, "1 = reject ungrounded answers, 0 = flag only.")}
+      </div>
+    );
+  }
+  if (kind === "intent") {
+    return (
+      <div className="inspector-fields">
+        {numField("classificationLatencyMs", "Classify time", "ms", 0, 10000, 10, "Assumption - no sourced latency.")}
+        {numField("retrievalSharePct", "Retrieval share", "%", 0, 100, 60, "Share needing retrieval.")}
+        {numField("generalSharePct", "General share", "%", 0, 100, 30, "Share answerable without retrieval.")}
+        {numField("calcSharePct", "Calc share", "%", 0, 100, 10, "Share needing calculation.")}
+      </div>
+    );
+  }
+  if (kind === "decay") {
+    return (
+      <div className="inspector-fields">
+        {numField("ttlSec", "TTL", "s", 0, 86400, 3600, "Max chunk age before stale.")}
+        {numField("decayRatePct", "Decay rate", "%/hr", 0, 100, 5, "Display only - no engine effect.")}
+      </div>
+    );
+  }
+  if (kind === "guard") {
+    return (
+      <div className="inspector-fields">
+        {numField("contextLimit", "Context limit", "tok", 1, 200000, 4096, "Model context window.")}
+        {numField("reserveForOutput", "Reserve for output", "tok", 0, 100000, 512, "Tokens reserved for generation.")}
+        {numField("truncateOldest", "Truncate oldest", undefined, 0, 1, 1, "1 = truncate, 0 = reject when over limit.")}
+      </div>
+    );
+  }
+  if (kind === "ragtrace") {
+    return (
+      <div className="inspector-fields">
+        {numField("traceEmbedding", "Trace embedding", undefined, 0, 1, 1, "1 = trace embedding stage.")}
+        {numField("traceRetrieve", "Trace retrieve", undefined, 0, 1, 1, "1 = trace retrieval stage.")}
+        {numField("traceRerank", "Trace rerank", undefined, 0, 1, 1, "1 = trace rerank stage.")}
+        {numField("traceGenerate", "Trace generate", undefined, 0, 1, 1, "1 = trace generation stage.")}
+        {numField("overheadMsPerStage", "Overhead per stage", "ms", 0, 1000, 1, "Assumption - no sourced overhead.")}
       </div>
     );
   }

@@ -99,6 +99,13 @@ import {
   TrendingUp as icCurriculum,
   Sword as icSelfplay,
   Settings as icRewardshaper,
+  Scissors as icChunker,
+  GitBranch as icDecomposer,
+  CheckCircle2 as icCitation,
+  Target as icIntent,
+  History as icDecay,
+  ShieldCheck as icGuard,
+  PlayCircle as icRagtrace,
 } from 'lucide';
 
 /**
@@ -271,6 +278,14 @@ export const KIND_ICON: Record<NodeKind, IconNode> = {
   curriculum: icCurriculum,
   selfplay: icSelfplay,
   rewardshaper: icRewardshaper,
+  /* ---- Buildsys wave-4: RAG pipeline components ------------------- */
+  chunker: icChunker,
+  decomposer: icDecomposer,
+  citation: icCitation,
+  intent: icIntent,
+  decay: icDecay,
+  guard: icGuard,
+  ragtrace: icRagtrace,
 };
 
 /**
@@ -349,6 +364,14 @@ export const KIND_NAME: Record<NodeKind, string> = {
   curriculum: 'Curriculum',
   selfplay: 'Self-play arena',
   rewardshaper: 'Reward shaper',
+  /* ---- Buildsys wave-4: RAG pipeline components ------------------- */
+  chunker: 'Document chunker',
+  decomposer: 'Query decomposer',
+  citation: 'Citation verifier',
+  intent: 'Intent classifier',
+  decay: 'Recency filter',
+  guard: 'Context guard',
+  ragtrace: 'RAG tracer',
 };
 
 /**
@@ -442,6 +465,14 @@ export const KIND_TERM: Record<NodeKind, string> = {
   curriculum: 'curriculum',
   selfplay: 'selfplay',
   rewardshaper: 'rewardshaper',
+  /* ---- Buildsys wave-4: RAG pipeline components ------------------- */
+  chunker: 'chunker',
+  decomposer: 'decomposer',
+  citation: 'citation',
+  intent: 'intent',
+  decay: 'decay',
+  guard: 'guard',
+  ragtrace: 'ragtrace',
 };
 
 /* ================================================================== *
@@ -627,6 +658,8 @@ export const KIND_GROUPS: KindGroup[] = [
       'venv',
       'selfplay',
       'env',
+      'chunker',
+      'decomposer',
     ],
   },
   {
@@ -668,6 +701,9 @@ export const KIND_GROUPS: KindGroup[] = [
       'apigateway',
       'sidecar',
       'curriculum',
+      'intent',
+      'decay',
+      'guard',
     ],
   },
   {
@@ -690,6 +726,8 @@ export const KIND_GROUPS: KindGroup[] = [
       'modelrouter',
       'rewardmodel',
       'rewardshaper',
+      'citation',
+      'ragtrace',
     ],
   },
 ];

@@ -9,7 +9,10 @@ export const componentCategories = [
   "Storage",
   "Reliability",
   "Observability",
-  "AI Infrastructure",
+  "AI Inference",
+  "RAG Pipeline",
+  "AI Training & RL",
+  "AI Safety & Evals",
 ] as const;
 
 export type ComponentCategory = (typeof componentCategories)[number];
