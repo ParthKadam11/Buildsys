@@ -1150,12 +1150,18 @@ html.theme-switching .landing *::after {
 /* ---------- MCP section ---------- */
 
 .landing-mcp {
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100dvh - 4rem);
   border-top: 1px solid var(--color-border);
   background: var(--color-bg-page);
   scroll-margin-top: 4rem;
 }
 
 .landing-mcp-inner {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
   padding: 3rem 0 3.5rem;
 }
 
@@ -1180,7 +1186,8 @@ html.theme-switching .landing *::after {
 .landing-mcp-grid {
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
-  grid-template-rows: 12rem 12.5rem;
+  flex: 1 1 auto;
+  grid-template-rows: 1fr 1fr;
   gap: 1rem;
   margin-top: 2.25rem;
 }
@@ -1260,7 +1267,7 @@ html.theme-switching .landing *::after {
   margin-top: auto;
   padding: 0.6rem 0.85rem;
   border: 1px solid var(--color-control-boundary);
-  border-radius: 999px;
+  border-radius: var(--radius-control);
   background: var(--color-bg-page);
   color: var(--color-text-primary);
   font-family: var(--font-code);
@@ -1311,8 +1318,8 @@ html.theme-switching .landing *::after {
 }
 
 .landing-mcp-term-dots i {
-  width: 10px;
-  height: 10px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
   background: #3f3f46;
 }
@@ -1364,27 +1371,79 @@ html.theme-switching .landing *::after {
   font-size: 0.75rem;
 }
 
-.landing-mcp-chat {
+.landing-mcp-chatwin {
   display: flex;
   flex-direction: column;
+  gap: 0.6rem;
   margin-top: auto;
+  padding: 1rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-panel);
+  background: var(--color-bg-page);
+}
+
+.landing-mcp-chatbar {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.landing-mcp-agents {
+  display: inline-flex;
+}
+
+.landing-mcp-agents span {
+  display: grid;
+  width: 1.375rem;
+  height: 1.375rem;
+  place-items: center;
+  margin-inline-start: -6px;
+  border: 1px solid var(--color-border);
+  border-radius: 50%;
+  background: var(--color-bg-panel);
+  color: var(--color-text-secondary);
+}
+
+.landing-mcp-agents span:first-child {
+  margin-inline-start: 0;
+}
+
+.landing-mcp-chatbar-label {
+  color: var(--color-text-secondary);
+  font-size: 0.75rem;
+  font-weight: 500;
 }
 
 .landing-mcp-bubble {
+  align-self: flex-end;
+  max-width: 88%;
   margin: 0;
-  padding: 0.85rem 1rem;
+  padding: 0.7rem 0.85rem;
   border-radius: var(--radius-panel);
   background: var(--color-bg-raised);
   color: var(--color-text-primary);
-  font-size: 0.9375rem;
-  line-height: 1.55;
+  font-size: 0.875rem;
+  line-height: 1.5;
 }
 
-.landing-mcp-chat-meta {
-  margin-top: 0.5rem;
+.landing-mcp-agentrow {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.landing-mcp-agentbubble {
+  margin: 0;
+  padding: 0.55rem 0.75rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-panel);
+  background: var(--color-bg-panel);
   color: var(--color-text-secondary);
-  font-family: var(--font-code);
-  font-size: 0.6875rem;
+  font-size: 0.8125rem;
+}
+
+.landing-mcp-agentrow .landing-mcp-typing {
+  margin-top: 0;
 }
 
 .landing-mcp-typing {
@@ -1517,6 +1576,52 @@ html.theme-switching .landing *::after {
   white-space: nowrap;
 }
 
+.landing-mcp-delivered {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  color: var(--color-text-primary);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.landing-mcp-delivered-check {
+  display: grid;
+  width: 1.25rem;
+  height: 1.25rem;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--color-bg-raised);
+  color: var(--color-text-secondary);
+}
+
+.landing-mcp-diagram {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.landing-mcp-diagram > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  background: var(--color-bg-page);
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.landing-mcp-diagram-line {
+  flex: 1 1 auto;
+  height: 2px;
+  background: var(--color-text-secondary);
+  opacity: 0.55;
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .landing-mcp-tile {
     opacity: 0;
@@ -1534,6 +1639,10 @@ html.theme-switching .landing *::after {
 }
 
 @media (max-width: 56rem) {
+  .landing-mcp {
+    min-height: 0;
+  }
+
   .landing-mcp-grid {
     grid-template-rows: none;
   }

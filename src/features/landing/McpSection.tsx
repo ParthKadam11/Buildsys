@@ -1,7 +1,21 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Check, Hammer, Link2, List, Play, ShieldCheck, Terminal } from "lucide-react";
+import {
+  BookOpen,
+  Bot,
+  Check,
+  Database,
+  Hammer,
+  Link2,
+  List,
+  MessageSquare,
+  Monitor,
+  Play,
+  Server,
+  ShieldCheck,
+  Terminal,
+} from "lucide-react";
 import { MorphText } from "../../components/ui/morph-text";
 
 const MCP_URL = "https://mcp.buildsys.xyz";
@@ -9,6 +23,7 @@ const HOSTS = ["Claude", "Cursor", "OpenCode", "Any MCP host"];
 
 const TOOLS = [
   { name: "list_components", Icon: List, desc: "list placeable components" },
+  { name: "get_component", Icon: BookOpen, desc: "one component in depth" },
   { name: "create_design", Icon: Hammer, desc: "compose nodes and edges" },
   { name: "validate_design", Icon: ShieldCheck, desc: "check the graph" },
   { name: "simulate_design", Icon: Play, desc: "run the engine" },
@@ -77,10 +92,7 @@ export default function McpSection() {
                   <i />
                   <i />
                 </span>
-                <span>
-                  <Terminal size={12} aria-hidden="true" /> stdio
-                </span>
-                <span>local</span>
+                <Terminal size={12} aria-hidden="true" />
               </div>
               <p className="landing-mcp-command">
                 <span className="landing-mcp-prompt">$</span> pnpm mcp{" "}
@@ -94,13 +106,29 @@ export default function McpSection() {
 
           <article className="landing-mcp-tile" data-span="4" data-tone="ask" style={{ transitionDelay: "180ms" }}>
             <TileHead step="02" title="Ask" />
-            <div className="landing-mcp-chat">
+            <div className="landing-mcp-chatwin">
+              <div className="landing-mcp-chatbar">
+                <span className="landing-mcp-agents" aria-hidden="true">
+                  <span>
+                    <Bot size={11} />
+                  </span>
+                  <span>
+                    <MessageSquare size={11} />
+                  </span>
+                  <span>
+                    <Terminal size={11} />
+                  </span>
+                </span>
+                <span className="landing-mcp-chatbar-label">Agent</span>
+              </div>
               <p className="landing-mcp-bubble">Design a checkout with retries and cache. Simulate 400 req/s.</p>
-              <span className="landing-mcp-chat-meta">You, in your host</span>
-              <div className="landing-mcp-typing" aria-hidden="true">
-                <span />
-                <span />
-                <span />
+              <div className="landing-mcp-agentrow">
+                <p className="landing-mcp-agentbubble">Building it in Buildsys</p>
+                <div className="landing-mcp-typing" aria-hidden="true">
+                  <span />
+                  <span />
+                  <span />
+                </div>
               </div>
             </div>
           </article>
@@ -122,6 +150,25 @@ export default function McpSection() {
 
           <article className="landing-mcp-tile" data-span="3" data-tone="result" style={{ transitionDelay: "360ms" }}>
             <TileHead step="04" title="Get a design back" />
+            <p className="landing-mcp-delivered">
+              <span className="landing-mcp-delivered-check">
+                <Check size={12} aria-hidden="true" />
+              </span>
+              Design ready
+            </p>
+            <div className="landing-mcp-diagram" aria-hidden="true">
+              <span>
+                <Monitor size={12} /> Client
+              </span>
+              <span className="landing-mcp-diagram-line" />
+              <span>
+                <Server size={12} /> Server
+              </span>
+              <span className="landing-mcp-diagram-line" />
+              <span>
+                <Database size={12} /> Database
+              </span>
+            </div>
             <div className="landing-mcp-stats">
               <span>
                 <strong>
