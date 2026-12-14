@@ -57,6 +57,7 @@ import { MorphText } from "../../components/ui/morph-text";
 import { componentRegistry } from "../../lib/registry";
 import LibrarySection from "./LibrarySection";
 import McpSection from "./McpSection";
+import LearnSection from "./LearnSection";
 import Footer from "./Footer";
 
 const MCP_LINK = "https://mcp.buildsys.xyz";
@@ -641,6 +642,7 @@ export default function Landing() {
 
         <LibrarySection />
         <McpSection />
+        <LearnSection />
       </main>
       <Footer />
     </div>
