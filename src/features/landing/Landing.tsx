@@ -56,6 +56,7 @@ import { BrandMark } from "../../components/brand/BrandMark";
 import { MorphText } from "../../components/ui/morph-text";
 import { componentRegistry } from "../../lib/registry";
 import LibrarySection from "./LibrarySection";
+import McpSection from "./McpSection";
 
 const MCP_LINK = "https://mcp.buildsys.xyz";
 
@@ -638,6 +639,7 @@ export default function Landing() {
         </section>
 
         <LibrarySection />
+        <McpSection />
       </main>
     </div>
   );
