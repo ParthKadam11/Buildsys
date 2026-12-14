@@ -3209,6 +3209,28 @@ kbd,
   --text-dim: var(--color-text-secondary);
 }
 
+/* One body-text white across every tab: substantive copy is
+   --color-text-primary in library, inspector, lesson, and activity alike;
+   secondary stays reserved for labels, meta, timestamps, and hints. */
+.workspace-shell .inspector-card .learning-group p,
+.workspace-shell .inspector-card .learning-group ul,
+.workspace-shell .inspector-card .inspector-copy,
+.workspace-shell .inspector-card .inspector-empty p,
+.workspace-shell .lesson-panel .learn-list,
+.workspace-shell .lesson-panel .learn-banner,
+.workspace-shell .library-card .library-item-desc {
+  color: var(--color-text-primary);
+}
+
+/* The header bar's shadow is the lightest of the set - it should lift the
+   bar off the canvas without a visible band. */
+.workspace-shell .canvas-topbar {
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.18);
+}
+:root[data-theme="light"] .workspace-shell .canvas-topbar {
+  box-shadow: 0 6px 18px rgb(9 9 11 / 0.08);
+}
+
 /* The one vertical slider for the right column (inspector + lesson):
    shell-level, spanning from under the header to the frame's bottom edge,
    its grip line on the column seam. */
