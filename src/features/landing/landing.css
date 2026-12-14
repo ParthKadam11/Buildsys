@@ -107,7 +107,7 @@
   overflow: hidden;
   border: 1px solid var(--color-border);
   border-bottom: 0;
-  border-radius: 1rem 1rem 0 0;
+  border-radius: var(--radius-panel) var(--radius-panel) 0 0;
   background: var(--color-bg-surface);
   box-shadow: var(--shadow-floating);
   text-align: left;
@@ -1162,7 +1162,7 @@ html.theme-switching .landing *::after {
 }
 
 .landing-mcp-inner {
-  padding: 6rem 0 3.5rem;
+  padding: 6rem 0 3rem;
 }
 
 .landing-mcp-head h2 {
@@ -1214,7 +1214,7 @@ html.theme-switching .landing *::after {
   grid-template-columns: repeat(12, minmax(0, 1fr));
   grid-template-rows: none;
   gap: 0.75rem;
-  margin-top: 1.5rem;
+  margin-top: 2rem;
 }
 
 .landing-mcp-tile {
@@ -1224,7 +1224,7 @@ html.theme-switching .landing *::after {
   gap: 0.75rem;
   min-height: 0;
   overflow: hidden;
-  padding: 0.875rem;
+  padding: var(--space-4);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-panel);
   background-color: var(--color-bg-page);
@@ -1387,7 +1387,7 @@ html.theme-switching .landing *::after {
   display: flex;
   flex-direction: column;
   gap: 0.45rem;
-  margin: auto 0 -0.875rem;
+  margin: auto 0 calc(-1 * var(--space-4));
   padding: 0.6rem 0.8rem;
   border: 1px solid #26262b;
   border-bottom: 0;
@@ -1492,7 +1492,7 @@ html.theme-switching .landing *::after {
   max-width: 94%;
   margin: 0;
   padding: 0.5rem 0.75rem;
-  border-radius: 16px 16px 4px 16px;
+  border-radius: 1rem 1rem 0.25rem 1rem;
   background: var(--color-bg-raised);
   color: var(--color-text-primary);
   font-size: 0.8125rem;
@@ -1533,7 +1533,7 @@ html.theme-switching .landing *::after {
   margin: 0;
   padding: 0.5rem 0.75rem;
   border: 1px solid var(--color-border);
-  border-radius: 16px 16px 16px 4px;
+  border-radius: 1rem 1rem 1rem 0.25rem;
   background: var(--color-bg-surface);
   color: var(--color-text-primary);
   font-size: 0.8125rem;
@@ -1644,9 +1644,9 @@ html.theme-switching .landing *::after {
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
-  gap: 0.5rem;
-  margin-top: 0.75rem;
-  padding: 0.65rem;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+  padding: var(--space-3);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-panel);
   background: var(--color-bg-panel);
@@ -1970,8 +1970,8 @@ html.theme-switching .landing *::after {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 0.9rem;
-  padding: 1.25rem;
+  gap: var(--space-4);
+  padding: var(--space-4);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-panel);
   background: var(--color-bg-surface);
@@ -2283,8 +2283,8 @@ html.theme-switching .landing *::after {
 .landing-faq-summary {
   display: flex;
   align-items: center;
-  gap: 1rem;
-  padding: 1.1rem 0.25rem;
+  gap: var(--space-4);
+  padding: var(--space-4) var(--space-1);
   font-size: 0.9375rem;
   font-weight: 600;
   letter-spacing: -0.01em;
@@ -2316,7 +2316,7 @@ html.theme-switching .landing *::after {
 .landing-faq-answer {
   max-width: 44rem;
   margin: 0;
-  padding: 0 2rem 1.25rem 0.25rem;
+  padding: 0 2rem var(--space-4) var(--space-1);
   color: var(--color-text-secondary);
   font-size: 0.875rem;
   line-height: 1.55;
