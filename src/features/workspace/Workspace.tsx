@@ -7,7 +7,7 @@ import {
   PanelLeft, PanelRight, Pause, Play, Plus, Redo2, RotateCcw, Search, Server, ShieldAlert, Sun, Trash2, Undo2, Volume2, VolumeX, Waypoints,
   Workflow, X, Zap, Scaling, Earth, Grid3x3, Share2, Snowflake, Sparkles, Radio, Cable, Container,
   Clock, Columns3, RotateCw, Film, Cloud, PenLine, TrendingDown, Fingerprint, BrainCircuit, Binary, ListOrdered, Route, UserCheck, type LucideIcon,
-  Layers, HardDrive, Minimize, Router, Gamepad, Cpu, Award, Medal, Inbox, Flame, Users, Table, TrendingUp, Sword, Settings,
+  Layers, Minimize, Gamepad, Cpu, Award, Users, Table, Sword, Settings,
 } from "lucide-react";
 import type { BuildsysEdge, BuildsysNode, ComponentDefinition, WorkspaceDocument } from "../../lib/domain";
 import { componentCategories } from "../../lib/domain";
@@ -37,6 +37,7 @@ import {
 import { BrandMark } from "../../components/brand/BrandMark";
 import { notify } from "../../components/ui/toasts";
 import { applyTheme, getServerThemeSnapshot, getThemeSnapshot, subscribeTheme } from "../../lib/theme";
+import { MorphText } from "../../components/ui/morph-text";
 import { getServerSoundSnapshot, getSoundSnapshot, isSoundKind, playSound, setSoundEnabled, subscribeSound } from "../../lib/sound";
 import { CanvasErrorBoundary } from "../../components/ui/canvas-boundary";
 import type { NodeSimStats, SimFault, SimResult } from "../../lib/sim/engine";
@@ -968,19 +969,19 @@ export default function Workspace() {
                     <div className="transport-metrics" role="status" aria-live="off" aria-label="Live simulation metrics">
                       <span className="transport-metric" title="p95 latency: 95% of requests finish within this time">
                         <span className="transport-label">p95</span>
-                        <strong className="code-value">{simMetrics ? <>{Math.round(simMetrics.p95)}<span className="transport-unit">ms</span></> : "-"}</strong>
+                        <strong className="code-value">{simMetrics ? <><MorphText duration={200}>{Math.round(simMetrics.p95)}</MorphText><span className="transport-unit">ms</span></> : "-"}</strong>
                       </span>
                       <span className="transport-metric" title="Successful requests per second">
                         <span className="transport-label">Goodput</span>
-                        <strong className="code-value">{simMetrics ? <>{Math.round(simMetrics.goodputRps)}<span className="transport-unit">/s</span></> : "-"}</strong>
+                        <strong className="code-value">{simMetrics ? <><MorphText duration={200}>{Math.round(simMetrics.goodputRps)}</MorphText><span className="transport-unit">/s</span></> : "-"}</strong>
                       </span>
                       <span className="transport-metric" title="Share of requests failing or timing out right now. Amber over 1%, red over 5% - some designs run 1-2% errors by design.">
                         <span className="transport-label">Failing</span>
-                        <strong className="code-value" data-alert={simMetrics ? (simMetrics.errorRate > 0.05 ? "true" : simMetrics.errorRate > 0.01 ? "warn" : undefined) : undefined}>{simMetrics ? `${(simMetrics.errorRate * 100).toFixed(1)}%` : "-"}</strong>
+                        <strong className="code-value" data-alert={simMetrics ? (simMetrics.errorRate > 0.05 ? "true" : simMetrics.errorRate > 0.01 ? "warn" : undefined) : undefined}><MorphText duration={200}>{simMetrics ? `${(simMetrics.errorRate * 100).toFixed(1)}%` : "-"}</MorphText></strong>
                       </span>
                       <span className="transport-metric" title="Requests failing per second right now (windowed offered rate x failing share - queued requests still in flight are not lost)">
                         <span className="transport-label">Lost</span>
-                        <strong className="code-value" data-alert={simMetrics ? (simMetrics.errorRate > 0.05 ? "true" : simMetrics.errorRate > 0.01 ? "warn" : undefined) : undefined}>{simMetrics ? <>{Math.round(simMetrics.lostRps)}<span className="transport-unit">/s</span></> : "-"}</strong>
+                        <strong className="code-value" data-alert={simMetrics ? (simMetrics.errorRate > 0.05 ? "true" : simMetrics.errorRate > 0.01 ? "warn" : undefined) : undefined}>{simMetrics ? <><MorphText duration={200}>{Math.round(simMetrics.lostRps)}</MorphText><span className="transport-unit">/s</span></> : "-"}</strong>
                       </span>
                       <span className="transport-metric" title="Simulation elapsed time">
                         <span className="transport-label">Time</span>
