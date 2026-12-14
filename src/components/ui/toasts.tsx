@@ -55,9 +55,13 @@ function ToastCard({
 }
 
 export function notify({ title, description, tone = "neutral", action }: ToastMessage) {
+  /* One at a time, always temporary: a new toast replaces any showing, and
+     every toast auto-dismisses in a short window (errors included - they
+     are also recorded in the activity panel). */
+  toast.dismiss();
   return toast.custom(
     (id) => <ToastCard id={id} title={title} description={description} tone={tone} action={action} />,
-    { duration: tone === "error" || action ? Number.POSITIVE_INFINITY : 4000 },
+    { duration: action ? 4000 : 3000 },
   );
 }
 
@@ -66,13 +70,13 @@ export function BuildsysToaster() {
   return (
     <SonnerToaster
       theme={theme}
-      position="bottom-right"
+      position="top-center"
       expand={false}
-      visibleToasts={2}
-      gap={8}
+      visibleToasts={1}
+      gap={6}
       swipeDirections={[]}
-      offset={12}
-      mobileOffset={12}
+      offset={60}
+      mobileOffset={60}
       closeButton={false}
       toastOptions={{ unstyled: true }}
       className="ui-toast-region"

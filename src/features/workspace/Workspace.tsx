@@ -2,16 +2,16 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import {
-  Activity, ArrowLeftRight, Box, Cog, Copy, Database, Download, Gauge, GaugeCircle, Globe2, Keyboard,
-  Ellipsis, GraduationCap, ListEnd, Loader2, Magnet, Monitor, Moon, Network, PackageOpen, PanelBottom,
+  Activity, Box, Cog, Copy, Database, Download, Gauge, GaugeCircle, Globe2, Keyboard,
+  Ellipsis, GraduationCap, ListEnd, Loader2, Monitor, Moon, Network, PackageOpen, PanelBottom,
   PanelLeft, PanelRight, Pause, Play, Plus, Redo2, RotateCcw, Search, Server, ShieldAlert, Sun, Trash2, Undo2, Volume2, VolumeX, Waypoints,
   Workflow, X, Zap, Scaling, Earth, Grid3x3, Share2, Snowflake, Sparkles, Radio, Cable, Container,
   Clock, Columns3, RotateCw, Film, Cloud, PenLine, TrendingDown, Fingerprint, BrainCircuit, Binary, ListOrdered, Route, UserCheck, type LucideIcon,
+  Layers, HardDrive, Minimize, Router, Gamepad, Cpu, Award, Medal, Inbox, Flame, Users, Table, TrendingUp, Sword, Settings,
 } from "lucide-react";
 import type { BuildsysEdge, BuildsysNode, ComponentDefinition, WorkspaceDocument } from "../../lib/domain";
 import { componentCategories } from "../../lib/domain";
 import { componentRegistry, getComponentDefinition } from "../../lib/registry";
-import { createExampleArchitecture } from "../../lib/example";
 import { createBrowserWorkspaceStorage, type WorkspaceStorageAdapter } from "../../lib/storage";
 import { createBuildsysEdge, createNodeFromRegistry, duplicateSelectedNodes, isValidConnection } from "../../lib/workspace-actions";
 import { useWorkspaceStore } from "../../store/workspace";
@@ -36,7 +36,6 @@ import {
 import { BrandMark } from "../../components/brand/BrandMark";
 import { notify } from "../../components/ui/toasts";
 import { applyTheme, getServerThemeSnapshot, getThemeSnapshot, subscribeTheme } from "../../lib/theme";
-import { MorphText } from "../../components/ui/morph-text";
 import { getServerSoundSnapshot, getSoundSnapshot, isSoundKind, playSound, setSoundEnabled, subscribeSound } from "../../lib/sound";
 import { CanvasErrorBoundary } from "../../components/ui/canvas-boundary";
 import type { NodeSimStats, SimFault, SimResult } from "../../lib/sim/engine";
@@ -69,6 +68,7 @@ const ICONS: Record<string, LucideIcon> = {
   ListEnd, Workflow, PackageOpen, Globe2, GaugeCircle, ShieldAlert, Box,
   Scaling, Earth, Grid3x3, Activity, Share2, Snowflake, Sparkles, Radio, Cable, Container,
   Clock, Columns3, RotateCw, Film, Cloud, PenLine, TrendingDown, Search, Fingerprint, BrainCircuit, Binary, ListOrdered, Route, UserCheck, GraduationCap,
+  Layers, Minimize, Gamepad, Cpu, Award, Users, Table, Sword, Settings,
 };
 
 export function componentIcon(type: string): LucideIcon {
@@ -92,7 +92,7 @@ function formatTime(ts: number) {
    variables every other floating element already reads (--lib-w/--insp-w/--dock-h). */
 const PANEL_SIZES_KEY = "buildsys.panel-sizes.v1";
 const LEGACY_PANEL_SIZES_KEY = "archflow.panel-sizes.v1";
-const PANEL_DEFAULTS = { library: 264, inspector: 300, dock: 256, lesson: 300 } as const;
+const PANEL_DEFAULTS = { library: 264, inspector: 300, dock: 192, lesson: 300 } as const;
 const PANEL_LIMITS = { library: [200, 380], inspector: [240, 440], dock: [150, 480], lesson: [180, 640] } as const;
 type PanelKind = keyof typeof PANEL_DEFAULTS;
 
@@ -149,7 +149,7 @@ export default function Workspace() {
   const nothingSelected = selectedIds.length === 0 && selectedEdgeIds.length === 0;
   const [search, setSearch] = useState("");
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
-  const [confirm, setConfirm] = useState<null | { kind: "example" | "clear" }>(null);
+  const [confirm, setConfirm] = useState<null | { kind: "clear" }>(null);
   const [libraryCollapsed, setLibraryCollapsed] = useState(false);
   const [inspectorCollapsed, setInspectorCollapsed] = useState(false);
   const inspectorHidden = inspectorCollapsed || nothingSelected;
@@ -390,10 +390,37 @@ export default function Workspace() {
   );
 
   /* Re-fit when a floating panel opens: the safe rect just shrank and graph
-     nodes would otherwise hide underneath the card. Closing never refits. */
+     nodes would otherwise hide underneath the card. Closing never refits.
+     The inspector also opens implicitly on selection (inspectorHidden flips),
+     which the collapsed flag alone misses - nodes would sit under the card.
+     A refit landing mid-gesture (grabbing a node selects it, opening the
+     inspector) jumps the view under the cursor, so while the pointer is
+     down the fit is deferred to pointerup. */
   const prevCollapsedRef = useRef<Record<string, boolean> | null>(null);
+  const pointerDownRef = useRef(false);
+  const pendingFitRef = useRef(false);
   useEffect(() => {
-    const current = { library: libraryCollapsed, inspector: inspectorCollapsed, bottom: bottomCollapsed };
+    const down = () => {
+      pointerDownRef.current = true;
+    };
+    const up = () => {
+      pointerDownRef.current = false;
+      if (pendingFitRef.current) {
+        pendingFitRef.current = false;
+        setFitSignal((n) => n + 1);
+      }
+    };
+    window.addEventListener("pointerdown", down, true);
+    window.addEventListener("pointerup", up, true);
+    window.addEventListener("pointercancel", up, true);
+    return () => {
+      window.removeEventListener("pointerdown", down, true);
+      window.removeEventListener("pointerup", up, true);
+      window.removeEventListener("pointercancel", up, true);
+    };
+  }, []);
+  useEffect(() => {
+    const current = { library: libraryCollapsed, inspector: inspectorCollapsed || inspectorHidden, bottom: bottomCollapsed };
     const prev = prevCollapsedRef.current;
     prevCollapsedRef.current = current;
     if (!prev) return;
@@ -401,8 +428,10 @@ export default function Workspace() {
       (prev.library && !current.library) ||
       (prev.inspector && !current.inspector) ||
       (prev.bottom && !current.bottom);
-    if (opened) setFitSignal((n) => n + 1);
-  }, [libraryCollapsed, inspectorCollapsed, bottomCollapsed]);
+    if (!opened) return;
+    if (pointerDownRef.current) pendingFitRef.current = true;
+    else setFitSignal((n) => n + 1);
+  }, [libraryCollapsed, inspectorCollapsed, inspectorHidden, bottomCollapsed]);
 
   const selectedNode = useMemo(() => {
     if (selectedIds.length !== 1) return undefined;
@@ -473,16 +502,6 @@ export default function Workspace() {
     }
     s.addActivity({ kind: "node-added", message: `${added.length} component${added.length === 1 ? "" : "s"} duplicated.` });
   }, [documentState.nodes, selectedIds]);
-
-  const loadExample = useCallback(() => {
-    const example = createExampleArchitecture();
-    useWorkspaceStore.getState().replaceDocument({ ...example, onboardingDismissed: true });
-    setSelectedIds([]);
-    setSelectedEdgeIds([]);
-    useWorkspaceStore.getState().addActivity({ kind: "loaded", message: "Example web architecture loaded." });
-    notify({ title: "Example architecture loaded", tone: "success", action: { label: "Undo", onClick: () => useWorkspaceStore.getState().undo() } });
-    setFitSignal((n) => n + 1);
-  }, []);
 
   const [runKey, setRunKey] = useState(0);
   const [lessonPickerSignal, setLessonPickerSignal] = useState(0);
@@ -631,7 +650,10 @@ export default function Workspace() {
     }
     setSimMetrics(null);
     simMetricsRef.current = null;
-    setCanvasResetKey((k) => k + 1);
+    /* Restart the engine via runKey, not a canvas remount: remounting made
+       the fresh canvas auto-fit (up to 150%), so Play jumped the camera.
+       The view now stays exactly where the user left it. */
+    setRunKey((k) => k + 1);
     setLiveStatus("running");
     setBottomTab("simulation");
     setBottomCollapsed(false);
@@ -642,7 +664,7 @@ export default function Workspace() {
     setLiveStatus("idle");
     setSimMetrics(null);
     simMetricsRef.current = null;
-    setCanvasResetKey((k) => k + 1);
+    setRunKey((k) => k + 1);
   }, []);
 
   const injectLiveFault = useCallback((type: "crash" | "slow") => {
@@ -672,9 +694,21 @@ export default function Workspace() {
 
   const handleSimMoveStart = useCallback(() => {
     dragBaselineRef.current = useWorkspaceStore.getState().document;
+    useWorkspaceStore.setState({ dragPositions: {} });
   }, []);
 
   const handleSimMove = useCallback((id: string, x: number, y: number) => {
+    /* During a drag gesture, positions go to the transient slice (only
+       SimAdapter subscribes, so the preview tracks at full rate without
+       re-rendering the workspace tree or rebuilding the engine topology
+       per pointermove). Outside a gesture (keyboard nudges) commit
+       directly as before. */
+    if (dragBaselineRef.current) {
+      useWorkspaceStore.setState((state) => ({
+        dragPositions: { ...state.dragPositions, [id]: { x, y } },
+      }));
+      return;
+    }
     useWorkspaceStore.setState((state) => ({
       document: {
         ...state.document,
@@ -690,12 +724,21 @@ export default function Workspace() {
   const handleSimMoveEnd = useCallback(() => {
     const base = dragBaselineRef.current;
     dragBaselineRef.current = null;
-    if (!base) return;
-    const cur = useWorkspaceStore.getState().document;
-    if (JSON.stringify(base) !== JSON.stringify(cur)) {
-      useWorkspaceStore.getState().replaceDocument(base);
-      useWorkspaceStore.getState().setDocument(cur);
-    }
+    const transient = useWorkspaceStore.getState().dragPositions;
+    useWorkspaceStore.setState({ dragPositions: {} });
+    if (!base || !Object.keys(transient).length) return;
+    /* Commit the whole gesture as one history entry: restore the baseline,
+       then apply the final transient positions. */
+    const finalDoc = {
+      ...base,
+      nodes: base.nodes.map((n) => {
+        const p = transient[n.id];
+        return p ? { ...n, position: p } : n;
+      }),
+    };
+    if (JSON.stringify(base) === JSON.stringify(finalDoc)) return;
+    useWorkspaceStore.getState().replaceDocument(base);
+    useWorkspaceStore.getState().setDocument(finalDoc);
   }, []);
 
   const handleSimConnect = useCallback((fromId: string, toId: string) => {
@@ -729,11 +772,6 @@ export default function Workspace() {
     }
     if (nodeIds.length > 0) deleteNodes([...nodeIds]);
   }, [deleteNodes]);
-
-  const requestExample = useCallback(() => {
-    if (documentState.nodes.length > 0) setConfirm({ kind: "example" });
-    else loadExample();
-  }, [documentState.nodes.length, loadExample]);
 
   const exportJson = useCallback(() => {
     const blob = new Blob([JSON.stringify(documentState, null, 2)], { type: "application/json" });
@@ -791,7 +829,7 @@ export default function Workspace() {
 
   return (
     <TooltipProvider delay={500} closeDelay={0}>
-      <div ref={shellRef} className="workspace-shell" style={{ "--lib-w": libraryCollapsed ? "0px" : `${panelSizes.library}px`, "--insp-w": inspectorHidden && !lessonActive ? "0px" : `${panelSizes.inspector}px`, "--insp-size": `${panelSizes.inspector}px`, "--lesson-size": `${panelSizes.lesson}px`, "--lesson-h": lessonActive && !inspectorInPlaceOfLesson ? "calc(min(var(--lesson-size), 100% - 244px) + 8px)" : "0px", "--dock-h": bottomCollapsed ? "52px" : `${panelSizes.dock + 12}px` } as CSSProperties}>
+      <div ref={shellRef} className="workspace-shell" data-dock-collapsed={bottomCollapsed || undefined} data-onboarding={(documentState.nodes.length === 0 && !documentState.onboardingDismissed) || undefined} style={{ "--lib-w": libraryCollapsed ? "0px" : `${panelSizes.library}px`, "--insp-w": inspectorHidden && !lessonActive ? "0px" : `${panelSizes.inspector}px`, "--insp-size": `${panelSizes.inspector}px`, "--lesson-size": `${panelSizes.lesson}px`, "--lesson-h": lessonActive && !inspectorInPlaceOfLesson ? "calc(min(var(--lesson-size), 100% - 244px) + 8px)" : "0px", "--dock-h": bottomCollapsed ? "52px" : `${panelSizes.dock + 12}px` } as CSSProperties}>
         <a className="skip-link" href="#canvas-region">Skip to canvas</a>
 
 
@@ -845,7 +883,7 @@ export default function Workspace() {
                     )}
                   />
                   </CanvasErrorBoundary>
-                  <LessonLayer host={learnHost} pickerSignal={lessonPickerSignal} onActiveChange={setLessonActive} alone={effectiveInspectorHidden} hidden={inspectorInPlaceOfLesson} heightHandle={panelHandle("lesson", "panel-resize-embedded-h", "Resize split between inspector and lesson", "horizontal")} widthHandle={panelHandle("inspector", "panel-resize-embedded-v panel-resize-at-start", "Resize right panels", "vertical")} />
+                  <LessonLayer host={learnHost} pickerSignal={lessonPickerSignal} onActiveChange={setLessonActive} alone={effectiveInspectorHidden} hidden={inspectorInPlaceOfLesson} heightHandle={panelHandle("lesson", "panel-resize-embedded-h", "Resize split between inspector and lesson", "horizontal")} />
                   <WhatHappenedStatus announcement={whatHappened.announcement} />
                   <div className="canvas-topbar">
                     <div className="canvas-topbar-group brand-group">
@@ -936,19 +974,19 @@ export default function Workspace() {
                     <div className="transport-metrics" role="status" aria-live="off" aria-label="Live simulation metrics">
                       <span className="transport-metric" title="p95 latency: 95% of requests finish within this time">
                         <span className="transport-label">p95</span>
-                        <strong className="code-value">{simMetrics ? <><MorphText duration={200}>{Math.round(simMetrics.p95)}</MorphText><span className="transport-unit">ms</span></> : "-"}</strong>
+                        <strong className="code-value">{simMetrics ? <>{Math.round(simMetrics.p95)}<span className="transport-unit">ms</span></> : "-"}</strong>
                       </span>
                       <span className="transport-metric" title="Successful requests per second">
                         <span className="transport-label">Goodput</span>
-                        <strong className="code-value">{simMetrics ? <><MorphText duration={200}>{Math.round(simMetrics.goodputRps)}</MorphText><span className="transport-unit">/s</span></> : "-"}</strong>
+                        <strong className="code-value">{simMetrics ? <>{Math.round(simMetrics.goodputRps)}<span className="transport-unit">/s</span></> : "-"}</strong>
                       </span>
                       <span className="transport-metric" title="Share of requests failing or timing out right now. Amber over 1%, red over 5% - some designs run 1-2% errors by design.">
                         <span className="transport-label">Failing</span>
-                        <strong className="code-value" data-alert={simMetrics ? (simMetrics.errorRate > 0.05 ? "true" : simMetrics.errorRate > 0.01 ? "warn" : undefined) : undefined}><MorphText duration={200}>{simMetrics ? `${(simMetrics.errorRate * 100).toFixed(1)}%` : "-"}</MorphText></strong>
+                        <strong className="code-value" data-alert={simMetrics ? (simMetrics.errorRate > 0.05 ? "true" : simMetrics.errorRate > 0.01 ? "warn" : undefined) : undefined}>{simMetrics ? `${(simMetrics.errorRate * 100).toFixed(1)}%` : "-"}</strong>
                       </span>
                       <span className="transport-metric" title="Requests failing per second right now (windowed offered rate x failing share - queued requests still in flight are not lost)">
                         <span className="transport-label">Lost</span>
-                        <strong className="code-value" data-alert={simMetrics ? (simMetrics.errorRate > 0.05 ? "true" : simMetrics.errorRate > 0.01 ? "warn" : undefined) : undefined}>{simMetrics ? <><MorphText duration={200}>{Math.round(simMetrics.lostRps)}</MorphText><span className="transport-unit">/s</span></> : "-"}</strong>
+                        <strong className="code-value" data-alert={simMetrics ? (simMetrics.errorRate > 0.05 ? "true" : simMetrics.errorRate > 0.01 ? "warn" : undefined) : undefined}>{simMetrics ? <>{Math.round(simMetrics.lostRps)}<span className="transport-unit">/s</span></> : "-"}</strong>
                       </span>
                       <span className="transport-metric" title="Simulation elapsed time">
                         <span className="transport-label">Time</span>
@@ -979,6 +1017,13 @@ export default function Workspace() {
               <MenuPortal>
                 <MenuPositioner sideOffset={6} align="end">
                   <MenuPopup>
+                    <MenuItem onClick={() => duplicateSelection()} disabled={selectedIds.length === 0}><Copy size={16} aria-hidden="true" /> Duplicate selected</MenuItem>
+                    <MenuItem data-sound="delete" onClick={() => deleteSelected()} disabled={selectedIds.length === 0 && selectedEdgeIds.length === 0}><Trash2 size={16} aria-hidden="true" /> Delete selected</MenuItem>
+                    <MenuSeparator />
+                    <MenuItem onClick={() => exportJson()}><Download size={16} aria-hidden="true" /> Export workspace JSON</MenuItem>
+                    <MenuItem onClick={() => void runSimulation()} disabled={simLoading}><Play size={16} aria-hidden="true" /> Run batch simulation</MenuItem>
+                    <MenuItem onClick={() => setConfirm({ kind: "clear" })} disabled={documentState.nodes.length === 0}><Trash2 size={16} aria-hidden="true" /> Clear canvas</MenuItem>
+                    <MenuSeparator />
                     <MenuItem data-sound="toggle" onClick={() => setLibraryCollapsed((v) => {
                       const next = !v;
                       if (!next && typeof window !== "undefined" && window.innerWidth < 600) setInspectorCollapsed(true);
@@ -989,19 +1034,9 @@ export default function Workspace() {
                       if (!next && typeof window !== "undefined" && window.innerWidth < 600) setLibraryCollapsed(true);
                       return next;
                     })}><PanelRight size={16} aria-hidden="true" /> {inspectorCollapsed ? "Show inspector" : "Hide inspector"}</MenuItem>
-                    <MenuItem data-sound="toggle" onClick={() => (lessonActive ? setInspectorInPlaceOfLesson((v) => !v) : setLessonPickerSignal((n) => n + 1))}><ArrowLeftRight size={16} aria-hidden="true" /> {lessonActive ? (inspectorInPlaceOfLesson ? "Show lesson in place of inspector" : "Show inspector in place of lesson") : "Open lessons"}</MenuItem>
                     <MenuItem data-sound="toggle" onClick={() => setBottomCollapsed((v) => !v)}><PanelBottom size={16} aria-hidden="true" /> {bottomCollapsed ? "Show activity panel" : "Hide activity panel"}</MenuItem>
                     <MenuItem data-sound="toggle" onClick={() => toggleTheme()}>{theme === "light" ? <Moon size={16} aria-hidden="true" /> : <Sun size={16} aria-hidden="true" />} {theme === "light" ? "Switch to dark mode" : "Switch to light mode"}</MenuItem>
                     <MenuItem data-sound="toggle" onClick={() => setSoundEnabled(!soundEnabled)}>{soundEnabled ? <Volume2 size={16} aria-hidden="true" /> : <VolumeX size={16} aria-hidden="true" />} {soundEnabled ? "Turn sound off" : "Turn sound on"}</MenuItem>
-                    <MenuItem data-sound="toggle" onClick={() => useWorkspaceStore.getState().setSnapToGrid(!documentState.snapToGrid)}><Magnet size={16} aria-hidden="true" /> {documentState.snapToGrid ? "Turn off snap to grid" : "Turn on snap to grid"}</MenuItem>
-                    <MenuSeparator />
-                    <MenuItem onClick={() => exportJson()}><Download size={16} aria-hidden="true" /> Export workspace JSON</MenuItem>
-                    <MenuItem onClick={() => duplicateSelection()} disabled={selectedIds.length === 0}><Copy size={16} aria-hidden="true" /> Duplicate selected</MenuItem>
-                    <MenuItem data-sound="delete" onClick={() => deleteSelected()} disabled={selectedIds.length === 0 && selectedEdgeIds.length === 0}><Trash2 size={16} aria-hidden="true" /> Delete selected</MenuItem>
-                    <MenuSeparator />
-                    <MenuItem onClick={() => setConfirm({ kind: "clear" })} disabled={documentState.nodes.length === 0}><Trash2 size={16} aria-hidden="true" /> Clear canvas</MenuItem>
-                    <MenuItem onClick={() => requestExample()}><Download size={16} aria-hidden="true" /> Load example architecture</MenuItem>
-                    <MenuItem onClick={() => void runSimulation()} disabled={simLoading}><Play size={16} aria-hidden="true" /> Run batch simulation</MenuItem>
                   </MenuPopup>
                 </MenuPositioner>
               </MenuPortal>
@@ -1015,11 +1050,10 @@ export default function Workspace() {
 
                   {documentState.nodes.length === 0 && !documentState.onboardingDismissed ? (
                     <div className="canvas-onboarding">
-                      <Workflow size={20} aria-hidden="true" />
+                      <span className="onboarding-icon" aria-hidden="true"><Workflow size={18} /></span>
                       <h2>Start with a component</h2>
-                      <p>Drag a component from the library onto the canvas, or use its Add button. Connect components by dragging from a handle, then select one to edit it in the inspector.</p>
+                      <p>Drag a component from the library, or use its Add button. Drag from a handle to connect two.</p>
                       <div className="onboarding-actions">
-                        <Button variant="primary" onClick={requestExample}>Load example architecture</Button>
                         <Button variant="ghost" onClick={() => useWorkspaceStore.getState().setOnboardingDismissed(true)}>Dismiss</Button>
                       </div>
                       <p className="onboarding-keys">Press <kbd>Ctrl</kbd>+<kbd>/</kbd> for shortcuts. <kbd>F</kbd> fits the view.</p>
@@ -1053,6 +1087,7 @@ export default function Workspace() {
                     id="library-search"
                     className="ui-input search-input"
                     type="search"
+                    aria-label="Search components"
                     placeholder="Search components"
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
@@ -1119,7 +1154,6 @@ export default function Workspace() {
             </aside>
 
         <div className={`floating-card inspector-card${effectiveInspectorHidden ? " is-collapsed" : ""}`} aria-hidden={effectiveInspectorHidden || undefined} inert={effectiveInspectorHidden || undefined}>
-          {!effectiveInspectorHidden ? panelHandle("inspector", "panel-resize-embedded-v panel-resize-at-start", "Resize inspector", "vertical") : null}
           <Inspector
               node={selectedNode}
               edge={selectedEdge}
@@ -1133,10 +1167,14 @@ export default function Workspace() {
               onDeleteEdge={() => selectedEdge && useWorkspaceStore.getState().removeEdge(selectedEdge.id)}
               onDuplicate={duplicateSelection}
               onClearSelection={() => { setSelectedIds([]); setSelectedEdgeIds([]); }}
-              onLoadExample={requestExample}
               simNode={simResult?.nodes.find((n) => n.id === selectedNode?.id)}
             />
         </div>
+
+        {/* One vertical slider for the whole right column: the inspector and
+            lesson panels stack in it, so the width separator is rendered
+            once at shell level spanning both instead of one per panel. */}
+        {!effectiveInspectorHidden || lessonActive ? panelHandle("inspector", "panel-resize-embedded-v panel-resize-at-start right-column-handle", "Resize right panels", "vertical") : null}
 
         {bottomCollapsed ? (
           <div className="bottom-dock-pill">
@@ -1403,19 +1441,17 @@ export default function Workspace() {
           <DialogPortal>
             <DialogBackdrop />
             <DialogPopup>
-              <DialogTitle>{confirm?.kind === "clear" ? "Clear this canvas?" : "Replace canvas with the example?"}</DialogTitle>
+              <DialogTitle>Clear this canvas?</DialogTitle>
               <DialogDescription>
-                {confirm?.kind === "clear"
-                  ? `This removes all ${documentState.nodes.length} components and ${documentState.edges.length} connections from the workspace. You can undo immediately after clearing.`
-                  : "This replaces the current architecture with the example web architecture. You can undo immediately after loading it."}
+                {`This removes all ${documentState.nodes.length} components and ${documentState.edges.length} connections from the workspace. You can undo immediately after clearing.`}
               </DialogDescription>
               <div className="ui-dialog-actions">
                 <DialogClose render={<Button variant="secondary">Cancel</Button>} />
                 <Button
-                  variant={confirm?.kind === "clear" ? "danger" : "primary"}
-                  onClick={() => { const kind = confirm?.kind; setConfirm(null); if (kind === "clear") clearCanvas(); else loadExample(); }}
+                  variant="danger"
+                  onClick={() => { setConfirm(null); clearCanvas(); }}
                 >
-                  {confirm?.kind === "clear" ? "Clear canvas" : "Load example architecture"}
+                  Clear canvas
                 </Button>
               </div>
             </DialogPopup>
@@ -1439,7 +1475,6 @@ function Inspector(props: {
   onDeleteEdge: () => void;
   onDuplicate: () => void;
   onClearSelection: () => void;
-  onLoadExample: () => void;
   simNode?: NodeSimStats;
 }) {
   const { node, edge, definition } = props;
@@ -1491,9 +1526,6 @@ function Inspector(props: {
             <li>Click a component to learn what it does, then press play up top to watch traffic flow.</li>
           </ol>
           <p className="inspector-counts">{props.nodeCount} components · {props.edgeCount} connections</p>
-          <div className="inspector-actions">
-            <Button variant="primary" onClick={props.onLoadExample}>Load example architecture</Button>
-          </div>
         </div>
       </aside>
     );
