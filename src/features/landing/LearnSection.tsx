@@ -1,27 +1,40 @@
 "use client";
 
-import Link from "next/link";
 import { useState } from "react";
-import { ArrowUpRight } from "lucide-react";
-import { LEARNING_PATH } from "../../vendor/sim/content/learningPath";
+import { Database, Eye, Gauge, Hammer, Layers, Monitor } from "lucide-react";
 
-const KIND_LABEL = {
-  example: "Example",
-  challenge: "Challenge",
-  incident: "Incident",
-} as const;
+const FEATURES = [
+  {
+    Icon: Eye,
+    title: "Predict first",
+    desc: "Call the number before you run it. Then watch the engine prove you wrong.",
+  },
+  {
+    Icon: Hammer,
+    title: "Break it yourself",
+    desc: "Remove the cache, kill a region, and watch the outage land.",
+  },
+  {
+    Icon: Gauge,
+    title: "Read the measurement",
+    desc: "p95, queues, and failures turn opinions into numbers.",
+  },
+] as const;
 
-const AI_PRODUCTS = [
-  { name: "Design a doc Q&A copilot", blurb: "Retrieval quality first, then serving." },
-  { name: "Design a coding assistant", blurb: "Generate, check, then apply code safely." },
-  { name: "Design a moderation pipeline", blurb: "Score everything fast, queue the hard cases." },
-  { name: "Design the search index", blurb: "Freshness, relevance, and scale tradeoffs." },
-  { name: "Design a support agent", blurb: "Tools, guardrails, and human handoff." },
+const SCENE_NODES = [
+  { label: "Client", Icon: Monitor },
+  { label: "Cache", Icon: Layers },
+  { label: "Database", Icon: Database },
+] as const;
+
+const CHOICES = [
+  { label: "12%", load: 12 },
+  { label: "48%", load: 48 },
+  { label: "96%", load: 96 },
 ] as const;
 
 export default function LearnSection() {
-  const [trackId, setTrackId] = useState(LEARNING_PATH[0]?.id ?? "bottlenecks");
-  const track = LEARNING_PATH.find((t) => t.id === trackId) ?? LEARNING_PATH[0];
+  const [choice, setChoice] = useState(1);
 
   return (
     <section className="landing-learn" aria-labelledby="learn-title">
@@ -34,58 +47,69 @@ export default function LearnSection() {
           </p>
         </div>
 
-        <div className="landing-learn-explorer">
-          <div className="landing-learn-rail" role="group" aria-label="Learning tracks">
-            {LEARNING_PATH.map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                className="landing-library-cat landing-learn-cat"
-                data-active={t.id === trackId || undefined}
-                aria-pressed={t.id === trackId}
-                onClick={() => setTrackId(t.id)}
-              >
-                <span>{t.title}</span>
-                <span className="landing-library-cat-count">{t.steps.length}</span>
-              </button>
-            ))}
-          </div>
-
-          <div className="landing-learn-panel" key={track.id} aria-label={`${track.title} steps`}>
-            <div className="landing-learn-panel-head">
-              <h3>{track.title}</h3>
-              <p>{track.about}</p>
-            </div>
-            <ol className="landing-learn-steps">
-              {track.steps.map((step, i) => (
-                <li
-                  key={`${step.kind}-${step.id}`}
-                  className="landing-learn-step"
-                  style={{ animationDelay: `${Math.min(i * 35, 240)}ms` }}
-                >
-                  <span className="landing-learn-step-num">{String(i + 1).padStart(2, "0")}</span>
-                  <span className="landing-learn-step-kind" data-kind={step.kind}>
-                    {KIND_LABEL[step.kind]}
-                  </span>
-                  <span className="landing-learn-step-text">{step.learn}</span>
-                </li>
-              ))}
-            </ol>
-          </div>
-        </div>
-
-        <div className="landing-learn-band">
-          <h3 className="landing-learn-band-title">Then build AI products</h3>
-          <div className="landing-learn-cards">
-            {AI_PRODUCTS.map((product) => (
-              <Link key={product.name} href="/workspace" className="landing-learn-card">
-                <span className="landing-learn-card-head">
-                  <span className="landing-learn-card-title">{product.name}</span>
-                  <ArrowUpRight size={14} aria-hidden="true" className="landing-learn-card-arrow" />
+        <div className="landing-learn-grid">
+          <div className="landing-learn-features">
+            {FEATURES.map((feature) => (
+              <div key={feature.title} className="landing-learn-feature">
+                <span className="landing-learn-feature-chip">
+                  <feature.Icon size={15} aria-hidden="true" />
                 </span>
-                <span className="landing-learn-card-blurb">{product.blurb}</span>
-              </Link>
+                <span className="landing-learn-feature-text">
+                  <span className="landing-learn-feature-title">{feature.title}</span>
+                  <span className="landing-learn-feature-desc">{feature.desc}</span>
+                </span>
+              </div>
             ))}
+          </div>
+
+          <div className="landing-learn-scene" aria-label="Lesson preview: Cache aside">
+            <div className="landing-learn-scene-bar">
+              <span className="landing-learn-scene-kind">Example</span>
+              <strong>Cache aside</strong>
+              <span className="landing-learn-scene-step">Step 2 of 4</span>
+            </div>
+            <div className="landing-learn-progress" aria-hidden="true">
+              <span data-done="true" />
+              <span data-done="true" />
+              <span />
+              <span />
+            </div>
+            <div className="landing-learn-nodes" aria-hidden="true">
+              {SCENE_NODES.map((node, i) => (
+                <span key={node.label} className="landing-learn-node-wrap">
+                  {i > 0 ? <span className="landing-learn-wire" /> : null}
+                  <span className="landing-learn-node">
+                    <node.Icon size={13} />
+                    {node.label}
+                  </span>
+                </span>
+              ))}
+            </div>
+            <p className="landing-learn-question">Database load with the cache on ≈</p>
+            <div className="landing-learn-choices" role="group" aria-label="Predicted database load">
+              {CHOICES.map((option, i) => (
+                <button
+                  key={option.label}
+                  type="button"
+                  className="landing-learn-choice"
+                  data-selected={i === choice || undefined}
+                  aria-pressed={i === choice}
+                  onClick={() => setChoice(i)}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
+            <div className="landing-learn-meter">
+              <span className="landing-learn-meter-label">DB load</span>
+              <span className="landing-learn-meter-track" aria-hidden="true">
+                <span
+                  className="landing-learn-meter-fill"
+                  style={{ transform: `scaleX(${CHOICES[choice].load / 100})` }}
+                />
+              </span>
+              <span className="landing-learn-meter-value">{CHOICES[choice].label}</span>
+            </div>
           </div>
         </div>
       </div>
