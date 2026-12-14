@@ -176,6 +176,21 @@ export function cardWidthFor(kind: NodeKind): number {
     case 'reranker':
     case 'evals':
     case 'observability':
+    case 'batch':
+    case 'kvcache':
+    case 'specdecode':
+    case 'compress':
+    case 'modelrouter':
+    case 'env':
+    case 'agent':
+    case 'rewardmodel':
+    case 'replay':
+    case 'rltrainer':
+    case 'menv':
+    case 'venv':
+    case 'curriculum':
+    case 'selfplay':
+    case 'rewardshaper':
       return 240;
     default:
       return NODE_W;
@@ -816,6 +831,21 @@ export const FOOTER_CELLS: Record<NodeKind, readonly FooterCell[]> = {
   reranker: ['util', 'queue', 'p95'],
   reviewqueue: ['p95'],
   finetune: ['util', 'queue'],
+  batch: ['queue', 'p95'],
+  kvcache: ['util', 'queue'],
+  specdecode: ['util', 'p95'],
+  compress: ['util', 'p95', 'done'],
+  modelrouter: ['p95'],
+  env: ['util', 'p95'],
+  agent: ['util', 'p95'],
+  rewardmodel: ['util', 'p95'],
+  replay: ['queue', 'done'],
+  rltrainer: ['util', 'queue'],
+  menv: ['util', 'p95'],
+  venv: ['util', 'p95'],
+  curriculum: [],
+  selfplay: ['util', 'p95', 'done'],
+  rewardshaper: [],
 };
 
 /** The drawer-footer cells that apply to this kind (may be none). */
@@ -1904,6 +1934,251 @@ export function readoutFor(
         health: healthOfLoad(util),
         spark: mean,
         sparkUnit: true,
+        losing,
+      };
+    }
+
+    /* ---- Buildsys wave-3: inference ----------------------------------- */
+
+    case 'batch': {
+      const meanBatch = s.meanBatchSize ?? 0;
+      const wait = s.waitBeforeReleaseMs ?? 0;
+      const released = s.releasedRate ?? 0;
+      return {
+        primary: { value: formatCount(meanBatch), label: 'batch' },
+        a: { value: formatMs(wait), label: 'wait' },
+        b: { value: formatRate(released), label: 'released' },
+        load: util,
+        health: healthOfLoad(util),
+        spark: meanBatch,
+        sparkUnit: false,
+        losing,
+      };
+    }
+
+    case 'kvcache': {
+      const free = s.freeBlocks ?? 0;
+      const used = s.usedBlocks ?? 0;
+      const total = free + used;
+      const evict = s.evictionsPerS ?? 0;
+      const prefix = s.prefixHitRate ?? 0;
+      return {
+        primary: total > 0 ? { value: `${free}/${total}`, label: 'blocks' } : { value: '0', label: 'blocks' },
+        a: { value: formatRate(evict), label: 'evict/s' },
+        b: { value: formatPct(prefix), label: 'prefix hit' },
+        load: total > 0 ? used / total : 0,
+        health: healthOfLoad(util),
+        spark: total > 0 ? used / total : 0,
+        sparkUnit: true,
+        losing,
+      };
+    }
+
+    case 'specdecode': {
+      const eff = s.effectiveTokPerS ?? 0;
+      const acc = s.acceptedPerS ?? 0;
+      const rej = s.rejectedPerS ?? 0;
+      const speedup = s.speedupVsNoDraft ?? 1;
+      return {
+        primary: { value: formatRate(eff), label: 'tok/s' },
+        a: { value: formatPct(acc / Math.max(1, acc + rej)), label: 'accept' },
+        b: { value: speedup.toFixed(2), label: 'speedup' },
+        load: util,
+        health: healthOfLoad(util),
+        spark: eff,
+        sparkUnit: false,
+        losing,
+      };
+    }
+
+    case 'compress': {
+      const saved = s.tokensSavedRate ?? 0;
+      const ratio = s.meanCompressionRatio ?? 1;
+      const comp = s.compressedRate ?? 0;
+      return {
+        primary: { value: formatRate(saved), label: 'saved' },
+        a: { value: formatPct(ratio), label: 'ratio' },
+        b: { value: formatRate(comp), label: 'reqs' },
+        load: util,
+        health: healthOfLoad(util),
+        spark: saved,
+        sparkUnit: false,
+        losing,
+      };
+    }
+
+    case 'modelrouter': {
+      const easy = s.easyRate ?? 0;
+      const hard = s.hardRate ?? 0;
+      const mean = s.meanRouteMs ?? 0;
+      return {
+        primary: { value: formatRate(easy + hard), label: 'routed' },
+        a: { value: formatPct(easy / Math.max(1, easy + hard)), label: 'easy' },
+        b: { value: formatPct(hard / Math.max(1, easy + hard)), label: 'hard' },
+        chips: [{ label: 'ms/route', value: formatMs(mean) }],
+        load: util,
+        health: healthOfLoad(util),
+        spark: easy + hard,
+        sparkUnit: false,
+        losing,
+      };
+    }
+
+    /* ---- Buildsys wave-3: RL ------------------------------------------ */
+
+    case 'env': {
+      const ret = s.meanReturn ?? 0;
+      const steps = s.meanSteps ?? 0;
+      const eps = s.episodesRate ?? 0;
+      return {
+        primary: { value: ret.toFixed(2), label: 'return' },
+        a: { value: formatRate(eps), label: 'eps/s' },
+        b: { value: formatCount(steps), label: 'steps' },
+        load: util,
+        health: healthOfLoad(util),
+        spark: ret,
+        sparkUnit: false,
+        losing,
+      };
+    }
+
+    case 'agent': {
+      const ret = s.meanReturn ?? 0;
+      const eps = s.episodesRate ?? 0;
+      const expl = s.explorationRate ?? 0;
+      return {
+        primary: { value: ret.toFixed(2), label: 'return' },
+        a: { value: formatRate(eps), label: 'eps/s' },
+        b: { value: formatPct(expl), label: 'explore' },
+        load: util,
+        health: healthOfLoad(util),
+        spark: ret,
+        sparkUnit: false,
+        losing,
+      };
+    }
+
+    case 'rewardmodel': {
+      const score = s.meanScore ?? 0;
+      const scored = s.scoredPerS ?? 0;
+      return {
+        primary: { value: score.toFixed(3), label: 'score' },
+        a: { value: formatRate(scored), label: 'scored' },
+        b: { value: '-', label: '' },
+        load: util,
+        health: healthOfLoad(util),
+        spark: score,
+        sparkUnit: false,
+        losing,
+      };
+    }
+
+    case 'replay': {
+      const depth = s.bufferedDepth ?? 0;
+      const inRate = s.inRate ?? 0;
+      const outRate = s.outRate ?? 0;
+      const sampled = s.sampledPerS ?? 0;
+      return {
+        primary: { value: formatCount(depth), label: 'buffered' },
+        a: { value: formatRate(inRate), label: 'in' },
+        b: { value: formatRate(outRate), label: 'out' },
+        chips: [{ label: 'sampled/s', value: formatRate(sampled) }],
+        load: util,
+        health: healthOfLoad(util),
+        spark: depth,
+        sparkUnit: false,
+        losing,
+      };
+    }
+
+    case 'rltrainer': {
+      const cost = s.costPerBatchUsd ?? 0;
+      const jobs = s.jobsDonePerS ?? 0;
+      return {
+        primary: { value: formatCount(s.inFlight ?? 0), label: 'jobs' },
+        a: { value: `$${cost.toFixed(4)}`, label: 'batch' },
+        b: { value: formatRate(jobs * 3600), label: 'jobs/hr' },
+        load: util,
+        health: healthOfLoad(util),
+        spark: s.inFlight ?? 0,
+        sparkUnit: false,
+        losing,
+      };
+    }
+
+    case 'menv': {
+      const ret = s.meanReturn ?? 0;
+      const agents = s.agentsActive ?? 0;
+      const joint = s.jointEpisodesPerS ?? 0;
+      return {
+        primary: { value: ret.toFixed(2), label: 'return' },
+        a: { value: formatCount(agents), label: 'agents' },
+        b: { value: formatRate(joint), label: 'joint eps' },
+        load: util,
+        health: healthOfLoad(util),
+        spark: ret,
+        sparkUnit: false,
+        losing,
+      };
+    }
+
+    case 'venv': {
+      const steps = s.stepsPerS ?? 0;
+      const speedup = s.throughputVsSingle ?? 1;
+      return {
+        primary: { value: formatRate(steps), label: 'steps/s' },
+        a: { value: speedup.toFixed(2), label: 'speedup' },
+        b: { value: '-', label: '' },
+        load: util,
+        health: healthOfLoad(util),
+        spark: steps,
+        sparkUnit: false,
+        losing,
+      };
+    }
+
+    case 'curriculum': {
+      const diff = s.currentDifficultyPct ?? 0;
+      const eps = s.episodesScheduled ?? 0;
+      return {
+        primary: { value: formatPct(diff), label: 'difficulty' },
+        a: { value: formatRate(eps), label: 'eps/s' },
+        b: { value: '-', label: '' },
+        load: util,
+        health: healthOfLoad(util),
+        spark: diff,
+        sparkUnit: true,
+        losing,
+      };
+    }
+
+    case 'selfplay': {
+      const elo = s.currentElo ?? 1500;
+      const win = s.winRate ?? 0;
+      const matches = s.matchesPerS ?? 0;
+      return {
+        primary: { value: formatCount(Math.round(elo)), label: 'ELO' },
+        a: { value: formatPct(win), label: 'win' },
+        b: { value: formatRate(matches), label: 'matches' },
+        load: util,
+        health: healthOfLoad(util),
+        spark: elo,
+        sparkUnit: false,
+        losing,
+      };
+    }
+
+    case 'rewardshaper': {
+      const shaped = s.shapedRewardMean ?? 0;
+      const ratio = s.sparseToShapedRatio ?? 0;
+      return {
+        primary: { value: shaped.toFixed(3), label: 'shaped' },
+        a: { value: ratio.toFixed(2), label: 'raw/shaped' },
+        b: { value: '-', label: '' },
+        load: util,
+        health: healthOfLoad(util),
+        spark: shaped,
+        sparkUnit: false,
         losing,
       };
     }

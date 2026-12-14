@@ -60,12 +60,14 @@ import {
   Snowflake as icColdstorage,
   ChartScatter as icVectordb,
   HardDriveDownload as icWritebehind,
+  HardDrive as icKVCache,
   /* Messaging */
   Rows3 as icQueue,
   Logs as icStreambroker,
   Share2 as icPubsub,
   Cable as icWebsocket,
   ListRestart as icRetryqueue,
+  Inbox as icReplay,
   /* Control */
   Scaling as icAutoscaler,
   Funnel as icRatelimiter,
@@ -84,6 +86,19 @@ import {
   ListOrdered as icReranker,
   UserCheck as icReviewqueue,
   GraduationCap as icFinetune,
+  Layers as icBatch,
+  Zap as icSpecdecode,
+  Minimize as icCompress,
+  Router as icModelrouter,
+  Gamepad as icEnv,
+  Cpu as icAgent,
+  Award as icRewardmodel,
+  Flame as icRltrainer,
+  Users as icMenv,
+  Table as icVenv,
+  TrendingUp as icCurriculum,
+  Sword as icSelfplay,
+  Settings as icRewardshaper,
 } from 'lucide';
 
 /**
@@ -239,6 +254,23 @@ export const KIND_ICON: Record<NodeKind, IconNode> = {
   reranker: icReranker,
   reviewqueue: icReviewqueue,
   finetune: icFinetune,
+  /* ---- Buildsys wave-3: inference ----------------------------------- */
+  batch: icBatch,
+  kvcache: icKVCache,
+  specdecode: icSpecdecode,
+  compress: icCompress,
+  modelrouter: icModelrouter,
+  /* ---- Buildsys wave-3: RL ------------------------------------------ */
+  env: icEnv,
+  agent: icAgent,
+  rewardmodel: icRewardmodel,
+  replay: icReplay,
+  rltrainer: icRltrainer,
+  menv: icMenv,
+  venv: icVenv,
+  curriculum: icCurriculum,
+  selfplay: icSelfplay,
+  rewardshaper: icRewardshaper,
 };
 
 /**
@@ -300,6 +332,23 @@ export const KIND_NAME: Record<NodeKind, string> = {
   reranker: 'Reranker',
   reviewqueue: 'Human review',
   finetune: 'Fine-tuning',
+  /* ---- Buildsys wave-3: inference ----------------------------------- */
+  batch: 'Continuous batcher',
+  kvcache: 'KV cache manager',
+  specdecode: 'Speculative decoder',
+  compress: 'Prompt compressor',
+  modelrouter: 'Model router',
+  /* ---- Buildsys wave-3: RL ------------------------------------------ */
+  env: 'RL environment',
+  agent: 'Agent / policy',
+  rewardmodel: 'Reward model',
+  replay: 'Replay buffer',
+  rltrainer: 'RL trainer',
+  menv: 'Multi-agent env',
+  venv: 'Vectorized env',
+  curriculum: 'Curriculum',
+  selfplay: 'Self-play arena',
+  rewardshaper: 'Reward shaper',
 };
 
 /**
@@ -376,6 +425,23 @@ export const KIND_TERM: Record<NodeKind, string> = {
   reranker: 'reranker',
   reviewqueue: 'reviewqueue',
   finetune: 'finetune',
+  /* ---- Buildsys wave-3: inference ----------------------------------- */
+  batch: 'batch',
+  kvcache: 'kvcache',
+  specdecode: 'specdecode',
+  compress: 'compress',
+  modelrouter: 'modelrouter',
+  /* ---- Buildsys wave-3: RL ------------------------------------------ */
+  env: 'env',
+  agent: 'agent',
+  rewardmodel: 'rewardmodel',
+  replay: 'replay',
+  rltrainer: 'rltrainer',
+  menv: 'menv',
+  venv: 'venv',
+  curriculum: 'curriculum',
+  selfplay: 'selfplay',
+  rewardshaper: 'rewardshaper',
 };
 
 /* ================================================================== *
@@ -549,7 +615,19 @@ export const KIND_GROUPS: KindGroup[] = [
   {
     id: 'compute',
     title: 'Compute',
-    kinds: ['service', 'worker', 'queue', 'retryqueue', 'transcoder'],
+    kinds: [
+      'service',
+      'worker',
+      'queue',
+      'retryqueue',
+      'transcoder',
+      'agent',
+      'rltrainer',
+      'menv',
+      'venv',
+      'selfplay',
+      'env',
+    ],
   },
   {
     id: 'data',
@@ -575,7 +653,7 @@ export const KIND_GROUPS: KindGroup[] = [
     // logs, topics, sockets, functions and jobs on a clock.
     id: 'messaging',
     title: 'Messaging',
-    kinds: ['streambroker', 'pubsub', 'websocket', 'lambda', 'cron', 'reviewqueue'],
+    kinds: ['streambroker', 'pubsub', 'websocket', 'lambda', 'cron', 'reviewqueue', 'replay'],
   },
   {
     id: 'control',
@@ -589,12 +667,30 @@ export const KIND_GROUPS: KindGroup[] = [
       'region',
       'apigateway',
       'sidecar',
+      'curriculum',
     ],
   },
   {
     id: 'observe',
     title: 'Observe',
-    kinds: ['observability', 'evals', 'guardrail', 'redactor', 'inference', 'embedding', 'retriever', 'reranker', 'finetune'],
+    kinds: [
+      'observability',
+      'evals',
+      'guardrail',
+      'redactor',
+      'inference',
+      'embedding',
+      'retriever',
+      'reranker',
+      'finetune',
+      'batch',
+      'kvcache',
+      'specdecode',
+      'compress',
+      'modelrouter',
+      'rewardmodel',
+      'rewardshaper',
+    ],
   },
 ];
 
