@@ -2093,7 +2093,7 @@ html.theme-switching .landing *::after {
   display: none;
 }
 
-@media (max-width: 63.99rem) {
+@media (max-width: 47.99rem) {
   .landing main,
   .landing .landing-footer {
     display: none;
