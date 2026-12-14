@@ -1850,7 +1850,7 @@ html.theme-switching .landing *::after {
 }
 
 .landing-learn-inner {
-  padding: 6rem 0 4.5rem;
+  padding: 6rem 0 6.5rem;
 }
 
 .landing-learn-head h2 {
@@ -1900,6 +1900,7 @@ html.theme-switching .landing *::after {
   grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
   gap: 2.5rem;
   align-items: stretch;
+  height: 24rem;
   margin-top: 3rem;
 }
 
@@ -2157,6 +2158,7 @@ html.theme-switching .landing *::after {
   .landing-learn-grid {
     grid-template-columns: minmax(0, 1fr);
     gap: 1.5rem;
+    height: auto;
   }
 }
 
