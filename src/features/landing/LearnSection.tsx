@@ -68,12 +68,6 @@ export default function LearnSection() {
               <strong>Cache aside</strong>
               <span className="landing-learn-scene-step">Step 2 of 4</span>
             </div>
-            <div className="landing-learn-progress" aria-hidden="true">
-              <span data-done="true" />
-              <span data-done="true" />
-              <span />
-              <span />
-            </div>
             <div className="landing-learn-nodes" aria-hidden="true">
               {SCENE_NODES.map((node, i) => (
                 <span key={node.label} className="landing-learn-node-wrap">
@@ -99,16 +93,6 @@ export default function LearnSection() {
                   {option.label}
                 </button>
               ))}
-            </div>
-            <div className="landing-learn-meter">
-              <span className="landing-learn-meter-label">DB load</span>
-              <span className="landing-learn-meter-track" aria-hidden="true">
-                <span
-                  className="landing-learn-meter-fill"
-                  style={{ transform: `scaleX(${CHOICES[choice].load / 100})` }}
-                />
-              </span>
-              <span className="landing-learn-meter-value">{CHOICES[choice].label}</span>
             </div>
           </div>
         </div>
