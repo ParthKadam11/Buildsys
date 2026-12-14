@@ -6886,11 +6886,11 @@ export default function Canvas({
     // coalesced batch instantly made scale arrive in coarse jumps whenever
     // a frame ran long. Time-based interpolation is frame-rate independent
     // - a dropped frame just covers more of the gap next frame - and the
-    // ~26ms tail after the last event reads as the glide trackpad gestures
+    // ~16ms tail after the last event reads as the glide trackpad gestures
     // already have on macOS. Any discrete camera move (fit, button flight,
     // lesson install) abandons the chase via the divergence guard below.
     // Reduced motion jumps straight to the target.
-    const TAU_MS = 26;
+    const TAU_MS = 16;
     let raf = 0;
     let lastT = 0;
     const frame = (now: number) => {
@@ -6947,7 +6947,7 @@ export default function Canvas({
         cancelZoomAnim();
         const px = e.clientX - r.left;
         const py = e.clientY - r.top;
-        const step = Math.exp(-dy * 0.0012);
+        const step = Math.exp(-dy * 0.0016);
         const k = clamp(base.k * Math.min(1.18, Math.max(0.85, step)), MIN_ZOOM, MAX_ZOOM);
         const wx = (px - base.x) / base.k;
         const wy = (py - base.y) / base.k;
