@@ -8,10 +8,10 @@ const MCP_URL = "https://mcp.buildsys.xyz";
 const HOSTS = ["Claude", "Cursor", "OpenCode", "Any MCP host"];
 
 const TOOLS = [
-  { name: "list_components", Icon: List },
-  { name: "create_design", Icon: Hammer },
-  { name: "validate_design", Icon: ShieldCheck },
-  { name: "simulate_design", Icon: Play },
+  { name: "list_components", Icon: List, desc: "list placeable components" },
+  { name: "create_design", Icon: Hammer, desc: "compose nodes and edges" },
+  { name: "validate_design", Icon: ShieldCheck, desc: "check the graph" },
+  { name: "simulate_design", Icon: Play, desc: "run the engine" },
 ] as const;
 
 function TileHead({ step, title }: { step: string; title: string }) {
@@ -86,14 +86,16 @@ export default function McpSection() {
                 <span className="landing-mcp-prompt">$</span> pnpm mcp{" "}
                 <span className="landing-mcp-caret" aria-hidden="true" />
               </p>
-              <p className="landing-mcp-terminal-line"># ready for your host</p>
+              <p className="landing-mcp-terminal-line">
+                <span className="landing-mcp-prompt">$</span> pnpm mcp:http
+              </p>
             </div>
           </article>
 
           <article className="landing-mcp-tile" data-span="4" data-tone="ask" style={{ transitionDelay: "180ms" }}>
             <TileHead step="02" title="Ask" />
             <div className="landing-mcp-chat">
-              <p className="landing-mcp-bubble">Design a checkout with retries and cache. Simulate 400 requests per second.</p>
+              <p className="landing-mcp-bubble">Design a checkout with retries and cache. Simulate 400 req/s.</p>
               <span className="landing-mcp-chat-meta">You, in your host</span>
               <div className="landing-mcp-typing" aria-hidden="true">
                 <span />
@@ -111,6 +113,7 @@ export default function McpSection() {
                   <span className="landing-mcp-tool-num">{String(i + 1).padStart(2, "0")}</span>
                   <tool.Icon size={13} aria-hidden="true" />
                   <code>{tool.name}</code>
+                  <span className="landing-mcp-tool-desc">{tool.desc}</span>
                   <Check size={13} aria-hidden="true" className="landing-mcp-tool-done" />
                 </li>
               ))}

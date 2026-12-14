@@ -1156,7 +1156,7 @@ html.theme-switching .landing *::after {
 }
 
 .landing-mcp-inner {
-  padding: 4rem 0 4.5rem;
+  padding: 3rem 0 3.5rem;
 }
 
 .landing-mcp-head h2 {
@@ -1192,7 +1192,7 @@ html.theme-switching .landing *::after {
   gap: 1rem;
   min-height: 0;
   overflow: hidden;
-  padding: 1.25rem;
+  padding: 1.125rem;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-panel);
   background-color: var(--color-bg-surface);
@@ -1252,50 +1252,19 @@ html.theme-switching .landing *::after {
 }
 
 .landing-mcp-linkpill {
-  position: relative;
-  isolation: isolate;
   display: flex;
   align-items: center;
-  gap: 0.6rem;
+  gap: 0.5rem;
   width: fit-content;
   max-width: 100%;
-  overflow: hidden;
   margin-top: auto;
-  padding: 0.85rem 1.15rem;
+  padding: 0.6rem 0.85rem;
   border: 1px solid var(--color-control-boundary);
   border-radius: 999px;
   background: var(--color-bg-page);
   color: var(--color-text-primary);
   font-family: var(--font-code);
-  font-size: 1.0625rem;
-  font-weight: 600;
-}
-
-.landing-mcp-linkpill::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  padding: 1px;
-  border-radius: inherit;
-  background: conic-gradient(
-    from var(--nav-beam-angle),
-    transparent 0deg,
-    var(--color-accent) 70deg,
-    transparent 140deg,
-    var(--color-primary-hover) 220deg,
-    transparent 300deg
-  );
-  -webkit-mask:
-    linear-gradient(var(--color-text-primary) 0 0) content-box,
-    linear-gradient(var(--color-text-primary) 0 0);
-  -webkit-mask-composite: xor;
-  mask:
-    linear-gradient(var(--color-text-primary) 0 0) content-box,
-    linear-gradient(var(--color-text-primary) 0 0);
-  mask-composite: exclude;
-  pointer-events: none;
-  animation: landing-nav-beam 3.2s linear infinite;
+  font-size: 0.9375rem;
 }
 
 .landing-mcp-linkpill span {
@@ -1316,16 +1285,16 @@ html.theme-switching .landing *::after {
   gap: 0.45rem;
   margin-top: auto;
   padding: 0.8rem 0.9rem;
-  border: 1px solid var(--color-border);
+  border: 1px solid #26262b;
   border-radius: var(--radius-control);
-  background: var(--color-bg-page);
+  background: #0b0b0d;
 }
 
 .landing-mcp-terminal-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  color: var(--color-text-secondary);
+  color: #a1a1aa;
   font-family: var(--font-code);
   font-size: 0.6875rem;
 }
@@ -1342,11 +1311,22 @@ html.theme-switching .landing *::after {
 }
 
 .landing-mcp-term-dots i {
-  width: 8px;
-  height: 8px;
-  border: 1px solid var(--color-border);
+  width: 10px;
+  height: 10px;
   border-radius: 50%;
-  background: var(--color-bg-raised);
+  background: #3f3f46;
+}
+
+.landing-mcp-term-dots i:nth-child(1) {
+  background: #ff5f57;
+}
+
+.landing-mcp-term-dots i:nth-child(2) {
+  background: #febc2e;
+}
+
+.landing-mcp-term-dots i:nth-child(3) {
+  background: #28c840;
 }
 
 .landing-mcp-command {
@@ -1354,20 +1334,20 @@ html.theme-switching .landing *::after {
   align-items: center;
   gap: 0.5rem;
   margin: 0;
-  color: var(--color-text-primary);
+  color: #fafafa;
   font-family: var(--font-code);
   font-size: 0.9375rem;
   white-space: nowrap;
 }
 
 .landing-mcp-prompt {
-  color: var(--color-text-secondary);
+  color: #8e8e96;
 }
 
 .landing-mcp-caret {
   width: 7px;
   height: 1em;
-  background: var(--color-text-primary);
+  background: #fafafa;
   animation: landing-caret 1.1s steps(1) infinite;
 }
 
@@ -1379,7 +1359,7 @@ html.theme-switching .landing *::after {
 
 .landing-mcp-terminal-line {
   margin: 0;
-  color: var(--color-text-secondary);
+  color: #8e8e96;
   font-family: var(--font-code);
   font-size: 0.75rem;
 }
@@ -1488,12 +1468,19 @@ html.theme-switching .landing *::after {
 }
 
 .landing-mcp-toolstack code {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
+  flex: 0 0 auto;
   color: var(--color-text-primary);
   font-family: var(--font-code);
   font-size: 0.8125rem;
+  white-space: nowrap;
+}
+
+.landing-mcp-tool-desc {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-text-secondary);
+  font-size: 0.75rem;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1562,7 +1549,6 @@ html.theme-switching .landing *::after {
   }
 
   .landing-mcp-caret,
-  .landing-mcp-linkpill::before,
   .landing-mcp-typing span {
     animation: none;
   }
