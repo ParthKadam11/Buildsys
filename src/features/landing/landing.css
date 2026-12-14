@@ -954,7 +954,7 @@ html.theme-switching .landing *::after {
   grid-template-columns: 15rem minmax(0, 1fr);
   gap: 2.5rem;
   align-items: stretch;
-  height: clamp(20rem, 42vw, 26rem);
+  height: 21.5rem;
   margin-top: 3rem;
 }
 
@@ -962,14 +962,12 @@ html.theme-switching .landing *::after {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  min-height: 0;
-  overflow-y: auto;
-  overflow-x: hidden;
-  padding-inline-end: 2px;
+  height: 100%;
 }
 
 .landing-library-cat {
   display: flex;
+  flex: 1 1 auto;
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
@@ -1020,13 +1018,29 @@ html.theme-switching .landing *::after {
 .landing-library-panel {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: start;
   gap: 2px 2rem;
+  height: 100%;
   min-height: 0;
-  max-height: 100%;
   overflow-y: auto;
   overflow-x: hidden;
   padding-inline-end: var(--space-2);
   scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-bg-raised) transparent;
+}
+
+.landing-library-panel::-webkit-scrollbar {
+  width: 6px;
+}
+
+.landing-library-panel::-webkit-scrollbar-thumb {
+  border-radius: 3px;
+  background: var(--color-bg-raised);
+}
+
+.landing-library-panel::-webkit-scrollbar-track {
+  background: transparent;
 }
 
 .landing-library-item {
@@ -1103,6 +1117,7 @@ html.theme-switching .landing *::after {
 
   .landing-library-panel {
     max-height: 24rem;
+    overflow-y: auto;
   }
 
   .landing-library-rail {
