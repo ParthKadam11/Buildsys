@@ -16,6 +16,16 @@ const geistSans = localFont({
   adjustFontFallback: "Arial",
 });
 
+const jakartaSans = localFont({
+  src: "./fonts/plus-jakarta-sans.woff2",
+  variable: "--font-jakarta",
+  weight: "400 800",
+  style: "normal",
+  display: "swap",
+  fallback: ["Plus Jakarta Sans", "system-ui", "Helvetica Neue", "Arial", "sans-serif"],
+  adjustFontFallback: "Arial",
+});
+
 const geistMono = localFont({
   src: "./fonts/geist-mono.woff2",
   variable: "--font-geist-mono",
@@ -65,7 +75,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" className={`${geistSans.variable} ${geistMono.variable}`} suppressHydrationWarning>
+    <html lang="en" className={`${geistSans.variable} ${jakartaSans.variable} ${geistMono.variable}`} suppressHydrationWarning>
       <head>
         {/* Sets data-theme before first paint so light mode never flashes dark.
             Keep the storage key in sync with THEME_STORAGE_KEY in lib/theme.ts. */}

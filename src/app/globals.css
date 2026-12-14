@@ -24,8 +24,9 @@
   --color-scrim: rgb(0 0 0 / 0.68);
 
 
-  /* Typography */
-  --font-ui: var(--font-geist-sans), "Geist", system-ui, "Helvetica Neue", Arial, sans-serif;
+  /* Typography: Plus Jakarta Sans for UI/body, Geist (hero display) for headings */
+  --font-ui: var(--font-jakarta), "Plus Jakarta Sans", var(--font-geist-sans), "Geist", system-ui, "Helvetica Neue", Arial, sans-serif;
+  --font-display: var(--font-geist-sans), "Geist", var(--font-jakarta), "Plus Jakarta Sans", system-ui, "Helvetica Neue", Arial, sans-serif;
   --font-code: var(--font-geist-mono), "Geist Mono", ui-monospace, "SFMono-Regular", Consolas, monospace;
   --text-panel-label: 0.6875rem;
   --text-ui: 0.8125rem;
@@ -162,6 +163,12 @@ body {
   font-size: var(--text-ui);
   line-height: 1.45;
   font-weight: 400;
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--font-display);
 }
 
 button,
