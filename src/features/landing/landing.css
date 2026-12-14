@@ -1252,19 +1252,50 @@ html.theme-switching .landing *::after {
 }
 
 .landing-mcp-linkpill {
+  position: relative;
+  isolation: isolate;
   display: flex;
   align-items: center;
   gap: 0.6rem;
   width: fit-content;
   max-width: 100%;
+  overflow: hidden;
   margin-top: auto;
-  padding: 0.8rem 1.05rem;
+  padding: 0.85rem 1.15rem;
   border: 1px solid var(--color-control-boundary);
   border-radius: 999px;
   background: var(--color-bg-page);
   color: var(--color-text-primary);
   font-family: var(--font-code);
-  font-size: 1rem;
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+
+.landing-mcp-linkpill::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  padding: 1px;
+  border-radius: inherit;
+  background: conic-gradient(
+    from var(--nav-beam-angle),
+    transparent 0deg,
+    var(--color-accent) 70deg,
+    transparent 140deg,
+    var(--color-primary-hover) 220deg,
+    transparent 300deg
+  );
+  -webkit-mask:
+    linear-gradient(var(--color-text-primary) 0 0) content-box,
+    linear-gradient(var(--color-text-primary) 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(var(--color-text-primary) 0 0) content-box,
+    linear-gradient(var(--color-text-primary) 0 0);
+  mask-composite: exclude;
+  pointer-events: none;
+  animation: landing-nav-beam 3.2s linear infinite;
 }
 
 .landing-mcp-linkpill span {
@@ -1303,6 +1334,19 @@ html.theme-switching .landing *::after {
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
+}
+
+.landing-mcp-term-dots {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.landing-mcp-term-dots i {
+  width: 8px;
+  height: 8px;
+  border: 1px solid var(--color-border);
+  border-radius: 50%;
+  background: var(--color-bg-raised);
 }
 
 .landing-mcp-command {
@@ -1361,6 +1405,58 @@ html.theme-switching .landing *::after {
   color: var(--color-text-secondary);
   font-family: var(--font-code);
   font-size: 0.6875rem;
+}
+
+.landing-mcp-typing {
+  display: flex;
+  gap: 4px;
+  margin-top: 0.6rem;
+}
+
+.landing-mcp-typing span {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--color-text-secondary);
+  animation: landing-typing 1.2s ease-in-out infinite;
+}
+
+.landing-mcp-typing span:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.landing-mcp-typing span:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+@keyframes landing-typing {
+  0%,
+  60%,
+  100% {
+    opacity: 0.3;
+    transform: translateY(0);
+  }
+  30% {
+    opacity: 1;
+    transform: translateY(-3px);
+  }
+}
+
+@keyframes landing-tool-pop {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .landing-mcp[data-inview="true"] .landing-mcp-toolstack li {
+    animation: landing-tool-pop var(--duration-fast) var(--ease-smooth-out) both;
+  }
 }
 
 .landing-mcp-toolstack {
@@ -1465,7 +1561,9 @@ html.theme-switching .landing *::after {
     transition: none;
   }
 
-  .landing-mcp-caret {
+  .landing-mcp-caret,
+  .landing-mcp-linkpill::before,
+  .landing-mcp-typing span {
     animation: none;
   }
 }

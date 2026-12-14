@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Check, Hammer, Link2, List, Play, ShieldCheck, Terminal } from "lucide-react";
+import { MorphText } from "../../components/ui/morph-text";
 
 const MCP_URL = "https://mcp.buildsys.xyz";
 const HOSTS = ["Claude", "Cursor", "OpenCode", "Any MCP host"];
@@ -52,8 +53,8 @@ export default function McpSection() {
     >
       <div className="landing-wrap landing-mcp-inner">
         <div className="landing-mcp-head">
-          <span className="landing-eyebrow">MCP server</span>
-          <h2 id="mcp-title">Use it from your agent</h2>
+          <span className="landing-eyebrow">Model Context Protocol</span>
+          <h2 id="mcp-title">Use MCP</h2>
           <p className="landing-mcp-sub">Connect a host once. Then describe the system you want in plain words.</p>
         </div>
 
@@ -71,6 +72,11 @@ export default function McpSection() {
             <TileHead step="01" title="Or run it locally" />
             <div className="landing-mcp-terminal">
               <div className="landing-mcp-terminal-bar">
+                <span className="landing-mcp-term-dots" aria-hidden="true">
+                  <i />
+                  <i />
+                  <i />
+                </span>
                 <span>
                   <Terminal size={12} aria-hidden="true" /> stdio
                 </span>
@@ -89,6 +95,11 @@ export default function McpSection() {
             <div className="landing-mcp-chat">
               <p className="landing-mcp-bubble">Design a checkout with retries and cache. Simulate 400 requests per second.</p>
               <span className="landing-mcp-chat-meta">You, in your host</span>
+              <div className="landing-mcp-typing" aria-hidden="true">
+                <span />
+                <span />
+                <span />
+              </div>
             </div>
           </article>
 
@@ -96,7 +107,7 @@ export default function McpSection() {
             <TileHead step="03" title="Your agent works" />
             <ol className="landing-mcp-toolstack">
               {TOOLS.map((tool, i) => (
-                <li key={tool.name}>
+                <li key={tool.name} className="landing-mcp-toolrow" style={{ animationDelay: `${i * 90}ms` }}>
                   <span className="landing-mcp-tool-num">{String(i + 1).padStart(2, "0")}</span>
                   <tool.Icon size={13} aria-hidden="true" />
                   <code>{tool.name}</code>
@@ -110,13 +121,22 @@ export default function McpSection() {
             <TileHead step="04" title="Get a design back" />
             <div className="landing-mcp-stats">
               <span>
-                <strong>48,120</strong> arrived
+                <strong>
+                  <MorphText duration={900}>{inView ? "48,120" : "0"}</MorphText>
+                </strong>{" "}
+                arrived
               </span>
               <span>
-                <strong>47,933</strong> completed
+                <strong>
+                  <MorphText duration={900}>{inView ? "47,933" : "0"}</MorphText>
+                </strong>{" "}
+                completed
               </span>
               <span>
-                <strong>187</strong> failed
+                <strong>
+                  <MorphText duration={900}>{inView ? "187" : "0"}</MorphText>
+                </strong>{" "}
+                failed
               </span>
             </div>
           </article>
