@@ -38,7 +38,7 @@ const RETURN_NODES = [
 ] as const;
 
 const TOOLS = [
-  { name: "list_components", desc: "list placeable components" },
+  { name: "list_components", desc: "list components" },
   { name: "get_component", desc: "one component in depth" },
   { name: "create_design", desc: "compose nodes and edges" },
   { name: "validate_design", desc: "check the graph" },
@@ -222,7 +222,7 @@ export default function McpSection() {
                 <span className="landing-mcp-return-check" aria-hidden="true">
                   <Check size={12} />
                 </span>
-                <code>checkout.buildsys</code>
+                <code>checkout</code>
                 <span>Saved</span>
               </div>
               <div className="landing-mcp-return-flow" aria-hidden="true">
@@ -237,7 +237,7 @@ export default function McpSection() {
                   </div>
                 ))}
               </div>
-              <p className="landing-mcp-return-meta">3 nodes · validated · simulated</p>
+              <p className="landing-mcp-return-meta">3 nodes · validated</p>
             </div>
           </article>
         </div>
