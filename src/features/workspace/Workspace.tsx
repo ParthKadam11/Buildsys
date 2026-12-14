@@ -7,6 +7,7 @@ import {
   PanelLeft, PanelRight, Pause, Play, Plus, Redo2, RotateCcw, Search, Server, ShieldAlert, Sun, Trash2, Undo2, Volume2, VolumeX, Waypoints,
   Workflow, X, Zap, Scaling, Earth, Grid3x3, Share2, Snowflake, Sparkles, Radio, Cable, Container,
   Clock, Columns3, RotateCw, Film, Cloud, PenLine, TrendingDown, Fingerprint, BrainCircuit, Binary, ListOrdered, Route, UserCheck, type LucideIcon,
+  Layers, Minimize, Gamepad, Cpu, Award, Users, Table, Sword, Settings,
 } from "lucide-react";
 import type { BuildsysEdge, BuildsysNode, ComponentDefinition, WorkspaceDocument } from "../../lib/domain";
 import { componentCategories } from "../../lib/domain";
@@ -69,6 +70,7 @@ const ICONS: Record<string, LucideIcon> = {
   ListEnd, Workflow, PackageOpen, Globe2, GaugeCircle, ShieldAlert, Box,
   Scaling, Earth, Grid3x3, Activity, Share2, Snowflake, Sparkles, Radio, Cable, Container,
   Clock, Columns3, RotateCw, Film, Cloud, PenLine, TrendingDown, Search, Fingerprint, BrainCircuit, Binary, ListOrdered, Route, UserCheck, GraduationCap,
+  Layers, Minimize, Gamepad, Cpu, Award, Users, Table, Sword, Settings,
 };
 
 export function componentIcon(type: string): LucideIcon {
@@ -92,7 +94,18 @@ function formatTime(ts: number) {
    variables every other floating element already reads (--lib-w/--insp-w/--dock-h). */
 const PANEL_SIZES_KEY = "buildsys.panel-sizes.v1";
 const LEGACY_PANEL_SIZES_KEY = "archflow.panel-sizes.v1";
-const PANEL_DEFAULTS = { library: 264, inspector: 300, dock: 256, lesson: 300 } as const;
+const UI_SCALE_KEY = "buildsys.ui-scale.v1";
+const UI_SCALES = [90, 100, 110, 125] as const;
+
+function readUiScale(): number {
+  try {
+    const v = Number(window.localStorage.getItem(UI_SCALE_KEY));
+    return (UI_SCALES as readonly number[]).includes(v) ? v : 100;
+  } catch {
+    return 100;
+  }
+}
+const PANEL_DEFAULTS = { library: 264, inspector: 300, dock: 192, lesson: 300 } as const;
 const PANEL_LIMITS = { library: [200, 380], inspector: [240, 440], dock: [150, 480], lesson: [180, 640] } as const;
 type PanelKind = keyof typeof PANEL_DEFAULTS;
 
@@ -155,6 +168,24 @@ export default function Workspace() {
   const inspectorHidden = inspectorCollapsed || nothingSelected;
   const [bottomCollapsed, setBottomCollapsed] = useState(false);
   const [panelSizes, setPanelSizes] = useState<Record<PanelKind, number>>({ ...PANEL_DEFAULTS });
+  /* UI scale (90–125%) applied as zoom on the shell; the framed CSS divides
+     shell size/margins by --ui-scale so the frame still fits the viewport. */
+  const [uiScale, setUiScale] = useState(100);
+  useEffect(() => {
+    const raf = requestAnimationFrame(() => setUiScale(readUiScale()));
+    return () => cancelAnimationFrame(raf);
+  }, []);
+  const cycleUiScale = useCallback(() => {
+    setUiScale((prev) => {
+      const next = UI_SCALES[(UI_SCALES.indexOf(prev as (typeof UI_SCALES)[number]) + 1) % UI_SCALES.length] ?? 100;
+      try {
+        window.localStorage.setItem(UI_SCALE_KEY, String(next));
+      } catch {
+        /* storage unavailable: scale still applies for this session */
+      }
+      return next;
+    });
+  }, []);
   const theme = useSyncExternalStore(subscribeTheme, getThemeSnapshot, getServerThemeSnapshot);
   const shellRef = useRef<HTMLDivElement | null>(null);
   const [saveNonce, setSaveNonce] = useState(0);
@@ -390,10 +421,12 @@ export default function Workspace() {
   );
 
   /* Re-fit when a floating panel opens: the safe rect just shrank and graph
-     nodes would otherwise hide underneath the card. Closing never refits. */
+     nodes would otherwise hide underneath the card. Closing never refits.
+     The inspector also opens implicitly on selection (inspectorHidden flips),
+     which the collapsed flag alone misses - nodes would sit under the card. */
   const prevCollapsedRef = useRef<Record<string, boolean> | null>(null);
   useEffect(() => {
-    const current = { library: libraryCollapsed, inspector: inspectorCollapsed, bottom: bottomCollapsed };
+    const current = { library: libraryCollapsed, inspector: inspectorCollapsed || inspectorHidden, bottom: bottomCollapsed };
     const prev = prevCollapsedRef.current;
     prevCollapsedRef.current = current;
     if (!prev) return;
@@ -402,7 +435,7 @@ export default function Workspace() {
       (prev.inspector && !current.inspector) ||
       (prev.bottom && !current.bottom);
     if (opened) setFitSignal((n) => n + 1);
-  }, [libraryCollapsed, inspectorCollapsed, bottomCollapsed]);
+  }, [libraryCollapsed, inspectorCollapsed, inspectorHidden, bottomCollapsed]);
 
   const selectedNode = useMemo(() => {
     if (selectedIds.length !== 1) return undefined;
@@ -791,7 +824,7 @@ export default function Workspace() {
 
   return (
     <TooltipProvider delay={500} closeDelay={0}>
-      <div ref={shellRef} className="workspace-shell" style={{ "--lib-w": libraryCollapsed ? "0px" : `${panelSizes.library}px`, "--insp-w": inspectorHidden && !lessonActive ? "0px" : `${panelSizes.inspector}px`, "--insp-size": `${panelSizes.inspector}px`, "--lesson-size": `${panelSizes.lesson}px`, "--lesson-h": lessonActive && !inspectorInPlaceOfLesson ? "calc(min(var(--lesson-size), 100% - 244px) + 8px)" : "0px", "--dock-h": bottomCollapsed ? "52px" : `${panelSizes.dock + 12}px` } as CSSProperties}>
+      <div ref={shellRef} className="workspace-shell" data-ui-scale={uiScale} style={{ "--lib-w": libraryCollapsed ? "0px" : `${panelSizes.library}px`, "--insp-w": inspectorHidden && !lessonActive ? "0px" : `${panelSizes.inspector}px`, "--insp-size": `${panelSizes.inspector}px`, "--lesson-size": `${panelSizes.lesson}px`, "--lesson-h": lessonActive && !inspectorInPlaceOfLesson ? "calc(min(var(--lesson-size), 100% - 244px) + 8px)" : "0px", "--dock-h": bottomCollapsed ? "52px" : `${panelSizes.dock + 12}px`, "--ui-scale": String(uiScale / 100), zoom: uiScale / 100 } as CSSProperties}>
         <a className="skip-link" href="#canvas-region">Skip to canvas</a>
 
 
@@ -845,7 +878,7 @@ export default function Workspace() {
                     )}
                   />
                   </CanvasErrorBoundary>
-                  <LessonLayer host={learnHost} pickerSignal={lessonPickerSignal} onActiveChange={setLessonActive} alone={effectiveInspectorHidden} hidden={inspectorInPlaceOfLesson} heightHandle={panelHandle("lesson", "panel-resize-embedded-h", "Resize split between inspector and lesson", "horizontal")} widthHandle={panelHandle("inspector", "panel-resize-embedded-v panel-resize-at-start", "Resize right panels", "vertical")} />
+                  <LessonLayer host={learnHost} pickerSignal={lessonPickerSignal} onActiveChange={setLessonActive} alone={effectiveInspectorHidden} hidden={inspectorInPlaceOfLesson} heightHandle={panelHandle("lesson", "panel-resize-embedded-h", "Resize split between inspector and lesson", "horizontal")} />
                   <WhatHappenedStatus announcement={whatHappened.announcement} />
                   <div className="canvas-topbar">
                     <div className="canvas-topbar-group brand-group">
@@ -992,6 +1025,7 @@ export default function Workspace() {
                     <MenuItem data-sound="toggle" onClick={() => (lessonActive ? setInspectorInPlaceOfLesson((v) => !v) : setLessonPickerSignal((n) => n + 1))}><ArrowLeftRight size={16} aria-hidden="true" /> {lessonActive ? (inspectorInPlaceOfLesson ? "Show lesson in place of inspector" : "Show inspector in place of lesson") : "Open lessons"}</MenuItem>
                     <MenuItem data-sound="toggle" onClick={() => setBottomCollapsed((v) => !v)}><PanelBottom size={16} aria-hidden="true" /> {bottomCollapsed ? "Show activity panel" : "Hide activity panel"}</MenuItem>
                     <MenuItem data-sound="toggle" onClick={() => toggleTheme()}>{theme === "light" ? <Moon size={16} aria-hidden="true" /> : <Sun size={16} aria-hidden="true" />} {theme === "light" ? "Switch to dark mode" : "Switch to light mode"}</MenuItem>
+                    <MenuItem data-sound="toggle" onClick={cycleUiScale}><Scaling size={16} aria-hidden="true" /> UI scale: {uiScale}%</MenuItem>
                     <MenuItem data-sound="toggle" onClick={() => setSoundEnabled(!soundEnabled)}>{soundEnabled ? <Volume2 size={16} aria-hidden="true" /> : <VolumeX size={16} aria-hidden="true" />} {soundEnabled ? "Turn sound off" : "Turn sound on"}</MenuItem>
                     <MenuItem data-sound="toggle" onClick={() => useWorkspaceStore.getState().setSnapToGrid(!documentState.snapToGrid)}><Magnet size={16} aria-hidden="true" /> {documentState.snapToGrid ? "Turn off snap to grid" : "Turn on snap to grid"}</MenuItem>
                     <MenuSeparator />
@@ -1015,9 +1049,9 @@ export default function Workspace() {
 
                   {documentState.nodes.length === 0 && !documentState.onboardingDismissed ? (
                     <div className="canvas-onboarding">
-                      <Workflow size={20} aria-hidden="true" />
+                      <span className="onboarding-icon" aria-hidden="true"><Workflow size={18} /></span>
                       <h2>Start with a component</h2>
-                      <p>Drag a component from the library onto the canvas, or use its Add button. Connect components by dragging from a handle, then select one to edit it in the inspector.</p>
+                      <p>Drag a component from the library, or use its Add button. Drag from a handle to connect two.</p>
                       <div className="onboarding-actions">
                         <Button variant="primary" onClick={requestExample}>Load example architecture</Button>
                         <Button variant="ghost" onClick={() => useWorkspaceStore.getState().setOnboardingDismissed(true)}>Dismiss</Button>
@@ -1119,7 +1153,6 @@ export default function Workspace() {
             </aside>
 
         <div className={`floating-card inspector-card${effectiveInspectorHidden ? " is-collapsed" : ""}`} aria-hidden={effectiveInspectorHidden || undefined} inert={effectiveInspectorHidden || undefined}>
-          {!effectiveInspectorHidden ? panelHandle("inspector", "panel-resize-embedded-v panel-resize-at-start", "Resize inspector", "vertical") : null}
           <Inspector
               node={selectedNode}
               edge={selectedEdge}
@@ -1137,6 +1170,11 @@ export default function Workspace() {
               simNode={simResult?.nodes.find((n) => n.id === selectedNode?.id)}
             />
         </div>
+
+        {/* One vertical slider for the whole right column: the inspector and
+            lesson panels stack in it, so the width separator is rendered
+            once at shell level spanning both instead of one per panel. */}
+        {!effectiveInspectorHidden || lessonActive ? panelHandle("inspector", "panel-resize-embedded-v panel-resize-at-start right-column-handle", "Resize right panels", "vertical") : null}
 
         {bottomCollapsed ? (
           <div className="bottom-dock-pill">

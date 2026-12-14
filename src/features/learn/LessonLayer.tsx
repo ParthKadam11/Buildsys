@@ -27,8 +27,9 @@ export interface LessonLayerProps {
   alone: boolean;
   /** Separator on the top edge that moves the inspector/lesson split. */
   heightHandle: ReactNode;
-  /** Separator on the leading edge; resizes the whole right column. */
-  widthHandle: ReactNode;
+  /** Separator on the leading edge; resizes the whole right column.
+      Optional: the workspace shell may provide one shared separator. */
+  widthHandle?: ReactNode;
   /**
    * The inspector takes this panel's place in the right column. The
    * lesson session keeps running underneath (hooks stay mounted); only

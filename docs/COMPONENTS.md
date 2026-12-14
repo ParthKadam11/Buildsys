@@ -2019,3 +2019,462 @@ than guessing twice (same rule as §16.19).
 **Typography/tokens unchanged:** Geist/UI scale, tabular numbers, semantic
 tokens, no per-kind color - color on canvas remains state (selection,
 health, faults, traffic outcomes), and identity stays glyph + kind label.
+
+---
+
+## 16.24 More inference-serving components (wave 3)
+
+These sit alongside the Inference Service (§16.4) and the Continuous
+Batcher (§16.21) inside an inference environment. None of them have vendor
+behaviour yet; each needs the §16.1 touchpoint checklist.
+
+### KV Cache Manager (`kv-cache-manager` → new kind `kvcache`, wave 3)
+
+Manages paged KV-cache blocks for one or more Inference Services upstream.
+It owns the memory budget (GiB), tracks which blocks are hot/cold, evicts on
+pressure (LRU), and reports prefix-cache residency so a router can steer
+requests to a replica that already holds the prefix. It does **not** run
+model forward passes - it is the memory bookkeeping layer that PagedAttention
+and prefix caching sit on top of.
+
+**Config:** `poolGiB` (60), `blockTokens` (16 - tokens per KV block),
+`evictionPolicy` select `lru|lfu|fifo` (lru), `prefixResidencyTtlSec` (300),
+`maxBlocks` (0 = derive from poolGiB and blockTokens).
+
+**Behaviour:** self-managed ext pool like `db` (§6), non-blocking,
+`blocksOnDownstream: false`. On admit (a request arrives holding a KV
+reservation): compute `blocksNeed = ceil((promptTokens + outputTokens) /
+blockTokens)`, check `freeBlocks >= blocksNeed`, else evict coldest blocks
+until fit or shed at queue limit. On drain/completion: free blocks back to
+the pool. `decorateStats`: `freeBlocks`, `usedBlocks`, `evictionsPerS`,
+`prefixHitRate` (share of requests whose blocks were already resident).
+
+**Readout:** Primary: free blocks / total blocks. Beside it: evictions/s and
+prefix-hit %. Spark: used-block fraction.
+
+**Calculation:** `maxBlocks = floor(poolGiB × 2^30 / (blockTokens × kvBytesPerToken(card)))`. `blocksNeed` per request uses the same `kvBytesPerToken` formula as Inference (§16.3). Eviction is LRU on last-touch timestamp; a block is cold if untouched for `prefixResidencyTtlSec`.
+
+**Learning seed.** "The KV pool is a fixed memory budget; context length
+divides concurrency because each sequence reserves blocks for its full
+length."
+
+**Acceptance tests.** poolGiB 60, 8B GQA (0.125 MiB/token), blockTokens 16
+→ maxBlocks ≈ 3,225,600; a 4k-context request needs 256 blocks; admitting
+120 such requests exhausts the pool (the KV cliff); eviction runs only when
+a new request can't fit.
+
+---
+
+### Speculative Decoder (`speculative-decoder` → new kind `specdecode`, wave 3)
+
+Wraps a small draft model and a large target model. The draft proposes `k`
+tokens per step; the target verifies them in one forward pass and accepts
+the prefix that matches. Accepted tokens skip a full target forward pass;
+rejected tokens cause a rollback and re-sample. Implemented as a kind that
+sits between a client and two Inference Services (draft + target) or as a
+single logical block with an internal `acceptanceRate` knob.
+
+**Config:** `draftTokensPerStep` (4), `acceptanceRatePct` (75 - **assumption**,
+measured anchors: 3.55× gain at batch 1 on 70B fp8/H200 with a 1B draft),
+`draftLatencyMs` (5 - **assumption**), `targetLatencyMs` (20 - **assumption**),
+`rollbackCostMs` (2 - **assumption**, cost to discard and re-sample).
+
+**Behaviour:** engine `serve`, capacity 16, queue 128, `blocksOnDownstream:
+false`. On admit: one step = `draftLatencyMs + targetLatencyMs` (draft runs
+first, target verifies in parallel with the next draft where possible).
+Accepted count = `draftTokensPerStep × acceptanceRate`. Effective tokens per
+step = accepted + 1 (the verified token). Duration per step = max(draft,
+target) + rollback cost for rejected tokens. Returns `'downstream'` so the
+accepted tokens continue to the next step or to output. `decorateStats`:
+`acceptedPerS`, `rejectedPerS`, `effectiveTokPerS`, `speedupVsNoDraft`.
+
+**Readout:** Primary: effective tok/s. Beside it: acceptance % and draft/target
+latency. Spark: effective tok/s.
+
+**Calculation:** `tokensPerStep = draftTokensPerStep × (acceptanceRate/100) + 1`. `stepMs = max(draftLatencyMs, targetLatencyMs) + (draftTokensPerStep × (1 - acceptanceRate/100)) × rollbackCostMs`. `effectiveTokPerS = tokensPerStep / stepMs × 1000`. `speedupVsNoDraft = effectiveTokPerS / (targetLatencyMs-based baseline tok/s)`.
+
+**Learning seed.** "Speculative decoding gains shrink at high batch when the
+system is already compute-saturated (§16.3); the 3.55× anchor is batch 1 on
+70B fp8/H200 with a 1B draft."
+
+**Acceptance tests.** acceptanceRate 100 → every draft token accepted, no
+rollback; acceptanceRate 0 → all rejected, effective speed = target alone;
+draftTokensPerStep 4 × 75% + 1 = 4 tokens/step effective.
+
+---
+
+### Prompt Compressor (`prompt-compressor` → new kind `compress`, wave 3)
+
+Compresses a long prompt into fewer tokens before it reaches the Inference
+Service, trading a small compression cost for reduced prefill and KV
+pressure. Modelled as a passthru that rewrites `promptTokens` downstream.
+
+**Config:** `compressionRatio` (0.5 - 50% token reduction, **assumption**),
+`compressMsPerTok` (0.005 - **assumption**), `minPromptTokens` (64 - never
+compress below this), `qualityLossPct` (2 - **assumption**, display-only
+hint that compressed prompts may lose recall).
+
+**Behaviour:** engine `serve`, capacity 64, queue 512, non-blocking passthru.
+On admit: `compressedTokens = max(minPromptTokens, floor(promptTokens ×
+compressionRatio))`; add `compressMsPerTok × promptTokens` delay; rewrite the
+request's effective prompt length to `compressedTokens` so downstream
+Inference computes prefill/KV on the smaller number; return `'passthru'`.
+`decorateStats`: `tokensSavedPerS`, `compressedRate`, `meanCompressionRatio`.
+
+**Readout:** Primary: tokens saved/s. Beside it: compression ratio and
+compress ms. Spark: tokens saved.
+
+**Calculation:** `tokensSaved = promptTokens - compressedTokens`. `costMs = promptTokens × compressMsPerTok`. Downstream prefill ≈ `2 × params × compressedTokens / (mfu × peakFlops)` (§16.3 formula) instead of on the raw prompt.
+
+**Learning seed.** "Compression pays when prefill/KV cost exceeds the
+compression cost; quality loss is real but unmeasured here."
+
+**Acceptance tests.** compressionRatio 0.5 on 1000-token prompt → 500 tokens
+downstream, 500 saved; minPromptTokens 64 on a 100-token prompt → no
+compression (stays 100); compressMsPerTok 0.005 on 1000 tokens → 5 ms.
+
+---
+
+### Model Router (`model-router` → new kind `modelrouter`, wave 3)
+
+Routes each request to one of several downstream Inference Services based on
+difficulty (easy → small/cheap model, hard → large/expensive model). The
+classification is represented by edge weights or a per-request roll, not a
+separate model. Same machine family as Load Balancer but with a
+difficulty-aware split.
+
+**Config:** `easyThresholdPct` (60 - share of traffic classed easy),
+`easyModelLatencyMs` (200 - **assumption**), `hardModelLatencyMs` (900 -
+**assumption**), `routeBy` select `weight|difficultyRoll` (weight - uses
+edge weights on the two downstream wires).
+
+**Behaviour:** engine `serve`, capacity 64, queue 256, `route: 'one'` (picks
+exactly one downstream edge). On admit: if `routeBy === difficultyRoll`,
+roll once; easy → send to easy edge, hard → send to hard edge. Latency is
+the chosen downstream model's service time; the router itself adds ~0ms
+(passthru decision). `decorateStats`: `easyRate`, `hardRate`, `meanRouteMs`.
+
+**Readout:** Primary: routed/s. Beside it: easy % and hard %. Spark: routed
+rate.
+
+**Calculation:** If edge weights differ, `pickWeightedOrLeastLoaded` (§0)
+does weighted-random pick; the easy/hard split is the weight ratio, not a
+per-request model. Mean route latency = `easyShare × easyLatency + hardShare
+× hardLatency`.
+
+**Learning seed.** "The biggest model for every query is a billing decision,
+not a quality decision (§16); the router makes the split visible on canvas."
+
+**Acceptance tests.** easyThreshold 60 at 100 rps → ≈60 easy / 40 hard;
+routeBy weight with 3:1 edge weights → ≈75% to the heavier edge; routeBy
+difficultyRoll → split matches the knob.
+
+---
+
+## 16.25 More RL environment components (wave 3)
+
+These extend the RL family from §16.22 (Environment, Agent, Reward Model,
+Replay Buffer, Trainer) into multi-agent and curriculum scenarios.
+
+### Multi-agent Environment (`multi-agent-env` → new kind `menv`, wave 3)
+
+Extends the single-agent RL Environment (§16.22.1) to `nAgents` agents
+acting in the same shared environment. Each agent has its own key/episode;
+the environment steps all agents together or round-robin, and returns a
+joint observation plus per-agent rewards. Agents can cooperate (shared
+reward) or compete (zero-sum).
+
+**Config:** `nAgents` (2), `stepMs` (5 - **assumption**), `maxEpisodeSteps`
+(500), `rewardMode` select `shared|competitive|independent` (shared),
+`stepOrder` select `simultaneous|roundRobin` (simultaneous).
+
+**Behaviour:** engine `serve`, capacity 64, queue 512, `blocksOnDownstream:
+false`. Maintains per-agent episode state in ext (step count, return, done).
+On admit: advance one environment step for all active agents: add `stepMs`,
+sample per-agent reward (shared: same reward to all; competitive: sum zero;
+independent: separate rolls), increment steps, mark done per agent at
+`maxEpisodeSteps` or terminal roll, return `'downstream'` so each reward
+continues to that agent's Reward Model. `decorateStats`: `agentsActive`,
+`meanReturnPerAgent`, `jointEpisodesPerS`.
+
+**Readout:** Primary: mean return per agent. Beside it: joint episodes/s and
+active agents. Spark: return.
+
+**Calculation:** `stepCost = stepMs` regardless of agent count (simultaneous)
+or `stepMs × nAgents` (round-robin, labelled). Competitive rewards sum to 0
+per step. Shared reward = one roll broadcast to all agents.
+
+**Learning seed.** "Multi-agent adds non-stationarity: each agent's policy
+changes the environment the others see (§16.12-16.13 patterns apply per
+agent)."
+
+**Acceptance tests.** nAgents 2, shared reward → both agents get identical
+return; competitive → per-step rewards sum to 0; maxEpisodeSteps 10 → joint
+episodes/s ≈ offered / 10.
+
+---
+
+### Vectorized Environment (`vectorized-env` → new kind `venv`, wave 3)
+
+Runs `nEnvs` independent environment copies in parallel, vectorizing the
+step so one admission tick advances all of them. Used by the RL Trainer to
+collect experience faster than a single env. Each sub-env has its own key.
+
+**Config:** `nEnvs` (8), `stepMs` (5 - **assumption**), `maxEpisodeSteps`
+(500), `batchStep` select `on|off` (on - step all envs in one tick).
+
+**Behaviour:** engine `serve`, capacity 64, queue 512, non-blocking. On
+admit: if `batchStep on`, advance all `nEnvs` sub-envs in one tick: add
+`stepMs` once (vectorized), sample `nEnvs` rewards, reset any that hit
+`done`, return `'downstream'` for each. If off, behaves like a single env.
+`decorateStats`: `envsActive`, `stepsPerS` (counts sub-env steps), `throughputVsSingle`.
+
+**Readout:** Primary: sub-env steps/s. Beside it: active envs and batch
+step ms. Spark: steps/s.
+
+**Calculation:** `stepsPerS = nEnvs × 1000 / stepMs` when batched. `throughputVsSingle = stepsPerS / (1000 / stepMs)` = `nEnvs` (ideal linear speedup).
+
+**Learning seed.** "Vectorization multiplies experience collection linearly
+until the trainer or replay buffer becomes the bottleneck."
+
+**Acceptance tests.** nEnvs 8, stepMs 5 → steps/s ≈ 1,600 (±10%); batchStep
+off → behaves like one env (steps/s ≈ 200).
+
+---
+
+### Curriculum Scheduler (`curriculum-scheduler` → new kind `curriculum`, wave 3)
+
+Sits before the Environment or Agent and adjusts task difficulty over
+episodes: easy tasks first, harder later, based on a progress schedule.
+Controls `difficultyPct` (0→100) that the Environment reads to scale
+`maxEpisodeSteps`, reward sparsity, or obstacle density.
+
+**Config:** `startDifficultyPct` (0), `endDifficultyPct` (100),
+`curriculumEpisodes` (1000 - episodes over which to ramp), `updateEvery`
+(1 - episodes per difficulty increment).
+
+**Behaviour:** engine `serve`, capacity 256, queue 256, non-blocking passthru.
+Tracks `episodesSeen` per key. On admit: `progress = clamp01(episodesSeen /
+curriculumEpisodes)`; `difficultyPct = start + (end - start) × progress`;
+attach `difficultyPct` to the request context so downstream Environment/Agent
+reads it; return `'passthru'`. `decorateStats`: `currentDifficultyPct`,
+`episodesScheduled`.
+
+**Readout:** Primary: current difficulty %. Beside it: episodes/s and ramp
+progress. Spark: difficulty %.
+
+**Calculation:** `difficultyPct = startDifficultyPct + (endDifficultyPct -
+startDifficultyPct) × min(1, episodesSeen / curriculumEpisodes)`. Linear
+ramp; other schedules (cosine, step) are learning-text options.
+
+**Learning seed.** "Curriculum keeps the agent in its zone of proximal
+development - too easy wastes compute, too hard yields zero reward signal."
+
+**Acceptance tests.** curriculumEpisodes 1000 at 10 rps → after 500 episodes
+difficulty ≈ 50%; after 1000 → 100%; never exceeds endDifficultyPct.
+
+---
+
+### Self-Play Arena (`self-play-arena` → new kind `selfplay`, wave 3)
+
+Pits an agent against a previous version of itself (or a fixed opponent
+pool). Each match is an episode; the winner gets +1 reward, loser -1 (or 0
+for draw). The arena holds a roster of opponent checkpoints and samples one
+per match. Used to close the RL loop: Trainer produces new checkpoints,
+Arena tests them.
+
+**Config:** `matchMs` (200 - **assumption**, duration of one match),
+`opponentPoolSize` (5), `winReward` (1), `drawReward` (0), `eloStart` (1500).
+
+**Behaviour:** engine `serve`, capacity 16, queue 128, `blocksOnDownstream:
+false`. On admit: sample an opponent from the pool, simulate one match for
+`matchMs`, sample win/draw/loss (50/25/25 default unless `winProbPct` set),
+book `winReward`/`drawReward`/`-winReward`, update the agent's running ELO,
+return `'downstream'` so the result goes to Replay Buffer or Trainer.
+`decorateStats`: `matchesPerS`, `winRate`, `currentElo`.
+
+**Readout:** Primary: current ELO. Beside it: win rate and matches/s. Spark:
+ELO.
+
+**Calculation:** ELO update per match: `newElo = oldElo + K × (actual -
+expected)`, `expected = 1 / (1 + 10^((oppElo - myElo)/400))`, K = 32
+(assumption). `winRate = wins / matches`.
+
+**Learning seed.** "Self-play generates an auto-curriculum: as the agent
+improves, its opponents improve, so the difficulty always matches the
+learner."
+
+**Acceptance tests.** winProbPct 100 → win rate 100%, ELO climbs; winProbPct
+0 → win rate 0%, ELO falls; matchMs 200 at 1 rps → matches/s ≈ 1.
+
+---
+
+### Reward Shaper (`reward-shaper` → new kind `rewardshaper`, wave 3)
+
+Converts sparse environment rewards (e.g. +1 only at episode end) into denser
+shaped rewards so the agent gets learning signal every step. Adds potential
+based on progress (distance to goal, sub-task completion) while preserving
+the optimal policy (potential-based shaping theorem).
+
+**Config:** `shapingMode` select `off|potential|countBased` (potential),
+`potentialScale` (1.0 - **assumption**), `stepPenalty` (0.01 - small cost per
+step to encourage speed), `sparseReward` (1.0 - terminal reward).
+
+**Behaviour:** engine `serve`, capacity 64, queue 512, non-blocking passthru.
+On admit: read incoming reward from context; if `potential`, add
+`potentialScale × progressDelta` (progress delta from Environment context);
+subtract `stepPenalty`; book the shaped reward; forward the original request
+with the shaped reward attached; return `'passthru'`. `decorateStats`:
+`shapedRewardMean`, `sparseToShapedRatio`.
+
+**Readout:** Primary: mean shaped reward. Beside it: shaped/s and step
+penalty/s. Spark: shaped reward.
+
+**Calculation:** `shapedReward = rawReward + potentialScale × (Φ(s') - Φ(s))
+- stepPenalty`, where Φ is a progress potential (e.g. negative distance to
+goal). Potential-based shaping preserves the optimal policy (Ng et al.,
+1999 - cited as learning text, no engine constant).
+
+**Learning seed.** "Shaping converts a rare terminal reward into a per-step
+signal; done badly it creates reward hacking - the knob pair
+(potentialScale, stepPenalty) is the whole trade-off."
+
+**Acceptance tests.** shapingMode off → shaped == raw; stepPenalty 0.01 at
+500 steps → -5 total penalty; potentialScale 0 → no shaping, only step
+penalty.
+
+---
+
+## 16.26 Full list of newly added components (not yet in code)
+
+All components below are **specifications only** - none exist in
+`src/vendor/sim/sim/behaviour-ai.ts` or `src/lib/registry.ts` yet. Each
+requires the §16.1 touchpoint checklist (types, presets, behaviour module,
+Canvas `readoutFor`, `nodeVisuals`, registry entry, topology mapping,
+Workspace inspector branch, tests) before it renders on the canvas.
+
+| # | Canvas block | Registry type | Vendor kind | Family | Category | Role |
+|---|---|---|---|---|---|---|
+| 1 | Continuous Batcher | `continuous-batcher` | `batch` | Inference | AI Infrastructure | Groups requests into GPU batches |
+| 2 | KV Cache Manager | `kv-cache-manager` | `kvcache` | Inference | AI Infrastructure | Paged KV blocks, eviction, prefix residency |
+| 3 | Speculative Decoder | `speculative-decoder` | `specdecode` | Inference | AI Infrastructure | Draft + target model, accept/reject tokens |
+| 4 | Prompt Compressor | `prompt-compressor` | `compress` | Inference | AI Infrastructure | Shrinks prompts before inference |
+| 5 | Model Router | `model-router` | `modelrouter` | Inference | AI Infrastructure | Easy/hard traffic split across models |
+| 6 | RL Environment | `rl-environment` | `env` | RL | AI Infrastructure | Single-agent step, reward, done |
+| 7 | Agent / Policy | `agent` | `agent` | RL | AI Infrastructure | Chooses actions, blocks on env |
+| 8 | Reward Model | `reward-model` | `rewardmodel` | RL | AI Infrastructure | Scores state/action into scalar reward |
+| 9 | Experience Replay Buffer | `replay-buffer` | `replay` | RL | Messaging | Random minibatch sampling for trainer |
+| 10 | RL Trainer / PPO | `rl-trainer` | `rltrainer` | RL | AI Infrastructure | GPU training job, detached checkpoints |
+| 11 | Multi-agent Environment | `multi-agent-env` | `menv` | RL | AI Infrastructure | n agents, shared env, joint reward |
+| 12 | Vectorized Environment | `vectorized-env` | `venv` | RL | AI Infrastructure | Parallel env copies, batched steps |
+| 13 | Curriculum Scheduler | `curriculum-scheduler` | `curriculum` | RL | AI Infrastructure | Ramps difficulty over episodes |
+| 14 | Self-Play Arena | `self-play-arena` | `selfplay` | RL | AI Infrastructure | Agent vs past self, ELO tracking |
+| 15 | Reward Shaper | `reward-shaper` | `rewardshaper` | RL | AI Infrastructure | Dense reward from sparse terminal reward |
+
+**Already implemented in code (for context, not part of this list):** inference-service, embedding-model, retriever, reranker, guardrails, evals, observability, pii-redaction, human-review, fine-tuning.
+
+---
+
+## 16.27 Canvas composition diagram and how calculations flow
+
+The canvas is a directed graph. Requests/traffic enter at a **Client**, flow
+through edges, and each node applies its behaviour on admission (§0 shared
+mechanics: admission → slots/queues → service → downstream dispatch). Below
+is a representative applied-AI + RL canvas, then the per-component
+calculations.
+
+### Example canvas: RAG + RLHF self-play loop
+
+```
+Client
+  │
+  ▼
+[Model Router] ── easy ──▶ [Inference Service: small model]
+  │
+  └── hard ──▶ [Inference Service: large model]
+                   │
+                   ▼
+             [Guardrails] ──▶ [Reward Model] ──▶ [Replay Buffer]
+                                   ▲            │
+                                   │            ▼
+                            [Prompt Compressor] [RL Trainer]
+                                   │            │
+                                   ▼            ▼
+                              [Inference Service] [KV Cache Manager]
+                                   │            │
+                                   ▼            ▼
+                              [RL Environment] ◀── [Multi-agent Env]
+                                   │
+                                   ▼
+                              [Agent / Policy]
+                                   │
+                                   ▼
+                              [Self-Play Arena]
+                                   │
+                                   ▼
+                              [Reward Shaper]
+                                   │
+                                   ▼
+                              [Vectorized Env]
+                                   │
+                                   ▼
+                              [Curriculum Scheduler]
+```
+
+**Flow:** Client → Model Router (easy/hard split) → Inference (small or large)
+→ Guardrails → Reward Model → Replay Buffer → RL Trainer (updates policy) →
+Agent → RL Environment (steps, returns reward) → Reward Shaper (densifies
+reward) → back into Replay Buffer / Self-Play Arena (agent vs past self,
+tracks ELO) → Vectorized Env (parallel collection) → Curriculum Scheduler
+(ramps difficulty). KV Cache Manager sits beside the inference services
+tracking block residency.
+
+### Per-component calculation summary
+
+| Component | Core formula | Units | Source label |
+|---|---|---|---|
+| Continuous Batcher | `released = min(buffered, maxBatchSize)` when full; else wait `maxWaitMs` | req/s, ms | assumption |
+| KV Cache Manager | `maxBlocks = floor(poolGiB × 2³⁰ / (blockTokens × kvBytesPerToken))`; `blocksNeed = ceil((prompt+output)/blockTokens)` | blocks | derived (§16.3) |
+| Speculative Decoder | `tokensPerStep = draftK × accRate + 1`; `stepMs = max(draft,target) + rejected × rollback`; `tok/s = tokensPerStep/stepMs × 1000` | tok/s | assumption (3.55× anchor batch-1) |
+| Prompt Compressor | `compressed = max(minPrompt, floor(prompt × ratio))`; `saved = prompt - compressed`; `costMs = prompt × compressMsPerTok` | tokens, ms | assumption |
+| Model Router | `meanRouteMs = easyShare × easyLat + hardShare × hardLat`; split = edge weight ratio | ms, % | assumption |
+| RL Environment | reward = sparse ? (done ? ±1 : 0) : normal(mean,std); `done` at `maxEpisodeSteps` | reward, steps | assumption |
+| Agent / Policy | `epsilon-greedy roll`; blocks on env; return accumulates per key | return, steps | assumption |
+| Reward Model | `score = rewardBias + normal(0,1)`; always forwards | score | assumption |
+| Replay Buffer | shed when `buffered ≥ capacity`; trainer samples `batchSize` random | transitions | message-queue substrate (§8) |
+| RL Trainer / PPO | `jobMs = batch × tokensPerSample × epochs / (tokPerSecPerGpu × gpuSlots) × 1000`; `cost = tokens × epochs × price / 1e6` | ms, $ | assumption |
+| Multi-agent Env | simultaneous: `stepCost = stepMs`; round-robin: `stepMs × nAgents`; shared reward broadcast | ms, reward | assumption |
+| Vectorized Env | `steps/s = nEnvs × 1000 / stepMs`; ideal speedup = `nEnvs` | steps/s | assumption |
+| Curriculum Scheduler | `difficulty = start + (end-start) × min(1, episodes / curriculumEpisodes)` | % | assumption |
+| Self-Play Arena | `ELO_new = ELO + 32 × (actual - expected)`; `expected = 1/(1+10^((opp-my)/400))` | ELO | assumption (K=32) |
+| Reward Shaper | `shaped = raw + scale × (Φ(s')-Φ(s)) - stepPenalty` | reward | assumption (potential-based) |
+
+### How they are calculated on canvas
+
+Every component reads its config live from the inspector (no Buildsys-side
+number adjustments). Numbers on cards come only from the engine snapshot/tally:
+
+- **Admission:** every arriving request/transition/job rolls its classification
+  unconditionally at admission (deterministic given seed), then either `serve`,
+  `passthru`, `handled`, `shed`, or `reject`.
+- **Service time:** each kind computes duration from its formula (e.g. trainer
+  job ms, env step ms, speculative step ms) via `addServiceDelay` over a
+  `serviceMs: 0` base so the computed duration is the whole service.
+- **Slots/queues:** blocking kinds (`agent`, `rl-trainer`) hold slots from
+  start until downstream resolves; non-blocking kinds (`env`, `replay`,
+  `rewardshaper`) release at service end.
+- **Faults:** crash kills engine queues; self-managed pools (replay buffer,
+  kv-cache manager) drip through; pause parks arrivals at the door.
+- **Readouts:** primary/secondary/spark values come from `decorateStats` counters
+  (rates per second, means, occupancy) plus the tally's batch "Last simulation"
+  line.
+
+### What is unmeasured (labelled in inspector hints)
+
+All absolute hardware/price numbers above (`stepMs`, `matchMs`, `draftLatencyMs`,
+`compressMsPerTok`, `tokPerSecPerGpu`, `pricePer1M`, K=32 ELO, acceptanceRate,
+compressionRatio, etc.) are **assumption/unmeasured** sliders carrying a
+source-and-date hint. Durable teaching constants are formulas and relative
+effects (e.g. KV pool divides concurrency, potential-based shaping preserves
+optimal policy, ELO update rule). Before teaching, re-source the sliders from
+primary pages; until then they stay labelled unmeasured.
