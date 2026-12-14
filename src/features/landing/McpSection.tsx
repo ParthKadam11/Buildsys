@@ -58,13 +58,14 @@ const AGENTS = [
   },
 ] as const;
 
+// Grok brand mark (Tabler brand-grok paths), stroked.
 const GROK_PATH =
-  "M18.901 1.153h3.68l-8.04 9.19L24 22.846h-7.406l-5.8-7.584-6.638 7.584H.474l8.6-9.83L0 1.154h7.594l5.243 6.932ZM17.61 20.644h2.039L6.486 3.24H4.298Z";
+  "M3 21c2-1.8 3.69-4.2 2.94-5.5a7 7 0 0 1 7.87-10.26M21 3c-2 1.8-3.69 4.2-2.94 5.5a7 7 0 0 1-7.87 10.26M9.7 14.3L21 3";
 
 function AgentMark({ tone, d }: { tone: string; d: string }) {
   return (
     <span className="landing-mcp-agentmark" data-agent={tone} aria-hidden="true">
-      <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true">
         <path d={d} />
       </svg>
     </span>
@@ -225,7 +226,17 @@ export default function McpSection() {
               </div>
               <div className="landing-mcp-msg is-agent">
                 <span className="landing-mcp-agentavatar" aria-hidden="true">
-                  <svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor" aria-hidden="true">
+                  <svg
+                    viewBox="0 0 24 24"
+                    width="15"
+                    height="15"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth={2.2}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
                     <path d={GROK_PATH} />
                   </svg>
                 </span>

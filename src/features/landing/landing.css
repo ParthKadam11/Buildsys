@@ -1511,6 +1511,9 @@ html.theme-switching .landing *::after {
   height: 1.5rem;
   flex: 0 0 auto;
   place-items: center;
+  /* Centre the avatar on the bubble's first text line:
+     bubble padding-top (0.65rem) + half the 21px line-height - half the avatar. */
+  margin-top: 0.55rem;
   border-radius: 50%;
   background: #000000;
   color: #ffffff;
