@@ -600,6 +600,16 @@ export default function Landing() {
         </div>
       </header>
 
+      <div className="landing-bigscreen" role="note">
+        <span className="landing-bigscreen-chip" aria-hidden="true">
+          <Monitor size={20} />
+        </span>
+        <p className="landing-bigscreen-title">Built for big screens</p>
+        <p className="landing-bigscreen-text">
+          The Buildsys workspace needs a desktop or laptop screen. Open this page on a larger display to use it.
+        </p>
+      </div>
+
       <main id="main-content">
         <section className="landing-hero" aria-label="Hero">
           <div className="landing-hero-content">
