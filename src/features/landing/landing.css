@@ -2245,7 +2245,6 @@ html.theme-switching .landing *::after {
 
 .landing-faq-list {
   margin-top: 2.5rem;
-  border-top: 1px solid var(--color-border);
 }
 
 @media (min-width: 64rem) {
@@ -2263,6 +2262,10 @@ html.theme-switching .landing *::after {
 
 .landing-faq-item {
   border-bottom: 1px solid var(--color-border);
+}
+
+.landing-faq-item:last-child {
+  border-bottom: 0;
 }
 
 .landing-faq-summary {
