@@ -58,6 +58,23 @@ export const OUR_TO_THEIRS: Record<string, NodeKind> = {
   "ai-gateway": "apigateway",
   orchestrator: "service",
   "tool-executor": "worker",
+  /* Buildsys wave-3: inference */
+  "continuous-batcher": "batch",
+  "kv-cache-manager": "kvcache",
+  "speculative-decoder": "specdecode",
+  "prompt-compressor": "compress",
+  "model-router": "modelrouter",
+  /* Buildsys wave-3: RL */
+  "rl-environment": "env",
+  agent: "agent",
+  "reward-model": "rewardmodel",
+  "replay-buffer": "replay",
+  "rl-trainer": "rltrainer",
+  "multi-agent-env": "menv",
+  "vectorized-env": "venv",
+  curriculum: "curriculum",
+  "self-play-arena": "selfplay",
+  "reward-shaper": "rewardshaper",
 };
 
 // First entry wins: several Buildsys types share one vendor kind

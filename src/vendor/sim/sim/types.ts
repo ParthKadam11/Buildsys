@@ -41,7 +41,24 @@ export type NodeKind =
   | 'retriever'
   | 'reranker'
   | 'reviewqueue'
-  | 'finetune';
+  | 'finetune'
+  /* ---- Buildsys wave-3: more inference-serving kinds ---------------- */
+  | 'batch'
+  | 'kvcache'
+  | 'specdecode'
+  | 'compress'
+  | 'modelrouter'
+  /* ---- Buildsys wave-3: RL environment kinds ------------------------ */
+  | 'env'
+  | 'agent'
+  | 'rewardmodel'
+  | 'replay'
+  | 'rltrainer'
+  | 'menv'
+  | 'venv'
+  | 'curriculum'
+  | 'selfplay'
+  | 'rewardshaper';
 
 /** Tunable knobs per node kind. Not every field applies to every kind. */
 export interface NodeConfig {
@@ -659,6 +676,197 @@ export interface NodeConfig {
   tokensPerPair?: number;
   inputFailurePct?: number;
   rerankFactor?: number;
+
+  /* ---- continuous batcher ------------------------------------------- *
+   * Groups requests into GPU-ready batches before they reach inference.
+   * ------------------------------------------------------------------- */
+
+  /** Most requests to release together; 0 = KV-only limit. */
+  maxBatchSize?: number;
+  /** Longest a first waiting request waits before a partial batch releases. */
+  maxWaitMs?: number;
+  /** Don't release below this size unless the timeout fires. */
+  minBatchSize?: number;
+  /** Cost to form and dispatch one batch. */
+  formMs?: number;
+
+  /* ---- KV cache manager --------------------------------------------- *
+   * Paged KV-block bookkeeping beside inference services.
+   * ------------------------------------------------------------------- */
+
+  /** KV pool size in GiB. */
+  poolGiB?: number;
+  /** Tokens reserved per KV block. */
+  blockTokens?: number;
+  /** Eviction policy when the pool is full. */
+  evictionPolicy?: 'lru' | 'lfu' | 'fifo';
+  /** ms a block can sit untouched before it is cold. */
+  prefixResidencyTtlSec?: number;
+  /** 0 = derive from poolGiB and blockTokens. */
+  maxBlocks?: number;
+
+  /* ---- speculative decoder ------------------------------------------ *
+   * Draft model proposes, target verifies.
+   * ------------------------------------------------------------------- */
+
+  /** Tokens the draft proposes per step. */
+  draftTokensPerStep?: number;
+  /** Fraction of draft tokens the target accepts. */
+  acceptanceRatePct?: number;
+  /** ms the draft takes per step. */
+  draftLatencyMs?: number;
+  /** ms the target takes per verification step. */
+  targetLatencyMs?: number;
+  /** ms cost to discard and re-sample rejected tokens. */
+  rollbackCostMs?: number;
+
+  /* ---- prompt compressor -------------------------------------------- *
+   * Rewrites long prompts into fewer tokens before inference.
+   * ------------------------------------------------------------------- */
+
+  /** Fraction of tokens to keep, 0..1. */
+  compressionRatio?: number;
+  /** ms cost per input token to compress. */
+  compressMsPerTok?: number;
+  /** Never compress below this many tokens. */
+  minPromptTokens?: number;
+
+  /* ---- model router ------------------------------------------------- *
+   * Splits easy/hard traffic across downstream inference nodes.
+   * ------------------------------------------------------------------- */
+
+  /** Share of traffic classed easy, 0..100. */
+  easyThresholdPct?: number;
+  /** Latency of the easy (small) model, ms. */
+  easyModelLatencyMs?: number;
+  /** Latency of the hard (large) model, ms. */
+  hardModelLatencyMs?: number;
+  /** 'weight' uses edge weights; 'difficultyRoll' rolls per request. */
+  routeBy?: 'weight' | 'difficultyRoll';
+
+  /* ---- RL environment ----------------------------------------------- *
+   * One step per action, returns (obs, reward, done).
+   * ------------------------------------------------------------------- */
+
+  /** ms per environment step. */
+  stepMs?: number;
+  /** Steps after which the episode ends. */
+  maxEpisodeSteps?: number;
+  /** 'auto' resets the key after done; 'reject' refuses new requests. */
+  resetPolicy?: 'auto' | 'reject';
+  /** Sparse rewards only at terminal; dense every step. */
+  rewardSparse?: 'off' | 'on';
+  /** Mean of the dense reward distribution. */
+  rewardMean?: number;
+  /** Std dev of the dense reward distribution. */
+  rewardStd?: number;
+
+  /* ---- agent / policy ----------------------------------------------- *
+   * Chooses actions, blocks on the env, accumulates return.
+   * ------------------------------------------------------------------- */
+
+  /** ms to choose one action. */
+  policyMs?: number;
+  /** Fraction of actions chosen randomly, 0..100. */
+  explorationPct?: number;
+  /** 'discrete' or 'continuous' action space. */
+  actionSpace?: 'discrete' | 'continuous';
+  /** Number of discrete actions. */
+  actionsN?: number;
+
+  /* ---- reward model ------------------------------------------------- *
+   * Scores (state, action) pairs into a scalar reward.
+   * ------------------------------------------------------------------- */
+
+  /** ms to score one pair. */
+  scoreMs?: number;
+  /** 'off' scores one; 'on' scores two and keeps the higher. */
+  pairMode?: 'off' | 'on';
+  /** Added to every sampled score. */
+  rewardBias?: number;
+
+  /* ---- replay buffer ------------------------------------------------ *
+   * Stores transitions, serves random minibatches.
+   * ------------------------------------------------------------------- */
+
+  /** Max transitions held. */
+  maxTransitions?: number;
+  /** Transitions per sampled minibatch. */
+  sampleBatchSize?: number;
+  /** ms cost to sample one minibatch. */
+  sampleMs?: number;
+
+  /* ---- RL trainer / PPO --------------------------------------------- *
+   * Pulls minibatches, runs one training step, emits checkpoints.
+   * ------------------------------------------------------------------- */
+
+  /** GPU slots per instance. */
+  gpuSlots?: number;
+  /** Tokens per sampled transition. */
+  tokensPerSample?: number;
+  /** Training epochs per batch. */
+  epochsPerBatch?: number;
+
+  /* ---- multi-agent environment -------------------------------------- *
+   * n agents acting in one shared environment.
+   * ------------------------------------------------------------------- */
+
+  /** How many agents share the env. */
+  nAgents?: number;
+  /** 'shared' broadcasts one reward; 'competitive' sums to zero; 'independent' rolls separately. */
+  rewardMode?: 'shared' | 'competitive' | 'independent';
+  /** 'simultaneous' steps all agents per tick; 'roundRobin' pays stepMs per agent. */
+  stepOrder?: 'simultaneous' | 'roundRobin';
+
+  /* ---- vectorized environment --------------------------------------- *
+   * n independent env copies stepped in parallel.
+   * ------------------------------------------------------------------- */
+
+  /** How many env copies run in parallel. */
+  nEnvs?: number;
+  /** 'on' steps all envs in one tick; 'off' steps one env per tick. */
+  batchStep?: 'on' | 'off';
+
+  /* ---- curriculum scheduler ----------------------------------------- *
+   * Ramps difficulty over episodes before the env/agent.
+   * ------------------------------------------------------------------- */
+
+  /** Starting difficulty, 0..100. */
+  startDifficultyPct?: number;
+  /** Ending difficulty, 0..100. */
+  endDifficultyPct?: number;
+  /** Episodes over which to ramp. */
+  curriculumEpisodes?: number;
+
+  /* ---- self-play arena ---------------------------------------------- *
+   * Agent vs past self, tracks ELO.
+   * ------------------------------------------------------------------- */
+
+  /** ms per match. */
+  matchMs?: number;
+  /** Size of the opponent checkpoint pool. */
+  opponentPoolSize?: number;
+  /** Reward for a win. */
+  winReward?: number;
+  /** Reward for a draw. */
+  drawReward?: number;
+  /** Starting ELO. */
+  eloStart?: number;
+  /** Override win probability, 0..100. */
+  winProbPct?: number;
+
+  /* ---- reward shaper ------------------------------------------------ *
+   * Densifies sparse terminal rewards into per-step shaped rewards.
+   * ------------------------------------------------------------------- */
+
+  /** 'off' | 'potential' | 'countBased'. */
+  shapingMode?: 'off' | 'potential' | 'countBased';
+  /** Multiplier on the potential delta. */
+  potentialScale?: number;
+  /** Cost subtracted per step. */
+  stepPenalty?: number;
+  /** Terminal (sparse) reward value. */
+  sparseReward?: number;
   budgetUsdPerWindow?: number;
   budgetWindowSec?: number;
   flushIntervalSec?: number;
@@ -1535,6 +1743,77 @@ export interface NodeStats {
   driftScore?: number;
   fitsOnGpus?: boolean;
   inferencePremiumPct?: number;
+
+  /* ---- continuous batcher ------------------------------------------- */
+  meanBatchSize?: number;
+  waitBeforeReleaseMs?: number;
+  releasedRate?: number;
+
+  /* ---- KV cache manager --------------------------------------------- */
+  freeBlocks?: number;
+  usedBlocks?: number;
+  evictionsPerS?: number;
+  prefixHitRate?: number;
+
+  /* ---- speculative decoder ------------------------------------------ */
+  acceptedPerS?: number;
+  rejectedPerS?: number;
+  effectiveTokPerS?: number;
+  speedupVsNoDraft?: number;
+
+  /* ---- prompt compressor -------------------------------------------- */
+  tokensSavedRate?: number;
+  compressedRate?: number;
+  meanCompressionRatio?: number;
+
+  /* ---- model router ------------------------------------------------- */
+  easyRate?: number;
+  hardRate?: number;
+  meanRouteMs?: number;
+
+  /* ---- RL environment ----------------------------------------------- */
+  meanReturn?: number;
+  meanSteps?: number;
+  episodesRate?: number;
+  activeEpisodes?: number;
+
+  /* ---- agent / policy ----------------------------------------------- */
+  explorationRate?: number;
+
+  /* ---- reward model ------------------------------------------------- */
+  scoredPerS?: number;
+  meanScore?: number;
+
+  /* ---- replay buffer ------------------------------------------------ */
+  bufferedDepth?: number;
+  inRate?: number;
+  outRate?: number;
+  sampledPerS?: number;
+
+  /* ---- RL trainer / PPO --------------------------------------------- */
+  costPerBatchUsd?: number;
+  jobsDonePerS?: number;
+
+  /* ---- multi-agent environment -------------------------------------- */
+  agentsActive?: number;
+  jointEpisodesPerS?: number;
+
+  /* ---- vectorized environment --------------------------------------- */
+  stepsPerS?: number;
+  throughputVsSingle?: number;
+
+  /* ---- curriculum scheduler ----------------------------------------- */
+  currentDifficultyPct?: number;
+  episodesScheduled?: number;
+
+  /* ---- self-play arena ---------------------------------------------- */
+  matchesPerS?: number;
+  winRate?: number;
+  currentElo?: number;
+
+  /* ---- reward shaper ------------------------------------------------ */
+  shapedRewardMean?: number;
+  sparseToShapedRatio?: number;
 }
 
 /** End-to-end results measured at the client. */
