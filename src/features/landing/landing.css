@@ -404,7 +404,7 @@
 }
 
 .landing-shot-node[data-selected] {
-  border-color: var(--color-accent);
+  border-color: var(--color-text-primary);
 }
 
 .landing-shot-node:focus-visible {
