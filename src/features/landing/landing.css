@@ -2438,6 +2438,11 @@ html.theme-switching .landing *::after {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  min-width: 0;
+}
+
+.landing-docs-group {
+  min-width: 0;
 }
 
 .landing-docs-side a,
@@ -2516,16 +2521,22 @@ html.theme-switching .landing *::after {
   display: flex;
   flex-direction: column;
   min-height: 0;
+  margin-inline-start: 0.6rem;
+  padding: 0.35rem 0 0.35rem 0.9rem;
+  border-inline-start: 1px solid var(--color-border);
   overflow: hidden;
-  padding: 0.15rem 0;
 }
 
 .landing-docs-group-item {
-  padding: 0.35rem 0.6rem 0.35rem 1.1rem;
+  display: block;
+  padding: 0.35rem 0.6rem;
   border-radius: var(--radius-control);
   color: var(--color-text-secondary);
   font-size: 0.75rem;
   text-decoration: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   transition:
     background-color var(--duration-quick) var(--ease-smooth-out),
     color var(--duration-quick) var(--ease-smooth-out);

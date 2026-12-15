@@ -38,15 +38,15 @@ export default function DocsPage() {
   const buildView =
     view === "foundation"
       ? {
-          title: "Foundations",
-          kind: "Foundation",
+          title: "Foundational Components",
+          kind: "Foundational",
           blurb: "The regular building blocks: compute, networking, data, caching, messaging, storage, reliability, and observability. Every component has its own page.",
           entries: FOUNDATION_COMPONENTS,
         }
       : view === "ai"
         ? {
-            title: "Applied AI",
-            kind: "Applied AI",
+            title: "AI Components",
+            kind: "AI",
             blurb: "AI-related components for retrieval, inference, safety, evals, and training. Every component has its own page.",
             entries: AI_COMPONENTS,
           }

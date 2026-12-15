@@ -44,8 +44,8 @@ export default function DocsSidebar({
   };
 
   const groups: Array<{ id: GroupId; label: string; entries: FlatComponent[] }> = [
-    { id: "foundation", label: "Foundations", entries: FOUNDATION_COMPONENTS },
-    { id: "ai", label: "Applied AI", entries: AI_COMPONENTS },
+    { id: "foundation", label: "Foundational Components", entries: FOUNDATION_COMPONENTS },
+    { id: "ai", label: "AI Components", entries: AI_COMPONENTS },
   ];
 
   return (
