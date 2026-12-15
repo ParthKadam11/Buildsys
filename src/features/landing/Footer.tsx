@@ -13,10 +13,7 @@ const COLUMNS = [
   },
   {
     title: "Product",
-    links: [
-      { label: "Workspace", href: "/workspace" },
-      { label: "GitHub", href: "https://github.com/ParthKadam11/Archflow" },
-    ],
+    links: [{ label: "Workspace", href: "/workspace" }],
   },
 ] as const;
 

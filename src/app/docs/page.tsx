@@ -67,7 +67,7 @@ export default function DocsPage() {
             <div className="landing-docs-content">
               <section id="run" className="landing-docs-section">
                 <h2>Run locally</h2>
-                <p>Clone the repository, install dependencies, and start the dev server. The site root is the landing page and the workspace is served at /workspace.</p>
+                <p>Install dependencies and start the dev server. The site root is the landing page and the workspace is served at /workspace.</p>
                 <CodeBlock lines={["pnpm install", "pnpm dev"]} />
               </section>
 
@@ -115,7 +115,7 @@ export default function DocsPage() {
 
               <section id="deploy" className="landing-docs-section">
                 <h2>Deploy</h2>
-                <p>Host the app on your own server with Docker Compose or systemd, with measured resource usage. The deployment guide ships in the repository under docs/DEPLOY.md.</p>
+                <p>Host the app on your own server with Docker Compose or systemd, with measured resource usage.</p>
               </section>
             </div>
           </div>
