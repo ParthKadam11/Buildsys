@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { ArrowUpRight, Monitor } from "lucide-react";
 import Navbar from "../../features/landing/Navbar";
 import Footer from "../../features/landing/Footer";
@@ -39,8 +39,23 @@ const AI_BUILDS = QUESTIONS.filter((q) => q.id.startsWith("ai-p")).map((q) => ({
   blurb: q.blurb,
 }));
 
+function subscribeView(callback: () => void) {
+  window.addEventListener("popstate", callback);
+  return () => window.removeEventListener("popstate", callback);
+}
+
+function viewFromUrl(): DocsView {
+  const requested = new URLSearchParams(window.location.search).get("view");
+  return requested === "mcp" || requested === "foundation" || requested === "ai" ? requested : "workspace";
+}
+
 export default function DocsPage() {
-  const [view, setView] = useState<DocsView>("workspace");
+  // Blog pages link back here with ?view=foundation|ai so the matching
+  // sidebar section opens on arrival; sidebar clicks pick a view locally.
+  const urlView = useSyncExternalStore(subscribeView, viewFromUrl, () => "workspace" as DocsView);
+  const [picked, setPicked] = useState<DocsView | null>(null);
+  const view = picked ?? urlView;
+  const setView = setPicked;
 
   return (
     <div className="landing" id="top">

@@ -83,9 +83,17 @@ export default function BuildBlogPage({ params }: { params: Promise<{ slug: stri
 
       <main id="main-content" className="landing-blog">
         <div className="landing-wrap landing-blog-inner">
-          <Suspense fallback={null}>
-            <BlogArticle params={params} />
-          </Suspense>
+          <div className="landing-blog-layout">
+            <nav className="landing-docs-side" aria-label="Documentation sections">
+              <Link href="/docs?view=workspace">Workspace</Link>
+              <Link href="/docs?view=mcp">MCP server</Link>
+              <Link href="/docs?view=foundation">Foundation builds</Link>
+              <Link href="/docs?view=ai">Applied AI builds</Link>
+            </nav>
+            <Suspense fallback={null}>
+              <BlogArticle params={params} />
+            </Suspense>
+          </div>
         </div>
       </main>
 

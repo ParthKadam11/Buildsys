@@ -2785,9 +2785,27 @@ html.theme-switching .landing *::after {
   margin-top: 1rem;
 }
 
+.landing-blog-layout {
+  display: grid;
+  grid-template-columns: 13rem minmax(0, 44rem);
+  gap: 3rem;
+  justify-content: center;
+  align-items: start;
+}
+
 .landing-blog article {
-  max-width: 44rem;
-  margin: 2.5rem auto 0;
+  min-width: 0;
+}
+
+@media (max-width: 56rem) {
+  .landing-blog-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.5rem;
+  }
+
+  .landing-blog article {
+    margin-inline: auto;
+  }
 }
 
 .landing-blog-meta {
