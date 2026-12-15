@@ -1893,15 +1893,14 @@ html.theme-switching .landing *::after {
   font-size: 0.8125rem;
 }
 
-.landing-footer-gravity {
-  position: relative;
-  height: 15rem;
-  margin-top: 2.5rem;
-  overflow: hidden;
-}
-
-.landing-footer-body {
-  will-change: transform;
+.landing-footer-chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-2);
+  max-width: 52rem;
+  margin: 2.5rem auto 0;
+  padding-bottom: 2.5rem;
 }
 
 .landing-footer-chip {

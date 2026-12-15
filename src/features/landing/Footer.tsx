@@ -1,11 +1,7 @@
-"use client";
-
 import Link from "next/link";
-import { useSyncExternalStore } from "react";
 import * as LucideIcons from "lucide-react";
 import { Box, type LucideIcon } from "lucide-react";
 import { BrandMark } from "../../components/brand/BrandMark";
-import Gravity, { MatterBody } from "../../components/fancy/physics/gravity";
 import { componentRegistry } from "../../lib/registry";
 
 const COLUMNS = [
@@ -36,7 +32,7 @@ function seededRandom(seed: number) {
   };
 }
 
-// 24 registry components (seeded shuffle, stable selection) for the gravity pool.
+// 24 registry components (seeded shuffle, stable selection) for the footer chip row.
 const shuffledRegistry = [...componentRegistry];
 {
   const shuffleRand = seededRandom(20261215);
@@ -45,50 +41,12 @@ const shuffledRegistry = [...componentRegistry];
     [shuffledRegistry[i], shuffledRegistry[j]] = [shuffledRegistry[j], shuffledRegistry[i]];
   }
 }
-const GRAVITY_ICONS = shuffledRegistry.slice(0, 24).map((entry) => ({
+const CHIP_COMPONENTS = shuffledRegistry.slice(0, 24).map((entry) => ({
   name: entry.name,
   Icon: (LucideIcons as unknown as Record<string, LucideIcon | undefined>)[entry.icon] ?? Box,
 }));
 
-// Random spawn spots on every load, rejection-sampled so chips never
-// start interpenetrating (which launches them apart).
-function randomSpots(count: number) {
-  const spots: Array<{ x: number; y: number }> = [];
-  for (let i = 0; i < count; i++) {
-    let spot = { x: 50, y: 20 };
-    for (let attempt = 0; attempt < 90; attempt++) {
-      const candidate = { x: 8 + Math.random() * 84, y: 6 + Math.random() * 44 };
-      const clear = spots.every((other) => {
-        const dx = (candidate.x - other.x) * 11.5;
-        const dy = (candidate.y - other.y) * 2.4;
-        return Math.hypot(dx, dy) > 105;
-      });
-      spot = candidate;
-      if (clear) break;
-    }
-    spots.push(spot);
-  }
-  return spots.map((spot) => ({
-    x: `${spot.x.toFixed(1)}%`,
-    y: `${spot.y.toFixed(1)}%`,
-    angle: Math.round(Math.random() * 28 - 14),
-  }));
-}
-
-const SPOTS = randomSpots(GRAVITY_ICONS.length);
-
-function subscribeMotion(callback: () => void) {
-  const query = window.matchMedia("(prefers-reduced-motion: reduce)");
-  query.addEventListener("change", callback);
-  return () => query.removeEventListener("change", callback);
-}
-
 export default function Footer() {
-  const started = useSyncExternalStore(
-    subscribeMotion,
-    () => !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
-    () => false,
-  );
 
   return (
     <footer className="landing-footer">
@@ -137,24 +95,17 @@ export default function Footer() {
           </a>
         </div>
 
-        <div className="landing-footer-gravity" aria-hidden="true">
-          <Gravity autoStart={started} grabCursor={false} gravity={{ x: 0, y: 1.15 }}>
-            {GRAVITY_ICONS.map((item, i) => (
-              <MatterBody
-                key={item.name}
-                className="landing-footer-body"
-                x={SPOTS[i].x}
-                y={SPOTS[i].y}
-                angle={SPOTS[i].angle}
-                matterBodyOptions={{ friction: 0.7, frictionAir: 0.06, restitution: 0.02, density: 0.0012 }}
-              >
-                <span className="landing-footer-chip">
-                  <item.Icon size={14} aria-hidden="true" />
-                  {item.name}
-                </span>
-              </MatterBody>
-            ))}
-          </Gravity>
+        <div className="landing-footer-chips" aria-hidden="true">
+          {CHIP_COMPONENTS.map((item, i) => (
+            <span
+              key={item.name}
+              className="landing-footer-chip"
+              style={{ transform: `rotate(${i % 2 === 0 ? -1.5 : 1.5}deg)` }}
+            >
+              <item.Icon size={14} aria-hidden="true" />
+              {item.name}
+            </span>
+          ))}
         </div>
       </div>
     </footer>
