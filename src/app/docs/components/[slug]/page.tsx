@@ -1,23 +1,12 @@
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
-import { Monitor } from "lucide-react";
+import { ArrowUpRight, Monitor } from "lucide-react";
 import Navbar from "../../../../features/landing/Navbar";
 import Footer from "../../../../features/landing/Footer";
 import DocsSidebar from "../../../../features/landing/DocsSidebar";
 import { COMPONENT_CATEGORIES, findComponent } from "../../../../features/landing/componentData";
+import { getCategoryGuide, getComponentResources } from "../../../../features/landing/componentBlogData";
 import "../../../../features/landing/landing.css";
-
-const LOREM_PARAGRAPHS = [
-  "Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat. Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur.",
-  "Sed ut perspiciatis unde omnis iste natus error sit voluptatem accusantium doloremque laudantium, totam rem aperiam, eaque ipsa quae ab illo inventore veritatis et quasi architecto beatae vitae dicta sunt explicabo. Nemo enim ipsam voluptatem quia voluptas sit aspernatur aut odit aut fugit, sed quia consequuntur magni dolores eos qui ratione voluptatem sequi nesciunt.",
-  "Ut enim ad minima veniam, quis nostrum exercitationem ullam corporis suscipit laboriosam, nisi ut aliquid ex ea commodi consequatur. Quis autem vel eum iure reprehenderit qui in ea voluptate velit esse quam nihil molestiae consequatur, vel illum qui dolorem eum fugiat quo voluptas nulla pariatur.",
-] as const;
-
-const LOREM_LIST = [
-  "Lorem ipsum dolor sit amet, consectetur adipiscing elit.",
-  "Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.",
-  "Ut enim ad minim veniam, quis nostrud exercitation ullamco.",
-] as const;
 
 export function generateStaticParams() {
   return COMPONENT_CATEGORIES.flatMap((category) => category.entries.map((entry) => ({ slug: entry.slug })));
@@ -28,6 +17,9 @@ async function ComponentArticle({ params }: { params: Promise<{ slug: string }> 
   const component = findComponent(slug);
 
   if (!component) notFound();
+
+  const guide = getCategoryGuide(component.category, component.name);
+  const resources = getComponentResources(slug, component.category);
 
   return (
     <>
@@ -41,15 +33,41 @@ async function ComponentArticle({ params }: { params: Promise<{ slug: string }> 
         <p className="landing-blog-lede">{component.description}</p>
 
         <div className="landing-blog-body">
-          <p>{LOREM_PARAGRAPHS[0]}</p>
-          <p>{LOREM_PARAGRAPHS[1]}</p>
-          <h2>What you will build</h2>
+          <h2>What {component.name} does</h2>
+          <p>{guide.overview}</p>
+          <p>
+            In a Buildsys design, a {component.name} sits in the {component.category} layer: wire it between its neighbours, tune its
+            knobs in the inspector, then break it on purpose and watch what the measurement says.
+          </p>
+
+          <h2>When to reach for it</h2>
           <ul>
-            {LOREM_LIST.map((item) => (
+            {guide.when.map((item) => (
               <li key={item}>{item}</li>
             ))}
           </ul>
-          <p>{LOREM_PARAGRAPHS[2]}</p>
+
+          <h2>Watch out for</h2>
+          <ul>
+            {guide.watch.map((item) => (
+              <li key={item}>{item}</li>
+            ))}
+          </ul>
+
+          <h2>Go deeper</h2>
+          <ul className="landing-blog-resources">
+            {resources.map((resource) => (
+              <li key={resource.url}>
+                <a href={resource.url} target="_blank" rel="noreferrer">
+                  <span className="landing-blog-resource-text">
+                    <span className="landing-blog-resource-title">{resource.title}</span>
+                    <span className="landing-blog-resource-host">{resource.host}</span>
+                  </span>
+                  <ArrowUpRight size={15} aria-hidden="true" className="landing-blog-resource-arrow" />
+                </a>
+              </li>
+            ))}
+          </ul>
         </div>
       </article>
     </>
