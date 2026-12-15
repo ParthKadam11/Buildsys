@@ -5,19 +5,10 @@ import { useState, useSyncExternalStore } from "react";
 import { ArrowUpRight, Monitor } from "lucide-react";
 import Navbar from "../../features/landing/Navbar";
 import Footer from "../../features/landing/Footer";
+import DocsSidebar, { type DocsView } from "../../features/landing/DocsSidebar";
+import { AI_BUILDS, FOUNDATION_BUILDS } from "../../features/landing/buildData";
 import CodeBlock from "../../components/ui/code-block";
-import { PRESETS } from "../../vendor/sim/sim/presets";
-import { QUESTIONS } from "../../vendor/sim/learn/interview/questions";
 import "../../features/landing/landing.css";
-
-type DocsView = "workspace" | "mcp" | "foundation" | "ai";
-
-const SIDE_LINKS: Array<{ label: string; view: DocsView }> = [
-  { label: "Workspace", view: "workspace" },
-  { label: "MCP server", view: "mcp" },
-  { label: "Foundation builds", view: "foundation" },
-  { label: "Applied AI builds", view: "ai" },
-];
 
 const MCP_TOOLS = [
   { name: "list_components", desc: "List placeable components" },
@@ -26,18 +17,6 @@ const MCP_TOOLS = [
   { name: "validate_design", desc: "Check the graph" },
   { name: "simulate_design", desc: "Run the engine" },
 ] as const;
-
-const FOUNDATION_BUILDS = PRESETS.map((preset) => ({
-  slug: preset.id,
-  name: preset.name,
-  blurb: preset.tagline,
-}));
-
-const AI_BUILDS = QUESTIONS.filter((q) => q.id.startsWith("ai-p")).map((q) => ({
-  slug: q.id,
-  name: q.name,
-  blurb: q.blurb,
-}));
 
 function subscribeView(callback: () => void) {
   window.addEventListener("popstate", callback);
@@ -55,7 +34,6 @@ export default function DocsPage() {
   const urlView = useSyncExternalStore(subscribeView, viewFromUrl, () => "workspace" as DocsView);
   const [picked, setPicked] = useState<DocsView | null>(null);
   const view = picked ?? urlView;
-  const setView = setPicked;
 
   return (
     <div className="landing" id="top">
@@ -80,18 +58,7 @@ export default function DocsPage() {
           </div>
 
           <div className="landing-docs-layout">
-            <nav className="landing-docs-side" aria-label="Documentation sections">
-              {SIDE_LINKS.map((link) => (
-                <button
-                  key={link.view}
-                  type="button"
-                  aria-pressed={view === link.view}
-                  onClick={() => setView(link.view)}
-                >
-                  {link.label}
-                </button>
-              ))}
-            </nav>
+            <DocsSidebar view={view} onSelect={setPicked} />
 
             <div className="landing-docs-content">
               {view === "workspace" && (

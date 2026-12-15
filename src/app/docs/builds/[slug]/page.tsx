@@ -1,9 +1,9 @@
-import Link from "next/link";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { Monitor } from "lucide-react";
 import Navbar from "../../../../features/landing/Navbar";
 import Footer from "../../../../features/landing/Footer";
+import DocsSidebar from "../../../../features/landing/DocsSidebar";
 import { PRESETS } from "../../../../vendor/sim/sim/presets";
 import { QUESTIONS } from "../../../../vendor/sim/learn/interview/questions";
 import "../../../../features/landing/landing.css";
@@ -39,7 +39,9 @@ async function BlogArticle({ params }: { params: Promise<{ slug: string }> }) {
   const lede = preset ? preset.tagline : question!.blurb;
 
   return (
-    <article>
+    <>
+      <DocsSidebar activeSlug={slug} />
+      <article>
             <div className="landing-blog-meta">
               <span className="landing-build-card-kind">{kind}</span>
               <span className="landing-blog-slug">{slug}</span>
@@ -58,7 +60,8 @@ async function BlogArticle({ params }: { params: Promise<{ slug: string }> }) {
               </ul>
               <p>{LOREM_PARAGRAPHS[2]}</p>
             </div>
-    </article>
+      </article>
+    </>
   );
 }
 
@@ -85,12 +88,6 @@ export default function BuildBlogPage({ params }: { params: Promise<{ slug: stri
             <p className="landing-docs-sub">Open the hosted workspace, connect your agent over MCP, or pick a build to learn from.</p>
           </div>
           <div className="landing-blog-layout">
-            <nav className="landing-docs-side" aria-label="Documentation sections">
-              <Link href="/docs?view=workspace">Workspace</Link>
-              <Link href="/docs?view=mcp">MCP server</Link>
-              <Link href="/docs?view=foundation">Foundation builds</Link>
-              <Link href="/docs?view=ai">Applied AI builds</Link>
-            </nav>
             <Suspense fallback={null}>
               <BlogArticle params={params} />
             </Suspense>
