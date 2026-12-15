@@ -232,10 +232,19 @@ const Gravity = forwardRef<GravityRef, GravityProps>(
       }
     }, [])
 
-    // Keep react elements in sync with the physics world
+    // Keep react elements in sync with the physics world.
+    // Bodies never rotate past ±80°: normalize the angle each frame and
+    // clamp it, zeroing spin when the cap is hit so chips settle readable.
     const updateElements = useCallback(() => {
       bodiesMap.current.forEach(({ element, body }) => {
         const { x, y } = body.position
+        const maxAngle = (80 * Math.PI) / 180
+        let normalized = body.angle % (Math.PI * 2)
+        if (normalized > Math.PI) normalized -= Math.PI * 2
+        if (normalized > maxAngle || normalized < -maxAngle) {
+          body.angle = Math.max(-maxAngle, Math.min(maxAngle, normalized))
+          Matter.Body.setAngularVelocity(body, 0)
+        }
         const rotation = body.angle * (180 / Math.PI)
 
         element.style.transform = `translate(${
