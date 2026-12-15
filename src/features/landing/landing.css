@@ -1907,7 +1907,7 @@ html.theme-switching .landing *::after {
   grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
   gap: 2.5rem;
   align-items: stretch;
-  height: 24rem;
+  height: 20rem;
   margin-top: 2rem;
 }
 
@@ -2273,10 +2273,6 @@ html.theme-switching .landing *::after {
 }
 
 .landing-faq-item {
-  border-bottom: 1px solid var(--color-border);
-}
-
-.landing-faq-item:last-child {
   border-bottom: 0;
 }
 
