@@ -6941,14 +6941,27 @@ export default function Canvas({
       // Trackpad pinch arrives as ctrlKey wheel events on every platform.
       // Accumulate into the target (not the displayed view) so a burst of
       // events between frames compounds exactly, pinned at the cursor.
+      //
+      // Buildsys patch: the zoom math is Excalidraw's `App.wheel` zoomBy
+      // (MIT, excalidraw/excalidraw), applied to our deltaMode-normalised
+      // delta: clamp the per-event delta to ±10 (their ZOOM_STEP 0.1 x100),
+      // step the zoom by whole percentage points (delta/100), and amplify
+      // the step as zoom passes 100% (log10 term, damped for the small
+      // deltas a trackpad pinch sends) - their wheel zoom feels even across
+      // the whole range instead of racing at low zoom and crawling at high.
+      // Limits stay the house MIN_ZOOM/MAX_ZOOM (theirs: 0.1/30).
       if (e.ctrlKey || e.metaKey) {
         e.preventDefault();
         const base = wheelTargetRef.current ?? viewRef.current;
         cancelZoomAnim();
         const px = e.clientX - r.left;
         const py = e.clientY - r.top;
-        const step = Math.exp(-dy * 0.0016);
-        const k = clamp(base.k * Math.min(1.18, Math.max(0.85, step)), MIN_ZOOM, MAX_ZOOM);
+        const sign = Math.sign(dy);
+        const absDelta = Math.abs(dy);
+        const delta = absDelta > 10 ? 10 * sign : dy;
+        let newZoom = base.k - delta / 100;
+        newZoom += Math.log10(Math.max(1, base.k)) * -sign * Math.min(1, absDelta / 20);
+        const k = clamp(Math.round(newZoom * 1e6) / 1e6, MIN_ZOOM, MAX_ZOOM);
         const wx = (px - base.x) / base.k;
         const wy = (py - base.y) / base.k;
         wheelTargetRef.current = { k, x: px - wx * k, y: py - wy * k };
