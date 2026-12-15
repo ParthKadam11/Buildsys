@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { ArrowUpRight, Monitor } from "lucide-react";
 import Navbar from "../../../../features/landing/Navbar";
@@ -12,6 +13,29 @@ export function generateStaticParams() {
   return COMPONENT_CATEGORIES.flatMap((category) => category.entries.map((entry) => ({ slug: entry.slug })));
 }
 
+export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
+  const { slug } = await params;
+  const component = findComponent(slug);
+  if (!component) return {};
+  const url = `https://buildsys.xyz/docs/components/${slug}`;
+  return {
+    title: `${component.name} (${component.category})`,
+    description: component.description,
+    alternates: { canonical: `/docs/components/${slug}` },
+    openGraph: {
+      title: `${component.name} (${component.category}) - Buildsys`,
+      description: component.description,
+      url,
+      type: "article",
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: `${component.name} (${component.category}) - Buildsys`,
+      description: component.description,
+    },
+  };
+}
+
 async function ComponentArticle({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const component = findComponent(slug);
@@ -21,8 +45,23 @@ async function ComponentArticle({ params }: { params: Promise<{ slug: string }> 
   const guide = getCategoryGuide(component.category, component.name);
   const resources = getComponentResources(slug, component.category);
 
+  const articleSchema = {
+    "@context": "https://schema.org",
+    "@type": "TechArticle",
+    headline: component.name,
+    description: component.description,
+    url: `https://buildsys.xyz/docs/components/${slug}`,
+    mainEntityOfPage: `https://buildsys.xyz/docs/components/${slug}`,
+    inLanguage: "en-US",
+    author: { "@id": "https://buildsys.xyz/#organization" },
+    publisher: { "@id": "https://buildsys.xyz/#organization" },
+    about: { "@type": "Thing", name: component.name, description: component.description },
+    isPartOf: { "@id": "https://buildsys.xyz/#website" },
+  };
+
   return (
     <>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(articleSchema) }} />
       <DocsSidebar activeSlug={slug} />
       <article>
         <div className="landing-blog-meta">

@@ -23,9 +23,20 @@ const FAQS = [
   },
 ] as const;
 
+const faqSchema = {
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  mainEntity: FAQS.map((faq) => ({
+    "@type": "Question",
+    name: faq.q,
+    acceptedAnswer: { "@type": "Answer", text: faq.a },
+  })),
+};
+
 export default function FaqSection() {
   return (
     <section id="faq" className="landing-faq" aria-labelledby="faq-title">
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(faqSchema) }} />
       <div className="landing-wrap landing-faq-inner">
         <div className="landing-faq-grid">
           <div className="landing-faq-head">

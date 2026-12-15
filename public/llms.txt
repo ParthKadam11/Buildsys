@@ -1,0 +1,129 @@
+# Buildsys
+
+> Buildsys is a free, browser-based system design learning workspace. Drag components onto an infinite canvas, wire them together, tune their configuration, and run a real simulation engine that measures latency percentiles, queueing, throughput, and failures. No account or installation is needed; the workspace runs at https://buildsys.xyz/workspace.
+
+## Key pages
+
+- [Home](https://buildsys.xyz/): product overview, component library explorer, MCP section, learning paths, and FAQ.
+- [Workspace](https://buildsys.xyz/workspace): the interactive architecture canvas. Place components from the library, connect them, tune typed configuration in the inspector, and simulate.
+- [Docs](https://buildsys.xyz/docs): documentation for the workspace, the MCP server, foundation builds, and applied AI builds.
+- [Foundation builds](https://buildsys.xyz/docs?view=foundation): the regular component library grouped for learning.
+- [Applied AI builds](https://buildsys.xyz/docs?view=ai): AI components for retrieval, inference, safety, evals, and training.
+
+## MCP server
+
+Buildsys ships an MCP (Model Context Protocol) server so AI hosts such as Claude Code, Cursor, and OpenCode can list components, compose designs, validate them, and simulate them with the same engine as the web app. Hosted endpoint: https://mcp.buildsys.xyz
+
+Tools: `list_components`, `get_component`, `create_design`, `validate_design`, `simulate_design`.
+
+## What the simulation measures
+
+Latency percentiles (p95), queueing and backlog, throughput (goodput), error and failure rates, and per-component utilization, all computed from the actual topology the user built.
+
+## Components
+
+### Compute
+
+- [Client](https://buildsys.xyz/docs/components/client): A person or application initiating requests.
+- [Server](https://buildsys.xyz/docs/components/server): Runs application logic and handles requests.
+- [Worker](https://buildsys.xyz/docs/components/worker): Processes asynchronous jobs.
+- [Serverless Function](https://buildsys.xyz/docs/components/serverless): Runs event-triggered code on demand.
+- [Autoscaler](https://buildsys.xyz/docs/components/autoscaler): Adds or removes instances as load changes.
+- [Cron Scheduler](https://buildsys.xyz/docs/components/cron-scheduler): Triggers jobs on a fixed schedule.
+- [Transcoder](https://buildsys.xyz/docs/components/transcoder): Converts media into other formats.
+
+### Networking
+
+- [API Gateway](https://buildsys.xyz/docs/components/api-gateway): Routes requests and applies edge policies.
+- [Load Balancer](https://buildsys.xyz/docs/components/load-balancer): Distributes traffic across healthy instances.
+- [CDN](https://buildsys.xyz/docs/components/cdn): Caches and serves content near users.
+- [Region Router](https://buildsys.xyz/docs/components/region-router): Sends traffic to the nearest healthy region.
+- [WebSocket Gateway](https://buildsys.xyz/docs/components/websocket-gateway): Holds long-lived connections for real-time updates.
+- [Sidecar Proxy](https://buildsys.xyz/docs/components/sidecar): Runs beside a service to handle network concerns.
+- [Edge Compute](https://buildsys.xyz/docs/components/edge-compute): Runs code at edge locations near users.
+
+### Databases
+
+- [Database](https://buildsys.xyz/docs/components/database): Stores durable application records.
+- [Read Replica](https://buildsys.xyz/docs/components/read-replica): Replicates a primary database for read scale.
+- [Sharded Database](https://buildsys.xyz/docs/components/sharded-database): Splits data across partitions by key.
+- [Search Index](https://buildsys.xyz/docs/components/search-index): Answers full-text and filtered queries.
+- [Graph Database](https://buildsys.xyz/docs/components/graph-database): Stores entities and their relationships.
+
+### Caching
+
+- [Cache](https://buildsys.xyz/docs/components/cache): Keeps frequently used data close for fast reads.
+- [Write-Behind Cache](https://buildsys.xyz/docs/components/write-behind-cache): Acknowledges writes fast and flushes them later.
+- [Semantic Cache](https://buildsys.xyz/docs/components/semantic-cache): Caches answers by meaning, using the cache substrate.
+
+### Messaging
+
+- [Message Queue](https://buildsys.xyz/docs/components/message-queue): Buffers work or events for asynchronous delivery.
+- [Stream Broker](https://buildsys.xyz/docs/components/stream-broker): Moves durable ordered event streams.
+- [Pub/Sub](https://buildsys.xyz/docs/components/pub-sub): Fans one message out to many subscribers.
+- [Replay Buffer](https://buildsys.xyz/docs/components/replay-buffer): Stores transitions, serves random minibatches to a trainer.
+
+### Storage
+
+- [Object Storage](https://buildsys.xyz/docs/components/object-storage): Stores durable files and large objects.
+- [Cold Storage](https://buildsys.xyz/docs/components/cold-storage): Archives rarely read data cheaply.
+
+### Reliability
+
+- [Rate Limiter](https://buildsys.xyz/docs/components/rate-limiter): Constrains request rates per caller or endpoint.
+- [Circuit Breaker](https://buildsys.xyz/docs/components/circuit-breaker): Stops calls after repeated dependency failures.
+- [Bulkhead](https://buildsys.xyz/docs/components/bulkhead): Isolates capacity so one caller cannot starve others.
+- [Retry Queue](https://buildsys.xyz/docs/components/retry-queue): Retries failed work later with backoff.
+- [Load Shedder](https://buildsys.xyz/docs/components/load-shedder): Drops excess requests to protect the system.
+
+### Observability
+
+- [Time-Series Database](https://buildsys.xyz/docs/components/time-series-database): Stores timestamped metrics and events.
+- [Observability](https://buildsys.xyz/docs/components/observability): Samples traces and metrics from live traffic.
+
+### RAG Pipeline
+
+- [Vector Database](https://buildsys.xyz/docs/components/vector-database): Finds similar items by embedding.
+- [Hybrid Retriever](https://buildsys.xyz/docs/components/retriever): Combines dense and BM25 retrieval.
+- [Reranker](https://buildsys.xyz/docs/components/reranker): Reorders retrieved candidates by relevance.
+- [Document Chunker](https://buildsys.xyz/docs/components/document-chunker): Splits documents into overlapping chunks for ingestion.
+- [Query Decomposer](https://buildsys.xyz/docs/components/query-decomposer): Splits complex queries into independent sub-queries.
+- [Citation Verifier](https://buildsys.xyz/docs/components/citation-verifier): Checks if generated answers are grounded in retrieved citations.
+- [Intent Classifier](https://buildsys.xyz/docs/components/intent-classifier): Classifies queries as retrieval / general / calculation.
+- [Recency Filter](https://buildsys.xyz/docs/components/recency-filter): Filters out retrieved chunks older than a TTL.
+- [Context Guard](https://buildsys.xyz/docs/components/context-guard): Ensures retrieved context + prompt fits context limit.
+- [RAG Tracer](https://buildsys.xyz/docs/components/rag-tracer): Breaks down RAG latency into per-stage attribution.
+
+### AI Safety & Evals
+
+- [Evals](https://buildsys.xyz/docs/components/evals): Samples traffic and scores it with a judge.
+- [Guardrails](https://buildsys.xyz/docs/components/guardrails): Screens prompts and answers before they continue.
+- [PII Redaction](https://buildsys.xyz/docs/components/pii-redaction): Masks or vaults personal data before it leaves.
+
+### AI Inference
+
+- [Inference Service](https://buildsys.xyz/docs/components/inference-service): Runs a model: hosted API or self-hosted GPU.
+- [Embedding Model](https://buildsys.xyz/docs/components/embedding-model): Turns text into vectors for search.
+- [KV Router](https://buildsys.xyz/docs/components/kv-router): Sends a request toward a replica that may already hold the prefix.
+- [AI Gateway](https://buildsys.xyz/docs/components/ai-gateway): Front door for model routing, limits, and spend.
+- [Orchestrator](https://buildsys.xyz/docs/components/orchestrator): Coordinates multi-step agent workflows.
+- [Tool Executor](https://buildsys.xyz/docs/components/tool-executor): Runs tool calls off the request path.
+- [Continuous Batcher](https://buildsys.xyz/docs/components/continuous-batcher): Groups requests into GPU-ready batches before inference.
+- [KV Cache Manager](https://buildsys.xyz/docs/components/kv-cache-manager): Manages paged KV-cache blocks beside inference services.
+- [Speculative Decoder](https://buildsys.xyz/docs/components/speculative-decoder): Draft model proposes, target verifies - accepted tokens skip a full pass.
+- [Prompt Compressor](https://buildsys.xyz/docs/components/prompt-compressor): Compresses long prompts into fewer tokens before inference.
+- [Model Router](https://buildsys.xyz/docs/components/model-router): Splits easy/hard traffic across downstream inference models.
+- [Agent / Policy](https://buildsys.xyz/docs/components/agent): Chooses actions, blocks on the environment while it steps.
+
+### AI Training & RL
+
+- [Human Review Queue](https://buildsys.xyz/docs/components/human-review): People review flagged items; the queue waits.
+- [Fine-tuning](https://buildsys.xyz/docs/components/fine-tuning): Trains a model from a queued job.
+- [RL Environment](https://buildsys.xyz/docs/components/rl-environment): Steps an episode: action → (obs, reward, done).
+- [Reward Model](https://buildsys.xyz/docs/components/reward-model): Scores (state, action) pairs into a scalar reward.
+- [RL Trainer](https://buildsys.xyz/docs/components/rl-trainer): Pulls minibatches, runs one PPO-style training step.
+- [Multi-agent Env](https://buildsys.xyz/docs/components/multi-agent-env): n agents acting in one shared environment.
+- [Vectorized Env](https://buildsys.xyz/docs/components/vectorized-env): n independent env copies stepped in parallel.
+- [Curriculum](https://buildsys.xyz/docs/components/curriculum): Ramps task difficulty over episodes before the env/agent.
+- [Self-Play Arena](https://buildsys.xyz/docs/components/self-play-arena): Agent vs past self; tracks ELO across matches.
+- [Reward Shaper](https://buildsys.xyz/docs/components/reward-shaper): Densifies sparse terminal rewards into per-step shaped rewards.

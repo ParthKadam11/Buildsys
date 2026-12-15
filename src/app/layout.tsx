@@ -36,22 +36,86 @@ const geistMono = localFont({
   adjustFontFallback: "Arial",
 });
 
+const SITE_DESCRIPTION =
+  "Buildsys is a free system design learning workspace. Drag components onto a canvas, wire them together, and run a real simulation engine. No account needed.";
+
+const structuredData = {
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebSite",
+      "@id": "https://buildsys.xyz/#website",
+      name: "Buildsys",
+      url: "https://buildsys.xyz/",
+      description: SITE_DESCRIPTION,
+      publisher: { "@id": "https://buildsys.xyz/#organization" },
+      inLanguage: "en-US",
+    },
+    {
+      "@type": "Organization",
+      "@id": "https://buildsys.xyz/#organization",
+      name: "Buildsys",
+      url: "https://buildsys.xyz/",
+      logo: "https://buildsys.xyz/icon.svg",
+      slogan: "Build systems to understand them.",
+    },
+    {
+      "@type": "SoftwareApplication",
+      "@id": "https://buildsys.xyz/#app",
+      name: "Buildsys",
+      url: "https://buildsys.xyz/workspace",
+      applicationCategory: "DeveloperApplication",
+      operatingSystem: "Any (web browser)",
+      description: SITE_DESCRIPTION,
+      offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
+      featureList: [
+        "Interactive architecture canvas with drag-and-drop components",
+        "Real simulation engine measuring latency, queues, throughput, and failures",
+        "Guided lessons from foundational system design to applied AI builds",
+        "MCP server for AI agents at mcp.buildsys.xyz",
+      ],
+    },
+  ],
+};
+
 export const metadata: Metadata = {
   metadataBase: new URL("https://buildsys.xyz"),
-  title: "Buildsys - Build systems to understand them",
-  description: "Learn system design by building systems, not just reading about them.",
+  title: {
+    default: "Buildsys - Build Systems to Understand Them",
+    template: "%s - Buildsys",
+  },
+  description: SITE_DESCRIPTION,
+  keywords: [
+    "system design",
+    "learn system design",
+    "system design simulator",
+    "architecture canvas",
+    "system design lessons",
+    "RAG pipeline components",
+    "AI inference components",
+    "MCP server",
+    "distributed systems learning",
+  ],
   applicationName: "Buildsys",
+  category: "technology",
+  alternates: { canonical: "/" },
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: { index: true, follow: true, "max-image-preview": "large", "max-snippet": -1 },
+  },
   openGraph: {
-    title: "Buildsys - Build systems to understand them",
-    description: "Learn system design by building systems, not just reading about them.",
+    title: "Buildsys - Build Systems to Understand Them",
+    description: SITE_DESCRIPTION,
+    url: "https://buildsys.xyz/",
     siteName: "Buildsys",
     type: "website",
     locale: "en_US",
   },
   twitter: {
     card: "summary_large_image",
-    title: "Buildsys - Build systems to understand them",
-    description: "Learn system design by building systems, not just reading about them.",
+    title: "Buildsys - Build Systems to Understand Them",
+    description: SITE_DESCRIPTION,
   },
   appleWebApp: {
     capable: true,
@@ -89,6 +153,10 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         />
       </head>
       <body>
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }}
+        />
         {children}
         <BuildsysToaster />
         <AgentationDev />
