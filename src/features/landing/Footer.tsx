@@ -1,5 +1,12 @@
+"use client";
+
 import Link from "next/link";
+import { useSyncExternalStore } from "react";
+import * as LucideIcons from "lucide-react";
+import { Box, type LucideIcon } from "lucide-react";
 import { BrandMark } from "../../components/brand/BrandMark";
+import Gravity, { MatterBody } from "../../components/fancy/physics/gravity";
+import { componentRegistry } from "../../lib/registry";
 
 const COLUMNS = [
   {
@@ -20,7 +27,31 @@ const COLUMNS = [
   },
 ] as const;
 
+// One representative component icon per library category, for the gravity pool.
+const GRAVITY_ICONS = [...new Set(componentRegistry.map((entry) => entry.category))]
+  .map((category) => componentRegistry.find((entry) => entry.category === category))
+  .filter((entry) => Boolean(entry))
+  .slice(0, 12)
+  .map((entry) => ({
+    name: entry!.name,
+    Icon: (LucideIcons as unknown as Record<string, LucideIcon | undefined>)[entry!.icon] ?? Box,
+  }));
+
+const SPOTS = ["8%", "22%", "36%", "50%", "64%", "78%", "90%"] as const;
+
+function subscribeMotion(callback: () => void) {
+  const query = window.matchMedia("(prefers-reduced-motion: reduce)");
+  query.addEventListener("change", callback);
+  return () => query.removeEventListener("change", callback);
+}
+
 export default function Footer() {
+  const started = useSyncExternalStore(
+    subscribeMotion,
+    () => !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+    () => false,
+  );
+
   return (
     <footer className="landing-footer">
       <div className="landing-wrap landing-footer-inner">
@@ -68,8 +99,22 @@ export default function Footer() {
           </a>
         </div>
 
-        <div className="landing-footer-watermark" aria-hidden="true">
-          Buildsys
+        <div className="landing-footer-gravity" aria-hidden="true">
+          <Gravity autoStart={started} grabCursor={false}>
+            {GRAVITY_ICONS.map((item, i) => (
+              <MatterBody
+                key={item.name}
+                bodyType="circle"
+                x={SPOTS[i % SPOTS.length]}
+                y={i < SPOTS.length ? "12%" : "38%"}
+                matterBodyOptions={{ friction: 0.4, restitution: 0.35, density: 0.001 }}
+              >
+                <span className="landing-footer-chip">
+                  <item.Icon size={18} />
+                </span>
+              </MatterBody>
+            ))}
+          </Gravity>
         </div>
       </div>
     </footer>
