@@ -3,6 +3,7 @@ import {
   createElement,
   memo,
   useCallback,
+  useDeferredValue,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -5040,7 +5041,7 @@ const DOT_MIN_ZOOM = 0.3;
 
 export default function Canvas({
   topology,
-  snapshot,
+  snapshot: snapshotInput,
   routes,
   readOutcomes,
   selectedIds,
@@ -5148,6 +5149,13 @@ export default function Canvas({
   }, [onContextMenu]);
 
   const [view, setView] = useState<Viewport>({ x: 0, y: 0, k: 1 });
+
+  /* Buildsys patch: defer the 10Hz snapshot. Urgent interior state (pan,
+     zoom, drag) always wins the frame; snapshot-driven readout updates
+     land in the next non-urgent render instead of piling a full node
+     re-render wave onto a gesture frame. Idle cost is nil - the deferred
+     value catches up immediately when nothing urgent is happening. */
+  const snapshot = useDeferredValue(snapshotInput);
 
   /* Read here rather than threaded down as a prop. usePreference subscribes
      to one primitive through useSyncExternalStore, so this component
@@ -6893,6 +6901,18 @@ export default function Canvas({
     const TAU_MS = 16;
     let raf = 0;
     let lastT = 0;
+    // Buildsys patch: cache the surface rect. Reading it per wheel event
+    // forced a synchronous layout after every React commit in a burst -
+    // the events themselves dirty layout via the chase render, so each
+    // read paid full layout mid-gesture. The rect only changes on resize
+    // (panel drags resize the surface), which the observer catches.
+    let rectCache: DOMRect | null = null;
+    const invalidateRect = () => {
+      rectCache = null;
+    };
+    const rectObserver = new ResizeObserver(invalidateRect);
+    rectObserver.observe(el);
+    window.addEventListener('resize', invalidateRect);
     const frame = (now: number) => {
       raf = 0;
       const target = wheelTargetRef.current;
@@ -6907,7 +6927,7 @@ export default function Canvas({
       if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
         wheelTargetRef.current = null;
         wheelLastWrittenRef.current = target;
-        setView(target);
+        if (target.k !== cur.k || target.x !== cur.x || target.y !== cur.y) setView(target);
         return;
       }
       const dt = Math.min(100, Math.max(0, now - lastT));
@@ -6918,6 +6938,13 @@ export default function Canvas({
       const y = cur.y + (target.y - cur.y) * a;
       const settled = Math.abs(Math.log(target.k / k)) < 1e-4 && Math.abs(target.x - x) < 0.05 && Math.abs(target.y - y) < 0.05;
       const next: Viewport = settled ? target : { k, x, y };
+      // No-op guard (Excalidraw does the same at zoom limits): writing an
+      // unchanged view still costs a full render for zero pixels.
+      if (next.k === cur.k && next.x === cur.x && next.y === cur.y) {
+        wheelTargetRef.current = null;
+        wheelLastWrittenRef.current = null;
+        return;
+      }
       wheelLastWrittenRef.current = next;
       setView(next);
       if (settled) {
@@ -6934,7 +6961,7 @@ export default function Canvas({
     };
 
     const onWheel = (e: WheelEvent) => {
-      const r = el.getBoundingClientRect();
+      const r = rectCache ?? (rectCache = el.getBoundingClientRect());
       const unit = e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 800 : 1;
       const dy = e.deltaY * unit;
       const dx = e.deltaX * unit;
@@ -6979,6 +7006,8 @@ export default function Canvas({
     el.addEventListener('wheel', onWheel, { passive: false });
     return () => {
       el.removeEventListener('wheel', onWheel);
+      rectObserver.disconnect();
+      window.removeEventListener('resize', invalidateRect);
       if (raf) cancelAnimationFrame(raf);
     };
   }, [zoomAt, cancelZoomAnim]);
