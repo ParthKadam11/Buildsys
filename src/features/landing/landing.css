@@ -2929,8 +2929,8 @@ html.theme-switching .landing *::after {
   transition: background-color var(--duration-quick) var(--ease-smooth-out);
 }
 
-.landing-blog-resources a:hover {
-  background: var(--color-bg-panel);
+.landing-blog-resources a:hover .landing-blog-resource-title {
+  text-decoration-color: var(--color-accent);
 }
 
 .landing-blog-resources a:focus-visible {
@@ -2947,10 +2947,13 @@ html.theme-switching .landing *::after {
 }
 
 .landing-blog-resource-title {
-  color: var(--color-text-primary);
+  color: var(--color-accent);
   font-size: 0.875rem;
   font-weight: 600;
   letter-spacing: -0.01em;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: color-mix(in srgb, var(--color-accent) 55%, transparent);
 }
 
 .landing-blog-resource-host {
@@ -2962,7 +2965,7 @@ html.theme-switching .landing *::after {
 .landing-blog-resource-arrow {
   flex: 0 0 auto;
   margin-inline-start: auto;
-  color: var(--color-text-secondary);
+  color: var(--color-accent);
   transition: transform var(--duration-fast) var(--ease-smooth-out);
 }
 
