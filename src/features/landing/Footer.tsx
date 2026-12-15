@@ -31,7 +31,6 @@ export default function Footer() {
               <span>Buildsys</span>
             </Link>
             <p className="landing-footer-tagline">Build systems to understand them.</p>
-            <p className="landing-footer-copy">© 2026 Buildsys. All rights reserved.</p>
           </div>
 
           {COLUMNS.map((column) => (
@@ -60,6 +59,13 @@ export default function Footer() {
             <p className="landing-footer-endpoint-label">MCP endpoint</p>
             <p className="landing-footer-endpoint">mcp.buildsys.xyz</p>
           </div>
+        </div>
+
+        <div className="landing-footer-bottom">
+          <span>© 2026 Buildsys. All rights reserved.</span>
+          <a href="#top" className="landing-footer-backtop">
+            Back to top
+          </a>
         </div>
 
         <div className="landing-footer-watermark" aria-hidden="true">

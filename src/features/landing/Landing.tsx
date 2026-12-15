@@ -554,7 +554,7 @@ export default function Landing() {
   };
 
   return (
-    <div className="landing">
+    <div className="landing" id="top">
       <a className="landing-skip" href="#main-content">
         Skip to content
       </a>
