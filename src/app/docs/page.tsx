@@ -28,11 +28,13 @@ const MCP_TOOLS = [
 ] as const;
 
 const FOUNDATION_BUILDS = PRESETS.map((preset) => ({
+  slug: preset.id,
   name: preset.name,
   blurb: preset.tagline,
 }));
 
 const AI_BUILDS = QUESTIONS.filter((q) => q.id.startsWith("ai-p")).map((q) => ({
+  slug: q.id,
   name: q.name,
   blurb: q.blurb,
 }));
@@ -111,7 +113,7 @@ export default function DocsPage() {
                     {FOUNDATION_BUILDS.map((build, i) => (
                       <Link
                         key={build.name}
-                        href="/workspace"
+                        href={`/docs/builds/${build.slug}`}
                         className="landing-build-card"
                         style={{ animationDelay: `${Math.min(i * 40, 320)}ms` }}
                       >
@@ -135,7 +137,7 @@ export default function DocsPage() {
                     {AI_BUILDS.map((build, i) => (
                       <Link
                         key={build.name}
-                        href="/workspace"
+                        href={`/docs/builds/${build.slug}`}
                         className="landing-build-card"
                         style={{ animationDelay: `${Math.min(i * 40, 320)}ms` }}
                       >
