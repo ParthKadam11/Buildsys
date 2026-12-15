@@ -2514,16 +2514,6 @@ html.theme-switching .landing *::after {
   transform: rotate(180deg);
 }
 
-.landing-docs-group-panel {
-  display: grid;
-  grid-template-rows: 0fr;
-  transition: grid-template-rows var(--duration-fast) var(--ease-smooth-out);
-}
-
-.landing-docs-group-panel[data-open] {
-  grid-template-rows: 1fr;
-}
-
 .landing-docs-group-inner {
   display: flex;
   flex-direction: column;

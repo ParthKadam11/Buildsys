@@ -79,11 +79,11 @@ export default function DocsSidebar({
               <span>{group.label}</span>
               <ChevronDown size={14} aria-hidden="true" className="landing-docs-group-chevron" />
             </button>
-            <div className="landing-docs-group-panel" data-open={openGroup === group.id || undefined}>
+            {openGroup === group.id ? (
               <div className="landing-docs-group-inner">
                 <GroupItems entries={group.entries} activeSlug={activeSlug} />
               </div>
-            </div>
+            ) : null}
           </div>
         );
       })}
