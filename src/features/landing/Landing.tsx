@@ -58,6 +58,7 @@ import { componentRegistry } from "../../lib/registry";
 import LibrarySection from "./LibrarySection";
 import McpSection from "./McpSection";
 import LearnSection from "./LearnSection";
+import BuildsSection from "./BuildsSection";
 import FaqSection from "./FaqSection";
 import Footer from "./Footer";
 import Navbar from "./Navbar";
@@ -600,6 +601,7 @@ export default function Landing() {
         <LibrarySection />
         <McpSection />
         <LearnSection />
+        <BuildsSection />
         <FaqSection />
       </main>
       <Footer />

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Monitor } from "lucide-react";
 import Navbar from "../../features/landing/Navbar";
 import Footer from "../../features/landing/Footer";
+import CodeBlock from "../../components/ui/code-block";
 import "../../features/landing/landing.css";
 
 const SIDE_LINKS = [
@@ -62,9 +63,7 @@ export default function DocsPage() {
               <section id="mcp-server" className="landing-docs-section">
                 <h2>MCP server</h2>
                 <p>Connect an MCP host once, then describe the system you want in plain words. Use the hosted endpoint in your host configuration.</p>
-                <div className="landing-docs-code" aria-label="MCP endpoint">
-                  <p className="landing-docs-code-line">https://mcp.buildsys.xyz</p>
-                </div>
+                <CodeBlock code="https://mcp.buildsys.xyz" label="MCP endpoint" />
                 <ol className="landing-docs-tools">
                   {MCP_TOOLS.map((tool) => (
                     <li key={tool.name} className="landing-docs-toolrow">

@@ -2594,3 +2594,135 @@ html.theme-switching .landing *::after {
     flex-wrap: wrap;
   }
 }
+
+/* ---------- Builds section ---------- */
+
+.landing-builds {
+  border-top: 1px solid var(--color-border);
+  background: var(--color-bg-surface);
+  scroll-margin-top: 0;
+}
+
+.landing-builds-inner {
+  padding: 6rem 0 6.5rem;
+}
+
+.landing-builds-head h2 {
+  margin: 0.85rem 0 0;
+  font-size: clamp(2.5rem, 5vw, 3.75rem);
+  font-weight: 600;
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+}
+
+.landing-builds-sub {
+  max-width: 38rem;
+  margin: 1.1rem 0 0;
+  color: var(--color-text-secondary);
+  font-size: 1.0625rem;
+  line-height: 1.55;
+  text-wrap: pretty;
+}
+
+.landing-builds-filter {
+  margin-top: 2rem;
+}
+
+.landing-builds-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin-top: 1.5rem;
+}
+
+.landing-build-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-panel);
+  background: var(--color-bg-page);
+  color: inherit;
+  text-decoration: none;
+  transition:
+    border-color var(--duration-fast) var(--ease-smooth-out),
+    transform var(--duration-fast) var(--ease-smooth-out);
+  animation: landing-item-in var(--duration-fast) var(--ease-smooth-out) backwards;
+}
+
+.landing-build-card-top {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.landing-build-card-kind {
+  padding: 0.2rem 0.45rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  background: var(--color-bg-panel);
+  color: var(--color-text-secondary);
+  font-family: var(--font-code);
+  font-size: 0.6875rem;
+}
+
+.landing-build-card-arrow {
+  margin-inline-start: auto;
+  color: var(--color-text-secondary);
+  transition: transform var(--duration-fast) var(--ease-smooth-out);
+}
+
+.landing-build-card-title {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+}
+
+.landing-build-card-blurb {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--color-text-secondary);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.landing-build-card:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .landing-build-card:hover {
+    border-color: var(--color-control-boundary);
+    transform: translateY(-2px);
+  }
+
+  .landing-build-card:hover .landing-build-card-arrow {
+    transform: translate(2px, -2px);
+  }
+}
+
+@media (max-width: 64rem) {
+  .landing-builds-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 40rem) {
+  .landing-builds-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .landing-build-card,
+  .landing-build-card-arrow {
+    animation: none;
+    transition: none;
+  }
+}

@@ -3393,3 +3393,86 @@ kbd,
     visibility: visible;
   }
 }
+
+/* Shared code block (always dark, like the terminal surfaces) */
+.ui-codeblock {
+  margin-top: 1rem;
+  overflow: hidden;
+  border: 1px solid #26262b;
+  border-radius: var(--radius-panel);
+  background: #0b0b0d;
+  color: #fafafa;
+}
+
+.ui-codeblock-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.5rem 0.65rem 0.5rem 0.9rem;
+  border-bottom: 1px solid #26262b;
+  color: #a1a1aa;
+  font-family: var(--font-code);
+  font-size: 0.75rem;
+}
+
+.ui-codeblock-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.35rem 0.6rem;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: #1c1c1f;
+  color: #fafafa;
+  font-family: var(--font-code);
+  font-size: 0.75rem;
+  cursor: pointer;
+  transition:
+    background-color var(--duration-quick) var(--ease-smooth-out),
+    transform var(--duration-quick) var(--ease-smooth-out);
+}
+
+.ui-codeblock-copy:hover {
+  background: #27272a;
+}
+
+.ui-codeblock-copy:active {
+  transform: scale(0.97);
+}
+
+.ui-codeblock-copy:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.ui-codeblock-icon {
+  display: inline-flex;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ui-codeblock-icon {
+    animation: ui-code-pop var(--duration-fast) var(--ease-smooth-out) both;
+  }
+}
+
+@keyframes ui-code-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.7);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.ui-codeblock-pre {
+  margin: 0;
+  padding: 0.85rem 0.9rem;
+  overflow-x: auto;
+  font-family: var(--font-code);
+  font-size: 0.8125rem;
+  line-height: 1.6;
+  white-space: pre;
+}
