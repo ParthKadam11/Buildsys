@@ -23,6 +23,7 @@ import { debounce } from "lodash"
 import Matter, {
   Bodies,
   Common,
+  Constraint,
   Engine,
   Events,
   Mouse,
@@ -44,6 +45,8 @@ type GravityProps = {
   addTopWall?: boolean
   autoStart?: boolean
   className?: string
+  /** Pipeline links between MatterBody ids, drawn as wires and solved as soft constraints. */
+  connections?: Array<readonly [string, string]>
 }
 
 type PhysicsBody = {
@@ -53,6 +56,8 @@ type PhysicsBody = {
 }
 
 type MatterBodyProps = {
+  /** Stable id used by Gravity `connections`. Defaults to a generated id. */
+  id?: string
   children: ReactNode
   matterBodyOptions?: Matter.IBodyDefinition
   isDraggable?: boolean
@@ -80,6 +85,7 @@ const GravityContext = createContext<{
 } | null>(null)
 
 export const MatterBody = ({
+  id: propId,
   children,
   className,
   matterBodyOptions = {
@@ -97,7 +103,8 @@ export const MatterBody = ({
   ...props
 }: MatterBodyProps) => {
   const elementRef = useRef<HTMLDivElement>(null)
-  const id = useId().replace(/[^a-zA-Z0-9]/g, "")
+  const generatedId = useId().replace(/[^a-zA-Z0-9]/g, "")
+  const id = propId ?? generatedId
   const context = useContext(GravityContext)
 
   useEffect(() => {
@@ -142,21 +149,58 @@ const Gravity = forwardRef<GravityRef, GravityProps>(
       addTopWall = true,
       autoStart = true,
       className,
+      connections,
       ...props
     },
     ref
   ) => {
     const canvas = useRef<HTMLDivElement>(null)
-    const engine = useRef(Engine.create())
+    const svgRef = useRef<SVGSVGElement>(null)
+    const engine = useRef(Engine.create({ positionIterations: 8, velocityIterations: 6 }))
     const render = useRef<Render>(undefined)
     const runner = useRef<Runner>(undefined)
     const bodiesMap = useRef(new Map<string, PhysicsBody>())
+    const connectionsRef = useRef<Array<readonly [string, string]>>(connections ?? [])
+    const constraintsRef = useRef<Matter.Constraint[]>([])
     const frameId = useRef<number>(undefined)
     const mouseConstraint = useRef<Matter.MouseConstraint>(undefined)
     const mouseDown = useRef(false)
     const [canvasSize, setCanvasSize] = useState({ width: 0, height: 0 })
 
     const isRunning = useRef(false)
+
+    // Rebuild pipeline constraints (canvas-style wires) from the current
+    // connections list. Dragging one body pulls its connected neighbours.
+    const syncConnections = useCallback(() => {
+      for (const constraint of constraintsRef.current) {
+        World.remove(engine.current.world, constraint)
+      }
+      constraintsRef.current = []
+      for (const [aId, bId] of connectionsRef.current) {
+        const a = bodiesMap.current.get(aId)
+        const b = bodiesMap.current.get(bId)
+        if (!a || !b) continue
+        const length = Math.max(
+          60,
+          Math.hypot(b.body.position.x - a.body.position.x, b.body.position.y - a.body.position.y),
+        )
+        const constraint = Constraint.create({
+          bodyA: a.body,
+          bodyB: b.body,
+          length,
+          stiffness: 0.55,
+          damping: 0.18,
+          render: { visible: false },
+        })
+        World.add(engine.current.world, constraint)
+        constraintsRef.current.push(constraint)
+      }
+    }, [])
+
+    useEffect(() => {
+      connectionsRef.current = connections ?? []
+      syncConnections()
+    }, [connections, syncConnections])
 
     // Register Matter.js body in the physics world
     const registerElement = useCallback(
@@ -218,6 +262,7 @@ const Gravity = forwardRef<GravityRef, GravityProps>(
         if (body) {
           World.add(engine.current.world, [body])
           bodiesMap.current.set(id, { element, body, props })
+          syncConnections()
         }
       },
       [debug]
@@ -229,6 +274,13 @@ const Gravity = forwardRef<GravityRef, GravityProps>(
       if (body) {
         World.remove(engine.current.world, body.body)
         bodiesMap.current.delete(id)
+        constraintsRef.current = constraintsRef.current.filter((constraint) => {
+          if (constraint.bodyA === body.body || constraint.bodyB === body.body) {
+            World.remove(engine.current.world, constraint)
+            return false
+          }
+          return true
+        })
       }
     }, [])
 
@@ -238,6 +290,15 @@ const Gravity = forwardRef<GravityRef, GravityProps>(
     const updateElements = useCallback(() => {
       bodiesMap.current.forEach(({ element, body }) => {
         const { x, y } = body.position
+        // Cap speed so collision resolution can never launch a body out
+        // of the container (tunnelling past the walls).
+        const speed = Math.hypot(body.velocity.x, body.velocity.y)
+        if (speed > 9) {
+          Matter.Body.setVelocity(body, {
+            x: (body.velocity.x / speed) * 9,
+            y: (body.velocity.y / speed) * 9,
+          })
+        }
         const maxAngle = (80 * Math.PI) / 180
         let normalized = body.angle % (Math.PI * 2)
         if (normalized > Math.PI) normalized -= Math.PI * 2
@@ -251,6 +312,21 @@ const Gravity = forwardRef<GravityRef, GravityProps>(
           x - element.offsetWidth / 2
         }px, ${y - element.offsetHeight / 2}px) rotate(${rotation}deg)`
       })
+
+      // Pipeline wires follow their bodies each frame.
+      const lines = svgRef.current?.querySelectorAll("line")
+      if (lines) {
+        connectionsRef.current.forEach(([aId, bId], i) => {
+          const line = lines[i]
+          const a = bodiesMap.current.get(aId)?.body
+          const b = bodiesMap.current.get(bId)?.body
+          if (!line || !a || !b) return
+          line.setAttribute("x1", String(a.position.x))
+          line.setAttribute("y1", String(a.position.y))
+          line.setAttribute("x2", String(b.position.x))
+          line.setAttribute("y2", String(b.position.y))
+        })
+      }
 
       frameId.current = requestAnimationFrame(updateElements)
     }, [])
@@ -288,10 +364,10 @@ const Gravity = forwardRef<GravityRef, GravityProps>(
         },
       })
 
-      // Add walls
+      // Add walls (thick, so fast bodies cannot tunnel through)
       const walls = [
         // Floor
-        Bodies.rectangle(width / 2, height + 10, width, 20, {
+        Bodies.rectangle(width / 2, height + 30, width, 60, {
           isStatic: true,
           friction: 1,
           render: {
@@ -300,7 +376,7 @@ const Gravity = forwardRef<GravityRef, GravityProps>(
         }),
 
         // Right wall
-        Bodies.rectangle(width + 10, height / 2, 20, height, {
+        Bodies.rectangle(width + 30, height / 2, 60, height, {
           isStatic: true,
           friction: 1,
           render: {
@@ -309,7 +385,7 @@ const Gravity = forwardRef<GravityRef, GravityProps>(
         }),
 
         // Left wall
-        Bodies.rectangle(-10, height / 2, 20, height, {
+        Bodies.rectangle(-30, height / 2, 60, height, {
           isStatic: true,
           friction: 1,
           render: {
@@ -319,7 +395,7 @@ const Gravity = forwardRef<GravityRef, GravityProps>(
       ]
 
       const topWall = addTopWall
-        ? Bodies.rectangle(width / 2, -10, width, 20, {
+        ? Bodies.rectangle(width / 2, -30, width, 60, {
             isStatic: true,
             friction: 1,
             render: {
@@ -416,6 +492,7 @@ const Gravity = forwardRef<GravityRef, GravityProps>(
       }
 
       bodiesMap.current.clear()
+      constraintsRef.current = []
     }, [])
 
     const handleResize = useCallback(() => {
@@ -515,6 +592,22 @@ const Gravity = forwardRef<GravityRef, GravityProps>(
           className={cn(className, "absolute top-0 left-0 w-full h-full")}
           {...props}
         >
+          <svg
+            ref={svgRef}
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 h-full w-full"
+          >
+            {(connections ?? []).map(([aId, bId], i) => (
+              <line
+                key={`${aId}-${bId}`}
+                data-connection={i}
+                stroke="var(--color-text-secondary)"
+                strokeWidth={1.5}
+                strokeLinecap="round"
+                opacity={0.55}
+              />
+            ))}
+          </svg>
           {children}
         </div>
       </GravityContext.Provider>
