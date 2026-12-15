@@ -124,7 +124,10 @@ export const MatterBody = ({
     })
 
     return () => context.unregisterElement(id)
-  }, [props, children, matterBodyOptions, isDraggable])
+    // Register once per id: re-running on every parent render would
+    // unregister/re-register bodies and teleport the pile back to spawn.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id])
 
   return (
     <div
@@ -158,7 +161,7 @@ const Gravity = forwardRef<GravityRef, GravityProps>(
   ) => {
     const canvas = useRef<HTMLDivElement>(null)
     const svgRef = useRef<SVGSVGElement>(null)
-    const engine = useRef(Engine.create({ positionIterations: 8, velocityIterations: 6 }))
+    const engine = useRef(Engine.create({ enableSleeping: true, positionIterations: 8, velocityIterations: 6 }))
     const render = useRef<Render>(undefined)
     const runner = useRef<Runner>(undefined)
     const bodiesMap = useRef(new Map<string, PhysicsBody>())
@@ -287,7 +290,7 @@ const Gravity = forwardRef<GravityRef, GravityProps>(
     }, [])
 
     // Keep react elements in sync with the physics world.
-    // Bodies never rotate past ±80°: normalize the angle each frame and
+    // Bodies never rotate past ±45°: normalize the angle each frame and
     // clamp it, zeroing spin when the cap is hit so chips settle readable.
     const updateElements = useCallback(() => {
       bodiesMap.current.forEach(({ element, body, width, height }) => {
@@ -301,7 +304,7 @@ const Gravity = forwardRef<GravityRef, GravityProps>(
             y: (body.velocity.y / speed) * 9,
           })
         }
-        const maxAngle = (80 * Math.PI) / 180
+        const maxAngle = (45 * Math.PI) / 180
         let normalized = body.angle % (Math.PI * 2)
         if (normalized > Math.PI) normalized -= Math.PI * 2
         if (normalized > maxAngle || normalized < -maxAngle) {

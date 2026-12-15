@@ -57,7 +57,7 @@ function randomSpots(count: number) {
   for (let i = 0; i < count; i++) {
     let spot = { x: 50, y: 20 };
     for (let attempt = 0; attempt < 90; attempt++) {
-      const candidate = { x: 8 + Math.random() * 84, y: 6 + Math.random() * 58 };
+      const candidate = { x: 8 + Math.random() * 84, y: 6 + Math.random() * 44 };
       const clear = spots.every((other) => {
         const dx = (candidate.x - other.x) * 11.5;
         const dy = (candidate.y - other.y) * 2.4;
@@ -146,7 +146,7 @@ export default function Footer() {
                 x={SPOTS[i].x}
                 y={SPOTS[i].y}
                 angle={SPOTS[i].angle}
-                matterBodyOptions={{ friction: 0.5, frictionAir: 0.04, restitution: 0.08, density: 0.0012 }}
+                matterBodyOptions={{ friction: 0.7, frictionAir: 0.06, restitution: 0.02, density: 0.0012 }}
               >
                 <span className="landing-footer-chip">
                   <item.Icon size={14} aria-hidden="true" />
