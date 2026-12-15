@@ -2781,6 +2781,10 @@ html.theme-switching .landing *::after {
   border-radius: var(--radius-control);
 }
 
+.landing-blog-back--title {
+  margin-top: 1rem;
+}
+
 .landing-blog article {
   max-width: 44rem;
   margin: 2.5rem auto 0;

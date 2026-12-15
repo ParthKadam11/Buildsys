@@ -44,6 +44,10 @@ async function BlogArticle({ params }: { params: Promise<{ slug: string }> }) {
               <span className="landing-build-card-kind">{kind}</span>
               <span className="landing-blog-slug">{slug}</span>
             </div>
+            <Link href="/docs" className="landing-blog-back landing-blog-back--title">
+              <ArrowLeft size={14} aria-hidden="true" />
+              Back to docs
+            </Link>
             <h1 className="landing-blog-title">{title}</h1>
             <p className="landing-blog-lede">{lede}</p>
 
@@ -79,11 +83,6 @@ export default function BuildBlogPage({ params }: { params: Promise<{ slug: stri
 
       <main id="main-content" className="landing-blog">
         <div className="landing-wrap landing-blog-inner">
-          <Link href="/docs" className="landing-blog-back">
-            <ArrowLeft size={14} aria-hidden="true" />
-            Back to docs
-          </Link>
-
           <Suspense fallback={null}>
             <BlogArticle params={params} />
           </Suspense>
