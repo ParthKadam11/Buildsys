@@ -807,6 +807,18 @@ textarea:focus-visible,
   font-family: var(--font-ui);
 }
 
+/* Bottom-center, anchored just above the activity dock: the canvas centre
+   bottom is empty workspace, while top-center covered canvas content under
+   the transport. --workspace-dock-h is published on <html> by the workspace
+   (mirroring the shell's --dock-h) so the toast rides the dock's height;
+   outside the workspace it falls back to a plain 12px inset. */
+[data-sonner-toaster] {
+  bottom: calc(var(--workspace-dock-h, 0px) + var(--space-3)) !important;
+  /* Sonner's slot defaults to 356px; our card is 17rem. Match the slot to
+     the card so bottom-center actually centres (was 42px left of centre). */
+  --width: min(17rem, calc(100vw - 2rem)) !important;
+}
+
 .ui-toast {
   display: flex;
   width: min(17rem, calc(100vw - 2rem));
@@ -828,7 +840,10 @@ textarea:focus-visible,
 [data-sonner-toaster] [data-sonner-toast] {
   transition: transform 180ms var(--ease-smooth-out), opacity 150ms ease, height 180ms var(--ease-smooth-out), box-shadow 180ms ease;
 }
-[data-sonner-toaster] [data-sonner-toast][data-y-position="bottom"] {
+[data-sonner-toaster] [data-sonner-toast][data-y-position="bottom"]:not([data-mounted="true"]) {
+  --y: translateY(8px);
+}
+[data-sonner-toaster] [data-sonner-toast][data-y-position="bottom"][data-removed="true"] {
   --y: translateY(8px);
 }
 [data-sonner-toaster] [data-sonner-toast][data-removed="true"][data-front="false"][data-swipe-out="false"][data-expanded="false"] {
@@ -868,6 +883,18 @@ textarea:focus-visible,
   line-height: 1.4;
 }
 
+/* Trailing cluster (action + close): pulled up half the difference between
+   the 1.75rem button height and the title's first line box, so the buttons
+   centre on the title line instead of hanging below it - the misalignment
+   visible whenever a description or second line was present. */
+.ui-toast-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--space-1);
+  margin-block-start: calc((1.4 * var(--text-ui) - 1.75rem) / 2);
+}
+
 .ui-toast-action,
 .ui-toast-close {
   min-height: 1.75rem;
@@ -887,6 +914,18 @@ textarea:focus-visible,
 @media (hover: hover) and (pointer: fine) {
   .ui-toast-action:hover,
   .ui-toast-close:hover { background: var(--color-bg-raised); }
+}
+
+/* Phones: Sonner left-aligns at the mobile offset instead of centring, so
+   stretch the card between the 16px margins rather than leaving a ragged
+   right gap. */
+@media (max-width: 600px) {
+  [data-sonner-toaster] {
+    --width: calc(100vw - 2rem) !important;
+  }
+  .ui-toast {
+    width: calc(100vw - 2rem);
+  }
 }
 
 /* Shared focused and selected states */
@@ -1824,7 +1863,7 @@ kbd,
   right: calc(var(--insp-w, 0px) + 12px);
   width: min(360px, calc(100vw - 24px));
   border: 1px solid var(--color-border);
-  border-radius: 12px;
+  border-radius: var(--radius-popover);
   background: color-mix(in srgb, var(--color-bg-panel) 96%, transparent);
   backdrop-filter: blur(18px) saturate(160%);
   box-shadow: var(--shadow-floating);
@@ -2832,7 +2871,7 @@ kbd,
   .workspace-shell .transport-controls .ui-icon-button {
     width: 36px;
     height: 36px;
-    border-radius: 0;
+    border-radius: var(--radius-control);
   }
   .workspace-shell .transport-controls .transport-play {
     width: 40px;
@@ -2876,7 +2915,7 @@ kbd,
 .workspace-shell .brand-home:hover { opacity: 0.8; }
 .workspace-shell .brand-name { font-size: 1.0625rem; }
 /* Search matches the library rows' corner language (was a full pill). */
-.workspace-shell .search-input { border-radius: 10px; }
+.workspace-shell .search-input { border-radius: var(--radius-control); }
 
 .workspace-shell .inspector-identity { padding: 12px; }
 .workspace-shell .ui-accordion > summary {
@@ -2936,7 +2975,7 @@ kbd,
 }
 .workspace-shell .bottom-panel-head .ui-tabs-list { align-items: stretch; }
 .workspace-shell .bottom-panel-head .ui-tabs-tab {
-  border-radius: 0;
+  border-radius: var(--radius-control) var(--radius-control) 0 0;
   border-block-end: 2px solid transparent;
   color: var(--color-text-secondary);
 }
@@ -3028,15 +3067,22 @@ kbd,
   box-shadow: none;
 }
 
-/* Square corners inside the lesson panel: card, choices, buttons, inputs. */
-.workspace-shell .lesson-panel .card-float,
+/* Lesson controls take the shared control radius, like every other
+   button/input in the shell. The card container itself stays flush and
+   transparent (vendor shared.css), so it needs no radius here. */
 .workspace-shell .lesson-panel .btn,
 .workspace-shell .lesson-panel .learn-choice,
 .workspace-shell .lesson-panel input,
 .workspace-shell .lesson-panel select,
 .workspace-shell .lesson-panel textarea {
-  border-radius: 0;
+  border-radius: var(--radius-control);
 }
+
+/* Lesson picker (portalled outside the shell): vendor --r-btn is 8px and
+   the dialog card 14px; workspace controls are 6px, dialogs popover 10px. */
+.ex-card.lp-card { border-radius: var(--radius-popover); }
+.lp-card .lp-step,
+.lp-card .btn { border-radius: var(--radius-control); }
 
 /* De-blue the lesson: the vendor accent (#6f9bf0) carries picked choices,
    the current strip mark, links and the primary button. All go neutral
@@ -3143,24 +3189,12 @@ kbd,
   min-height: 48px;
 }
 .workspace-shell .inspector-identity { padding: 12px 16px 16px; }
-.workspace-shell .inspector-card .library-item-icon,
-.workspace-shell .inspector-card .ui-input,
-.workspace-shell .inspector-card .ui-select-trigger,
-.workspace-shell .inspector-card .ui-button,
-.workspace-shell .inspector-card .ui-icon-button,
-.workspace-shell .inspector-card .ui-toolbar-button,
-.workspace-shell .inspector-card .ui-segment-button,
-.workspace-shell .inspector-card .ui-segmented,
-.workspace-shell .inspector-card .ui-switch,
-.workspace-shell .inspector-card .ui-switch-thumb,
-.workspace-shell .inspector-card .ui-badge,
-.workspace-shell .inspector-card kbd,
-.workspace-shell .lesson-panel .task-mark {
-  border-radius: 0;
-}
+/* Inspector/lesson small controls keep their base primitive radii (control
+   6px, switch/badge pills 999px, lesson step marks pill) - one radius system
+   across library, inspector, lesson and dock instead of a squared column. */
 .workspace-shell .inspector-scroll::-webkit-scrollbar-thumb,
 .workspace-shell .lesson-panel-body::-webkit-scrollbar-thumb {
-  border-radius: 0;
+  border-radius: 999px;
 }
 
 /* The inspector's inner aside still carried the old floating-card 16px
@@ -3183,7 +3217,7 @@ kbd,
 .workspace-shell .bottom-dock { border-block-start: 0; }
 .workspace-shell .canvas-topbar { border-block-end: 0; }
 
-/* Native range thumbs are OS-round; square them to match the column. */
+/* Range thumbs/track are round, matching the transport slider. */
 .workspace-shell .inspector-card .ui-range {
   -webkit-appearance: none;
   appearance: none;
@@ -3191,6 +3225,7 @@ kbd,
 }
 .workspace-shell .inspector-card .ui-range::-webkit-slider-runnable-track {
   height: 2px;
+  border-radius: 999px;
   background: var(--color-border);
 }
 .workspace-shell .inspector-card .ui-range::-webkit-slider-thumb {
@@ -3199,18 +3234,19 @@ kbd,
   height: 12px;
   margin-top: -5px;
   border: 1px solid var(--color-bg-page);
-  border-radius: 0;
+  border-radius: 999px;
   background: var(--color-text-primary);
 }
 .workspace-shell .inspector-card .ui-range::-moz-range-track {
   height: 2px;
+  border-radius: 999px;
   background: var(--color-border);
 }
 .workspace-shell .inspector-card .ui-range::-moz-range-thumb {
   width: 12px;
   height: 12px;
   border: 1px solid var(--color-bg-page);
-  border-radius: 0;
+  border-radius: 999px;
   background: var(--color-text-primary);
 }
 

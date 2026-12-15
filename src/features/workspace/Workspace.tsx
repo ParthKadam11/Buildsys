@@ -171,6 +171,15 @@ export default function Workspace() {
   useEffect(() => {
     simSeedRef.current = simSeed;
   }, [simSeed]);
+  // Publish the dock height on <html> so the (portal) toasts can anchor just
+  // above the dock; mirrors the shell's --dock-h below.
+  useEffect(() => {
+    const root = document.documentElement;
+    root.style.setProperty("--workspace-dock-h", bottomCollapsed ? "52px" : `${panelSizes.dock + 12}px`);
+    return () => {
+      root.style.removeProperty("--workspace-dock-h");
+    };
+  }, [bottomCollapsed, panelSizes.dock]);
   // Lessons are verified against fixed seeds (appliedAi.test runs 11/42/7);
   // the workspace seed the user picked for batch runs must not silently
   // change lesson thresholds, so installs pin the seed and exit restores it.
