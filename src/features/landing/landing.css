@@ -1895,9 +1895,13 @@ html.theme-switching .landing *::after {
 
 .landing-footer-gravity {
   position: relative;
-  height: 13rem;
+  height: 15rem;
   margin-top: 2.5rem;
   overflow: hidden;
+}
+
+.landing-footer-body {
+  will-change: transform;
 }
 
 .landing-footer-chip {

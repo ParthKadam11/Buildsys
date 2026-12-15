@@ -53,6 +53,8 @@ type PhysicsBody = {
   element: HTMLElement
   body: Matter.Body
   props: MatterBodyProps
+  width: number
+  height: number
 }
 
 type MatterBodyProps = {
@@ -261,7 +263,7 @@ const Gravity = forwardRef<GravityRef, GravityProps>(
 
         if (body) {
           World.add(engine.current.world, [body])
-          bodiesMap.current.set(id, { element, body, props })
+          bodiesMap.current.set(id, { element, body, props, width, height })
           syncConnections()
         }
       },
@@ -288,7 +290,7 @@ const Gravity = forwardRef<GravityRef, GravityProps>(
     // Bodies never rotate past ±80°: normalize the angle each frame and
     // clamp it, zeroing spin when the cap is hit so chips settle readable.
     const updateElements = useCallback(() => {
-      bodiesMap.current.forEach(({ element, body }) => {
+      bodiesMap.current.forEach(({ element, body, width, height }) => {
         const { x, y } = body.position
         // Cap speed so collision resolution can never launch a body out
         // of the container (tunnelling past the walls).
@@ -308,9 +310,9 @@ const Gravity = forwardRef<GravityRef, GravityProps>(
         }
         const rotation = body.angle * (180 / Math.PI)
 
-        element.style.transform = `translate(${
-          x - element.offsetWidth / 2
-        }px, ${y - element.offsetHeight / 2}px) rotate(${rotation}deg)`
+        element.style.transform = `translate3d(${
+          x - width / 2
+        }px, ${y - height / 2}px, 0) rotate(${rotation}deg)`
       })
 
       // Pipeline wires follow their bodies each frame.

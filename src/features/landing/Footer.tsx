@@ -27,15 +27,28 @@ const COLUMNS = [
   },
 ] as const;
 
-// One representative component icon per library category, for the gravity pool.
-const GRAVITY_ICONS = [...new Set(componentRegistry.map((entry) => entry.category))]
-  .map((category) => componentRegistry.find((entry) => entry.category === category))
-  .filter((entry) => Boolean(entry))
-  .slice(0, 12)
-  .map((entry) => ({
-    name: entry!.name,
-    Icon: (LucideIcons as unknown as Record<string, LucideIcon | undefined>)[entry!.icon] ?? Box,
-  }));
+// Deterministic pseudo-random for a stable component selection.
+function seededRandom(seed: number) {
+  let state = seed;
+  return () => {
+    state = (state * 1664525 + 1013904223) >>> 0;
+    return state / 4294967296;
+  };
+}
+
+// 24 registry components (seeded shuffle, stable selection) for the gravity pool.
+const shuffledRegistry = [...componentRegistry];
+{
+  const shuffleRand = seededRandom(20261215);
+  for (let i = shuffledRegistry.length - 1; i > 0; i--) {
+    const j = Math.floor(shuffleRand() * (i + 1));
+    [shuffledRegistry[i], shuffledRegistry[j]] = [shuffledRegistry[j], shuffledRegistry[i]];
+  }
+}
+const GRAVITY_ICONS = shuffledRegistry.slice(0, 24).map((entry) => ({
+  name: entry.name,
+  Icon: (LucideIcons as unknown as Record<string, LucideIcon | undefined>)[entry.icon] ?? Box,
+}));
 
 // Random spawn spots on every load, rejection-sampled so chips never
 // start interpenetrating (which launches them apart).
@@ -43,12 +56,12 @@ function randomSpots(count: number) {
   const spots: Array<{ x: number; y: number }> = [];
   for (let i = 0; i < count; i++) {
     let spot = { x: 50, y: 20 };
-    for (let attempt = 0; attempt < 60; attempt++) {
-      const candidate = { x: 8 + Math.random() * 84, y: 10 + Math.random() * 55 };
+    for (let attempt = 0; attempt < 90; attempt++) {
+      const candidate = { x: 8 + Math.random() * 84, y: 6 + Math.random() * 58 };
       const clear = spots.every((other) => {
         const dx = (candidate.x - other.x) * 11.5;
-        const dy = (candidate.y - other.y) * 2.1;
-        return Math.hypot(dx, dy) > 130;
+        const dy = (candidate.y - other.y) * 2.4;
+        return Math.hypot(dx, dy) > 105;
       });
       spot = candidate;
       if (clear) break;
@@ -125,14 +138,15 @@ export default function Footer() {
         </div>
 
         <div className="landing-footer-gravity" aria-hidden="true">
-          <Gravity autoStart={started} grabCursor={false}>
+          <Gravity autoStart={started} grabCursor={false} gravity={{ x: 0, y: 1.15 }}>
             {GRAVITY_ICONS.map((item, i) => (
               <MatterBody
                 key={item.name}
+                className="landing-footer-body"
                 x={SPOTS[i].x}
                 y={SPOTS[i].y}
                 angle={SPOTS[i].angle}
-                matterBodyOptions={{ friction: 0.6, frictionAir: 0.08, restitution: 0.05, density: 0.001 }}
+                matterBodyOptions={{ friction: 0.5, frictionAir: 0.04, restitution: 0.08, density: 0.0012 }}
               >
                 <span className="landing-footer-chip">
                   <item.Icon size={14} aria-hidden="true" />
