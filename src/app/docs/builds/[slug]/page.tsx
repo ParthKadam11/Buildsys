@@ -83,6 +83,11 @@ export default function BuildBlogPage({ params }: { params: Promise<{ slug: stri
 
       <main id="main-content" className="landing-blog">
         <div className="landing-wrap landing-blog-inner">
+          <div className="landing-docs-head" aria-hidden="true">
+            <span className="landing-eyebrow">Documentation</span>
+            <p className="landing-docs-title">Docs</p>
+            <p className="landing-docs-sub">Open the hosted workspace, connect your agent over MCP, or pick a build to learn from.</p>
+          </div>
           <div className="landing-blog-layout">
             <nav className="landing-docs-side" aria-label="Documentation sections">
               <Link href="/docs?view=workspace">Workspace</Link>

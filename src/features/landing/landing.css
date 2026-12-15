@@ -2791,6 +2791,7 @@ html.theme-switching .landing *::after {
   gap: 3rem;
   justify-content: center;
   align-items: start;
+  margin-top: 3rem;
 }
 
 .landing-blog article {
