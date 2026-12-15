@@ -5448,18 +5448,11 @@ export default function Canvas({
    * an exact 1 on reset, with the % readout rounding for display only.
    */
   const zoomAnimRef = useRef<{ raf: number } | null>(null);
-  /* Buildsys patch: wheel-gesture smoothing target (see the wheel effect).
-     The target is where accumulated trackpad input wants the view; the
-     displayed view chases it in log-scale with a short time constant.
-     cancelZoomAnim drops it, so button/keyboard flights, fits and resets
-     always win over a wheel burst still settling. */
-  const wheelTargetRef = useRef<Viewport | null>(null);
   const cancelZoomAnim = useCallback(() => {
     if (zoomAnimRef.current) {
       cancelAnimationFrame(zoomAnimRef.current.raf);
       zoomAnimRef.current = null;
     }
-    wheelTargetRef.current = null;
   }, []);
   useEffect(() => () => cancelZoomAnim(), [cancelZoomAnim]);
 
@@ -6883,25 +6876,9 @@ export default function Canvas({
     const el = surfaceRef.current;
     if (!el) return;
 
-    // Buildsys patch: wheel input is normalised across deltaModes (a
-    // Firefox line-mode notch used to pan 3px where a pixel-mode notch
-    // panned 100px) and clamped per event against delta spikes, then
-    // accumulated into a TARGET view. A per-frame chase in log-scale
-    // (time constant below) moves the displayed view toward the target:
-    // trackpad events arrive faster than frames render, and applying each
-    // coalesced batch instantly made scale arrive in coarse jumps whenever
-    // a frame ran long. Time-based interpolation is frame-rate independent
-    // - a dropped frame just covers more of the gap next frame - and the
-    // ~16ms tail after the last event reads as the glide trackpad gestures
-    // already have on macOS. Any discrete camera move (fit, button flight,
-    // lesson install) abandons the chase because cancelZoomAnim drops the target.
-    // Reduced motion jumps straight to the target.
-    const TAU_MS = 16;
-    let raf = 0;
-    let lastT = 0;
     // Buildsys patch: cache the surface rect. Reading it per wheel event
     // forced a synchronous layout after every React commit in a burst -
-    // the events themselves dirty layout via the chase render, so each
+    // the events themselves dirty layout via the zoom render, so each
     // read paid full layout mid-gesture. The rect only changes on resize
     // (panel drags resize the surface), which the observer catches.
     let rectCache: DOMRect | null = null;
@@ -6911,95 +6888,66 @@ export default function Canvas({
     const rectObserver = new ResizeObserver(invalidateRect);
     rectObserver.observe(el);
     window.addEventListener('resize', invalidateRect);
-    const frame = (now: number) => {
-      raf = 0;
-      const target = wheelTargetRef.current;
-      if (!target) return;
-      const cur = viewRef.current;
-      if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
-        wheelTargetRef.current = null;
-        if (target.k !== cur.k || target.x !== cur.x || target.y !== cur.y) setView(target);
-        return;
-      }
-      const dt = Math.min(100, Math.max(0, now - lastT));
-      lastT = now;
-      const a = 1 - Math.exp(-dt / TAU_MS);
-      const k = Math.exp(Math.log(cur.k) + (Math.log(target.k) - Math.log(cur.k)) * a);
-      const x = cur.x + (target.x - cur.x) * a;
-      const y = cur.y + (target.y - cur.y) * a;
-      const settled = Math.abs(Math.log(target.k / k)) < 1e-4 && Math.abs(target.x - x) < 0.05 && Math.abs(target.y - y) < 0.05;
-      const next: Viewport = settled ? target : { k, x, y };
-      // No-op guard (Excalidraw does the same at zoom limits): writing an
-      // unchanged view still costs a full render for zero pixels.
-      if (next.k === cur.k && next.x === cur.x && next.y === cur.y) {
-        wheelTargetRef.current = null;
-        return;
-      }
-      setView(next);
-      if (settled) {
-        wheelTargetRef.current = null;
-      } else {
-        raf = requestAnimationFrame(frame);
-      }
+
+    // Excalidraw `App.wheel` parity: a plain mouse wheel zooms (a mouse
+    // cannot pinch), while touch/trackpad two-finger scroll pans. The
+    // last-used pointer type decides, defaulting from the primary pointer.
+    let mouseDevice = window.matchMedia?.('(pointer: fine)').matches ?? true;
+    const onPointerMove = (e: PointerEvent) => {
+      mouseDevice = e.pointerType === 'mouse';
     };
-    const schedule = () => {
-      if (!raf) {
-        lastT = performance.now();
-        raf = requestAnimationFrame(frame);
-      }
-    };
+    el.addEventListener('pointermove', onPointerMove);
 
     const onWheel = (e: WheelEvent) => {
       const r = rectCache ?? (rectCache = el.getBoundingClientRect());
       const unit = e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 800 : 1;
       const dy = e.deltaY * unit;
       const dx = e.deltaX * unit;
-      // Trackpad pinch arrives as ctrlKey wheel events on every platform.
-      // Accumulate into the target (not the displayed view) so a burst of
-      // events between frames compounds exactly, pinned at the cursor.
-      //
-      // Buildsys patch: the zoom math is Excalidraw's `App.wheel` zoomBy
-      // (MIT, excalidraw/excalidraw), applied to our deltaMode-normalised
-      // delta: clamp the per-event delta to ±10 (their ZOOM_STEP 0.1 x100),
-      // step the zoom by whole percentage points (delta/100), and amplify
-      // the step as zoom passes 100% (log10 term, damped for the small
-      // deltas a trackpad pinch sends) - their wheel zoom feels even across
-      // the whole range instead of racing at low zoom and crawling at high.
-      // Limits stay the house MIN_ZOOM/MAX_ZOOM (theirs: 0.1/30).
-      if (e.ctrlKey || e.metaKey) {
+      if (!dy && !dx) return;
+
+      const shouldZoom =
+        dy !== 0 &&
+        !e.shiftKey &&
+        (e.ctrlKey || e.metaKey || (e.buttons & 4) !== 0 || mouseDevice);
+
+      if (shouldZoom) {
         e.preventDefault();
-        const base = wheelTargetRef.current ?? viewRef.current;
-        cancelZoomAnim();
         const px = e.clientX - r.left;
         const py = e.clientY - r.top;
+        // Excalidraw `zoomBy` math (MIT, excalidraw/excalidraw): clamp the
+        // per-event delta to ±10, step by whole percentage points, and
+        // amplify as zoom passes 100% (damped for small trackpad deltas).
+        // Applied immediately through zoomAt's functional update, so fast
+        // bursts compound exactly instead of collapsing into one step.
         const sign = Math.sign(dy);
         const absDelta = Math.abs(dy);
         const delta = absDelta > 10 ? 10 * sign : dy;
-        let newZoom = base.k - delta / 100;
-        newZoom += Math.log10(Math.max(1, base.k)) * -sign * Math.min(1, absDelta / 20);
-        const k = clamp(Math.round(newZoom * 1e6) / 1e6, MIN_ZOOM, MAX_ZOOM);
-        const wx = (px - base.x) / base.k;
-        const wy = (py - base.y) / base.k;
-        wheelTargetRef.current = { k, x: px - wx * k, y: py - wy * k };
-        schedule();
+        zoomAt(px, py, (k) => {
+          let newZoom = k - delta / 100;
+          newZoom += Math.log10(Math.max(1, k)) * -sign * Math.min(1, absDelta / 20);
+          return newZoom;
+        });
         return;
       }
-      // Plain wheel / two-finger scroll pans, into the same target.
+
       e.preventDefault();
-      const base = wheelTargetRef.current ?? viewRef.current;
-      cancelZoomAnim();
-      wheelTargetRef.current = { k: base.k, x: base.x - dx, y: base.y - dy };
-      schedule();
+      if (e.shiftKey) {
+        // Shift pans horizontally (vertical delta on some platforms).
+        const delta = dy || dx;
+        setView((v) => ({ k: v.k, x: v.x - delta, y: v.y }));
+        return;
+      }
+      setView((v) => ({ k: v.k, x: v.x - dx, y: v.y - dy }));
     };
 
     el.addEventListener('wheel', onWheel, { passive: false });
     return () => {
       el.removeEventListener('wheel', onWheel);
+      el.removeEventListener('pointermove', onPointerMove);
       rectObserver.disconnect();
       window.removeEventListener('resize', invalidateRect);
-      if (raf) cancelAnimationFrame(raf);
     };
-  }, [zoomAt, cancelZoomAnim]);
+  }, [zoomAt]);
 
   /* ---------------- space-to-pan ---------------- */
 
