@@ -31,6 +31,7 @@ export default function Footer() {
               <span>Buildsys</span>
             </Link>
             <p className="landing-footer-tagline">Build systems to understand them.</p>
+            <p className="landing-footer-copy">© 2026 Buildsys. All rights reserved.</p>
           </div>
 
           {COLUMNS.map((column) => (
@@ -62,7 +63,6 @@ export default function Footer() {
         </div>
 
         <div className="landing-footer-bottom">
-          <span>© 2026 Buildsys. All rights reserved.</span>
           <a href="#top" className="landing-footer-backtop">
             Back to top
           </a>
