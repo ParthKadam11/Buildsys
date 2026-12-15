@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useRef, useState, useSyncExternalStore } from "react";
+
 import * as LucideIcons from "lucide-react";
 import { Box, type LucideIcon } from "lucide-react";
 import { BrandMark } from "../../components/brand/BrandMark";
@@ -70,41 +71,92 @@ export default function Footer() {
     () => !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
     () => false,
   );
-  const [disconnected, setDisconnected] = useState<ReadonlySet<number>>(new Set());
+  // User-built pipeline: connections start empty, dragging a chip onto
+  // another connects them; pulling a connected chip far away (or
+  // double-clicking it) disconnects.
+  const [links, setLinks] = useState<Array<readonly [string, string]>>([]);
+  const [preview, setPreview] = useState<{ x1: number; y1: number; x2: number; y2: number } | null>(null);
+  const dragRef = useRef<{ index: number } | null>(null);
 
-  const connections = useMemo(
-    () =>
-      GRAVITY_ICONS.slice(0, -1)
-        .map((_, i) => [`chip-${i}`, `chip-${i + 1}`] as const)
-        .filter((_, i) => !disconnected.has(i)),
-    [disconnected],
-  );
-
-  const toggleConnection = (event: React.MouseEvent<HTMLDivElement>) => {
-    const chips = Array.from(event.currentTarget.querySelectorAll<HTMLElement>(".landing-footer-chip"));
-    if (chips.length === 0) return;
-    let nearest = 0;
-    let nearestDist = Infinity;
-    chips.forEach((chip, i) => {
+  const chipCenters = (container: HTMLElement) => {
+    const box = container.getBoundingClientRect();
+    return Array.from(container.querySelectorAll<HTMLElement>(".landing-footer-chip")).map((chip) => {
       const rect = chip.getBoundingClientRect();
-      const dx = event.clientX - (rect.left + rect.width / 2);
-      const dy = event.clientY - (rect.top + rect.height / 2);
-      const dist = dx * dx + dy * dy;
-      if (dist < nearestDist) {
-        nearestDist = dist;
-        nearest = i;
+      return { x: rect.left + rect.width / 2 - box.left, y: rect.top + rect.height / 2 - box.top };
+    });
+  };
+
+  const nearestChip = (centers: { x: number; y: number }[], x: number, y: number, exclude = -1) => {
+    let best = -1;
+    let bestDist = Infinity;
+    centers.forEach((center, i) => {
+      if (i === exclude) return;
+      const dist = Math.hypot(center.x - x, center.y - y);
+      if (dist < bestDist) {
+        bestDist = dist;
+        best = i;
       }
     });
-    const pair = Math.min(nearest, chips.length - 2);
-    setDisconnected((prev) => {
-      const next = new Set(prev);
-      if (next.has(pair)) {
-        next.delete(pair);
-      } else {
-        next.add(pair);
-      }
-      return next;
-    });
+    return { index: best, dist: bestDist };
+  };
+
+  const SNAP_RADIUS = 110;
+  const BREAK_DISTANCE = 300;
+
+  const handlePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    const box = event.currentTarget.getBoundingClientRect();
+    const centers = chipCenters(event.currentTarget);
+    const { index, dist } = nearestChip(centers, event.clientX - box.left, event.clientY - box.top);
+    if (index >= 0 && dist < 70) dragRef.current = { index };
+  };
+
+  const handlePointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    const drag = dragRef.current;
+    if (!drag) return;
+    const centers = chipCenters(event.currentTarget);
+    const from = centers[drag.index];
+    const { index, dist } = nearestChip(centers, from.x, from.y, drag.index);
+    if (index >= 0 && dist <= SNAP_RADIUS) {
+      setPreview({ x1: from.x, y1: from.y, x2: centers[index].x, y2: centers[index].y });
+    } else {
+      setPreview(null);
+    }
+  };
+
+  const handlePointerUp = (event: React.PointerEvent<HTMLDivElement>) => {
+    const drag = dragRef.current;
+    dragRef.current = null;
+    setPreview(null);
+    if (!drag) return;
+    const centers = chipCenters(event.currentTarget);
+    const from = centers[drag.index];
+    const { index, dist } = nearestChip(centers, from.x, from.y, drag.index);
+    if (index >= 0 && dist <= SNAP_RADIUS) {
+      const a = `chip-${drag.index}`;
+      const b = `chip-${index}`;
+      setLinks((prev) =>
+        prev.some(([x, y]) => (x === a && y === b) || (x === b && y === a)) ? prev : [...prev, [a, b] as const],
+      );
+      return;
+    }
+    // Pulled far from a connected partner: break that wire.
+    setLinks((prev) =>
+      prev.filter(([x, y]) => {
+        const other = x === `chip-${drag.index}` ? y : y === `chip-${drag.index}` ? x : null;
+        if (!other) return true;
+        const partner = centers[Number(other.split("-")[1])];
+        return !partner || Math.hypot(partner.x - from.x, partner.y - from.y) <= BREAK_DISTANCE;
+      }),
+    );
+  };
+
+  const disconnectNearest = (event: React.MouseEvent<HTMLDivElement>) => {
+    const box = event.currentTarget.getBoundingClientRect();
+    const centers = chipCenters(event.currentTarget);
+    const { index } = nearestChip(centers, event.clientX - box.left, event.clientY - box.top);
+    if (index < 0) return;
+    const id = `chip-${index}`;
+    setLinks((prev) => prev.filter(([x, y]) => x !== id && y !== id));
   };
 
   return (
@@ -154,8 +206,15 @@ export default function Footer() {
           </a>
         </div>
 
-        <div className="landing-footer-gravity" aria-hidden="true" onDoubleClick={toggleConnection}>
-          <Gravity autoStart={started} grabCursor={false} connections={connections}>
+        <div
+          className="landing-footer-gravity"
+          aria-hidden="true"
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerUp}
+          onDoubleClick={disconnectNearest}
+        >
+          <Gravity autoStart={started} grabCursor={false} connections={links}>
             {GRAVITY_ICONS.map((item, i) => (
               <MatterBody
                 key={item.name}
@@ -172,8 +231,23 @@ export default function Footer() {
               </MatterBody>
             ))}
           </Gravity>
+          {preview ? (
+            <svg className="landing-footer-gravity-preview" aria-hidden="true">
+              <line
+                x1={preview.x1}
+                y1={preview.y1}
+                x2={preview.x2}
+                y2={preview.y2}
+                stroke="var(--color-text-secondary)"
+                strokeWidth={1.5}
+                strokeDasharray="4 3"
+                strokeLinecap="round"
+                opacity={0.7}
+              />
+            </svg>
+          ) : null}
         </div>
-        <p className="landing-footer-gravity-hint">Drag a component — its pipeline follows. Double-click to connect or disconnect.</p>
+        <p className="landing-footer-gravity-hint">Drag a component onto another to connect it. Pull a connected one far away, or double-click it, to disconnect.</p>
       </div>
     </footer>
   );
