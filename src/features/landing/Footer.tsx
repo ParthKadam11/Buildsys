@@ -1,8 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRef, useState, useSyncExternalStore } from "react";
-
+import { useSyncExternalStore } from "react";
 import * as LucideIcons from "lucide-react";
 import { Box, type LucideIcon } from "lucide-react";
 import { BrandMark } from "../../components/brand/BrandMark";
@@ -38,26 +37,32 @@ const GRAVITY_ICONS = [...new Set(componentRegistry.map((entry) => entry.categor
     Icon: (LucideIcons as unknown as Record<string, LucideIcon | undefined>)[entry!.icon] ?? Box,
   }));
 
-// Deterministic pseudo-random scatter so server/client renders match.
-function seededRandom(seed: number) {
-  let state = seed;
-  return () => {
-    state = (state * 1664525 + 1013904223) >>> 0;
-    return state / 4294967296;
-  };
+// Random spawn spots on every load, rejection-sampled so chips never
+// start interpenetrating (which launches them apart).
+function randomSpots(count: number) {
+  const spots: Array<{ x: number; y: number }> = [];
+  for (let i = 0; i < count; i++) {
+    let spot = { x: 50, y: 20 };
+    for (let attempt = 0; attempt < 60; attempt++) {
+      const candidate = { x: 8 + Math.random() * 84, y: 10 + Math.random() * 55 };
+      const clear = spots.every((other) => {
+        const dx = (candidate.x - other.x) * 11.5;
+        const dy = (candidate.y - other.y) * 2.1;
+        return Math.hypot(dx, dy) > 130;
+      });
+      spot = candidate;
+      if (clear) break;
+    }
+    spots.push(spot);
+  }
+  return spots.map((spot) => ({
+    x: `${spot.x.toFixed(1)}%`,
+    y: `${spot.y.toFixed(1)}%`,
+    angle: Math.round(Math.random() * 28 - 14),
+  }));
 }
 
-const rand = seededRandom(20261215);
-// Non-overlapping spawn grid (4 per row) so bodies never start interpenetrating.
-const SPOTS = GRAVITY_ICONS.map((_, i) => {
-  const col = i % 4;
-  const row = Math.floor(i / 4);
-  return {
-    x: `${(11 + col * 26 + (rand() * 6 - 3)).toFixed(1)}%`,
-    y: `${(20 + row * 28 + (rand() * 8 - 4)).toFixed(1)}%`,
-    angle: Math.round(rand() * 16 - 8),
-  };
-});
+const SPOTS = randomSpots(GRAVITY_ICONS.length);
 
 function subscribeMotion(callback: () => void) {
   const query = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -71,93 +76,6 @@ export default function Footer() {
     () => !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
     () => false,
   );
-  // User-built pipeline: connections start empty, dragging a chip onto
-  // another connects them; pulling a connected chip far away (or
-  // double-clicking it) disconnects.
-  const [links, setLinks] = useState<Array<readonly [string, string]>>([]);
-  const [preview, setPreview] = useState<{ x1: number; y1: number; x2: number; y2: number } | null>(null);
-  const dragRef = useRef<{ index: number } | null>(null);
-
-  const chipCenters = (container: HTMLElement) => {
-    const box = container.getBoundingClientRect();
-    return Array.from(container.querySelectorAll<HTMLElement>(".landing-footer-chip")).map((chip) => {
-      const rect = chip.getBoundingClientRect();
-      return { x: rect.left + rect.width / 2 - box.left, y: rect.top + rect.height / 2 - box.top };
-    });
-  };
-
-  const nearestChip = (centers: { x: number; y: number }[], x: number, y: number, exclude = -1) => {
-    let best = -1;
-    let bestDist = Infinity;
-    centers.forEach((center, i) => {
-      if (i === exclude) return;
-      const dist = Math.hypot(center.x - x, center.y - y);
-      if (dist < bestDist) {
-        bestDist = dist;
-        best = i;
-      }
-    });
-    return { index: best, dist: bestDist };
-  };
-
-  const SNAP_RADIUS = 110;
-  const BREAK_DISTANCE = 300;
-
-  const handlePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
-    const box = event.currentTarget.getBoundingClientRect();
-    const centers = chipCenters(event.currentTarget);
-    const { index, dist } = nearestChip(centers, event.clientX - box.left, event.clientY - box.top);
-    if (index >= 0 && dist < 70) dragRef.current = { index };
-  };
-
-  const handlePointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
-    const drag = dragRef.current;
-    if (!drag) return;
-    const centers = chipCenters(event.currentTarget);
-    const from = centers[drag.index];
-    const { index, dist } = nearestChip(centers, from.x, from.y, drag.index);
-    if (index >= 0 && dist <= SNAP_RADIUS) {
-      setPreview({ x1: from.x, y1: from.y, x2: centers[index].x, y2: centers[index].y });
-    } else {
-      setPreview(null);
-    }
-  };
-
-  const handlePointerUp = (event: React.PointerEvent<HTMLDivElement>) => {
-    const drag = dragRef.current;
-    dragRef.current = null;
-    setPreview(null);
-    if (!drag) return;
-    const centers = chipCenters(event.currentTarget);
-    const from = centers[drag.index];
-    const { index, dist } = nearestChip(centers, from.x, from.y, drag.index);
-    if (index >= 0 && dist <= SNAP_RADIUS) {
-      const a = `chip-${drag.index}`;
-      const b = `chip-${index}`;
-      setLinks((prev) =>
-        prev.some(([x, y]) => (x === a && y === b) || (x === b && y === a)) ? prev : [...prev, [a, b] as const],
-      );
-      return;
-    }
-    // Pulled far from a connected partner: break that wire.
-    setLinks((prev) =>
-      prev.filter(([x, y]) => {
-        const other = x === `chip-${drag.index}` ? y : y === `chip-${drag.index}` ? x : null;
-        if (!other) return true;
-        const partner = centers[Number(other.split("-")[1])];
-        return !partner || Math.hypot(partner.x - from.x, partner.y - from.y) <= BREAK_DISTANCE;
-      }),
-    );
-  };
-
-  const disconnectNearest = (event: React.MouseEvent<HTMLDivElement>) => {
-    const box = event.currentTarget.getBoundingClientRect();
-    const centers = chipCenters(event.currentTarget);
-    const { index } = nearestChip(centers, event.clientX - box.left, event.clientY - box.top);
-    if (index < 0) return;
-    const id = `chip-${index}`;
-    setLinks((prev) => prev.filter(([x, y]) => x !== id && y !== id));
-  };
 
   return (
     <footer className="landing-footer">
@@ -206,19 +124,11 @@ export default function Footer() {
           </a>
         </div>
 
-        <div
-          className="landing-footer-gravity"
-          aria-hidden="true"
-          onPointerDown={handlePointerDown}
-          onPointerMove={handlePointerMove}
-          onPointerUp={handlePointerUp}
-          onDoubleClick={disconnectNearest}
-        >
-          <Gravity autoStart={started} grabCursor={false} connections={links}>
+        <div className="landing-footer-gravity" aria-hidden="true">
+          <Gravity autoStart={started} grabCursor={false}>
             {GRAVITY_ICONS.map((item, i) => (
               <MatterBody
                 key={item.name}
-                id={`chip-${i}`}
                 x={SPOTS[i].x}
                 y={SPOTS[i].y}
                 angle={SPOTS[i].angle}
@@ -231,23 +141,7 @@ export default function Footer() {
               </MatterBody>
             ))}
           </Gravity>
-          {preview ? (
-            <svg className="landing-footer-gravity-preview" aria-hidden="true">
-              <line
-                x1={preview.x1}
-                y1={preview.y1}
-                x2={preview.x2}
-                y2={preview.y2}
-                stroke="var(--color-text-secondary)"
-                strokeWidth={1.5}
-                strokeDasharray="4 3"
-                strokeLinecap="round"
-                opacity={0.7}
-              />
-            </svg>
-          ) : null}
         </div>
-        <p className="landing-footer-gravity-hint">Drag a component onto another to connect it. Pull a connected one far away, or double-click it, to disconnect.</p>
       </div>
     </footer>
   );

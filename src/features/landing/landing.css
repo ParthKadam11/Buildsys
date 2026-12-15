@@ -1900,21 +1900,6 @@ html.theme-switching .landing *::after {
   overflow: hidden;
 }
 
-.landing-footer-gravity-preview {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-}
-
-.landing-footer-gravity-hint {
-  margin: 0.5rem 0 0;
-  color: var(--color-text-secondary);
-  font-size: 0.75rem;
-  text-align: center;
-}
-
 .landing-footer-chip {
   display: inline-flex;
   align-items: center;
