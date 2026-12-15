@@ -5454,14 +5454,12 @@ export default function Canvas({
      cancelZoomAnim drops it, so button/keyboard flights, fits and resets
      always win over a wheel burst still settling. */
   const wheelTargetRef = useRef<Viewport | null>(null);
-  const wheelLastWrittenRef = useRef<Viewport | null>(null);
   const cancelZoomAnim = useCallback(() => {
     if (zoomAnimRef.current) {
       cancelAnimationFrame(zoomAnimRef.current.raf);
       zoomAnimRef.current = null;
     }
     wheelTargetRef.current = null;
-    wheelLastWrittenRef.current = null;
   }, []);
   useEffect(() => () => cancelZoomAnim(), [cancelZoomAnim]);
 
@@ -6896,7 +6894,7 @@ export default function Canvas({
     // - a dropped frame just covers more of the gap next frame - and the
     // ~16ms tail after the last event reads as the glide trackpad gestures
     // already have on macOS. Any discrete camera move (fit, button flight,
-    // lesson install) abandons the chase via the divergence guard below.
+    // lesson install) abandons the chase because cancelZoomAnim drops the target.
     // Reduced motion jumps straight to the target.
     const TAU_MS = 16;
     let raf = 0;
@@ -6918,15 +6916,8 @@ export default function Canvas({
       const target = wheelTargetRef.current;
       if (!target) return;
       const cur = viewRef.current;
-      const written = wheelLastWrittenRef.current;
-      if (written && (written.k !== cur.k || written.x !== cur.x || written.y !== cur.y)) {
-        wheelTargetRef.current = null;
-        wheelLastWrittenRef.current = null;
-        return;
-      }
       if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
         wheelTargetRef.current = null;
-        wheelLastWrittenRef.current = target;
         if (target.k !== cur.k || target.x !== cur.x || target.y !== cur.y) setView(target);
         return;
       }
@@ -6942,10 +6933,8 @@ export default function Canvas({
       // unchanged view still costs a full render for zero pixels.
       if (next.k === cur.k && next.x === cur.x && next.y === cur.y) {
         wheelTargetRef.current = null;
-        wheelLastWrittenRef.current = null;
         return;
       }
-      wheelLastWrittenRef.current = next;
       setView(next);
       if (settled) {
         wheelTargetRef.current = null;
