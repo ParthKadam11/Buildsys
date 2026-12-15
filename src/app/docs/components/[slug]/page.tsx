@@ -4,8 +4,7 @@ import { Monitor } from "lucide-react";
 import Navbar from "../../../../features/landing/Navbar";
 import Footer from "../../../../features/landing/Footer";
 import DocsSidebar from "../../../../features/landing/DocsSidebar";
-import { PRESETS } from "../../../../vendor/sim/sim/presets";
-import { QUESTIONS } from "../../../../vendor/sim/learn/interview/questions";
+import { COMPONENT_CATEGORIES, findComponent } from "../../../../features/landing/componentData";
 import "../../../../features/landing/landing.css";
 
 const LOREM_PARAGRAPHS = [
@@ -21,51 +20,43 @@ const LOREM_LIST = [
 ] as const;
 
 export function generateStaticParams() {
-  return [
-    ...PRESETS.map((preset) => ({ slug: preset.id })),
-    ...QUESTIONS.filter((q) => q.id.startsWith("ai-p")).map((q) => ({ slug: q.id })),
-  ];
+  return COMPONENT_CATEGORIES.flatMap((category) => category.entries.map((entry) => ({ slug: entry.slug })));
 }
 
-async function BlogArticle({ params }: { params: Promise<{ slug: string }> }) {
+async function ComponentArticle({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const preset = PRESETS.find((p) => p.id === slug);
-  const question = !preset ? QUESTIONS.find((q) => q.id === slug) : undefined;
+  const component = findComponent(slug);
 
-  if (!preset && !question) notFound();
-
-  const title = preset ? preset.name : question!.name;
-  const kind = preset ? "Foundation build" : "Applied AI build";
-  const lede = preset ? preset.tagline : question!.blurb;
+  if (!component) notFound();
 
   return (
     <>
       <DocsSidebar activeSlug={slug} />
       <article>
-            <div className="landing-blog-meta">
-              <span className="landing-build-card-kind">{kind}</span>
-              <span className="landing-blog-slug">{slug}</span>
-            </div>
-            <h1 className="landing-blog-title">{title}</h1>
-            <p className="landing-blog-lede">{lede}</p>
+        <div className="landing-blog-meta">
+          <span className="landing-build-card-kind">{component.category}</span>
+          <span className="landing-blog-slug">{slug}</span>
+        </div>
+        <h1 className="landing-blog-title">{component.name}</h1>
+        <p className="landing-blog-lede">{component.description}</p>
 
-            <div className="landing-blog-body">
-              <p>{LOREM_PARAGRAPHS[0]}</p>
-              <p>{LOREM_PARAGRAPHS[1]}</p>
-              <h2>What you will build</h2>
-              <ul>
-                {LOREM_LIST.map((item) => (
-                  <li key={item}>{item}</li>
-                ))}
-              </ul>
-              <p>{LOREM_PARAGRAPHS[2]}</p>
-            </div>
+        <div className="landing-blog-body">
+          <p>{LOREM_PARAGRAPHS[0]}</p>
+          <p>{LOREM_PARAGRAPHS[1]}</p>
+          <h2>What you will build</h2>
+          <ul>
+            {LOREM_LIST.map((item) => (
+              <li key={item}>{item}</li>
+            ))}
+          </ul>
+          <p>{LOREM_PARAGRAPHS[2]}</p>
+        </div>
       </article>
     </>
   );
 }
 
-export default function BuildBlogPage({ params }: { params: Promise<{ slug: string }> }) {
+export default function ComponentBlogPage({ params }: { params: Promise<{ slug: string }> }) {
   return (
     <div className="landing" id="top">
       <Navbar />
@@ -85,11 +76,11 @@ export default function BuildBlogPage({ params }: { params: Promise<{ slug: stri
           <div className="landing-docs-head" aria-hidden="true">
             <span className="landing-eyebrow">Documentation</span>
             <p className="landing-docs-title">Docs</p>
-            <p className="landing-docs-sub">Open the hosted workspace, connect your agent over MCP, or pick a build to learn from.</p>
+            <p className="landing-docs-sub">Open the hosted workspace, connect your agent over MCP, or pick a component to learn from.</p>
           </div>
           <div className="landing-blog-layout">
             <Suspense fallback={null}>
-              <BlogArticle params={params} />
+              <ComponentArticle params={params} />
             </Suspense>
           </div>
         </div>

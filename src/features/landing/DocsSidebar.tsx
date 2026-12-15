@@ -3,50 +3,32 @@
 import Link from "next/link";
 import { useState } from "react";
 import { ChevronDown } from "lucide-react";
-import { AI_BUILDS, FOUNDATION_BUILDS, type BuildEntry } from "./buildData";
+import { COMPONENT_CATEGORIES, categoryOf } from "./componentData";
 
-export type DocsView = "workspace" | "mcp" | "foundation" | "ai";
-
-function GroupItems({
-  entries,
-  activeSlug,
-}: {
-  entries: BuildEntry[];
-  activeSlug?: string;
-}) {
-  return (
-    <>
-      {entries.map((entry) => (
-        <Link
-          key={entry.slug}
-          href={`/docs/builds/${entry.slug}`}
-          className="landing-docs-group-item"
-          data-active={entry.slug === activeSlug || undefined}
-        >
-          {entry.name}
-        </Link>
-      ))}
-    </>
-  );
-}
+export type DocsView = "workspace" | "mcp" | (string & {});
 
 export default function DocsSidebar({
   view,
   onSelect,
   activeSlug,
 }: {
-  view?: DocsView;
-  onSelect?: (view: DocsView) => void;
+  view?: string;
+  onSelect?: (view: string) => void;
   activeSlug?: string;
 }) {
-  const [open, setOpen] = useState<Record<"foundation" | "ai", boolean>>({
-    foundation: true,
-    ai: false,
+  const [open, setOpen] = useState<Record<string, boolean>>(() => {
+    const activeCategory = activeSlug ? categoryOf(activeSlug) : undefined;
+    return Object.fromEntries(
+      COMPONENT_CATEGORIES.map((category) => [
+        category.name,
+        category.name === activeCategory || (!activeCategory && category === COMPONENT_CATEGORIES[0]),
+      ]),
+    );
   });
 
-  const toggle = (group: "foundation" | "ai") => {
-    setOpen((prev) => ({ ...prev, [group]: !prev[group] }));
-    onSelect?.(group);
+  const toggle = (name: string) => {
+    setOpen((prev) => ({ ...prev, [name]: !prev[name] }));
+    onSelect?.(name);
   };
 
   return (
@@ -67,39 +49,38 @@ export default function DocsSidebar({
         </>
       )}
 
-      <div className="landing-docs-group">
-        <button
-          type="button"
-          aria-expanded={open.foundation}
-          data-active={view === "foundation" || activeSlug?.startsWith("ai-") === false ? true : undefined}
-          onClick={() => toggle("foundation")}
-        >
-          <span>Foundation builds</span>
-          <ChevronDown size={14} aria-hidden="true" className="landing-docs-group-chevron" />
-        </button>
-        <div className="landing-docs-group-panel" data-open={open.foundation || undefined}>
-          <div className="landing-docs-group-inner">
-            <GroupItems entries={FOUNDATION_BUILDS} activeSlug={activeSlug} />
+      {COMPONENT_CATEGORIES.map((category) => {
+        const isActiveCategory =
+          view === category.name ||
+          (activeSlug ? category.entries.some((entry) => entry.slug === activeSlug) : false);
+        return (
+          <div key={category.name} className="landing-docs-group">
+            <button
+              type="button"
+              aria-expanded={Boolean(open[category.name])}
+              data-active={isActiveCategory || undefined}
+              onClick={() => toggle(category.name)}
+            >
+              <span>{category.name}</span>
+              <ChevronDown size={14} aria-hidden="true" className="landing-docs-group-chevron" />
+            </button>
+            <div className="landing-docs-group-panel" data-open={open[category.name] || undefined}>
+              <div className="landing-docs-group-inner">
+                {category.entries.map((entry) => (
+                  <Link
+                    key={entry.slug}
+                    href={`/docs/components/${entry.slug}`}
+                    className="landing-docs-group-item"
+                    data-active={entry.slug === activeSlug || undefined}
+                  >
+                    {entry.name}
+                  </Link>
+                ))}
+              </div>
+            </div>
           </div>
-        </div>
-      </div>
-
-      <div className="landing-docs-group">
-        <button
-          type="button"
-          aria-expanded={open.ai}
-          data-active={view === "ai" || activeSlug?.startsWith("ai-") ? true : undefined}
-          onClick={() => toggle("ai")}
-        >
-          <span>Applied AI builds</span>
-          <ChevronDown size={14} aria-hidden="true" className="landing-docs-group-chevron" />
-        </button>
-        <div className="landing-docs-group-panel" data-open={open.ai || undefined}>
-          <div className="landing-docs-group-inner">
-            <GroupItems entries={AI_BUILDS} activeSlug={activeSlug} />
-          </div>
-        </div>
-      </div>
+        );
+      })}
     </nav>
   );
 }

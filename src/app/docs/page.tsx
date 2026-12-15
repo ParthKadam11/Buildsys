@@ -5,8 +5,8 @@ import { useState, useSyncExternalStore } from "react";
 import { ArrowUpRight, Monitor } from "lucide-react";
 import Navbar from "../../features/landing/Navbar";
 import Footer from "../../features/landing/Footer";
-import DocsSidebar, { type DocsView } from "../../features/landing/DocsSidebar";
-import { AI_BUILDS, FOUNDATION_BUILDS } from "../../features/landing/buildData";
+import DocsSidebar from "../../features/landing/DocsSidebar";
+import { COMPONENT_CATEGORIES } from "../../features/landing/componentData";
 import CodeBlock from "../../components/ui/code-block";
 import "../../features/landing/landing.css";
 
@@ -23,17 +23,21 @@ function subscribeView(callback: () => void) {
   return () => window.removeEventListener("popstate", callback);
 }
 
-function viewFromUrl(): DocsView {
+function viewFromUrl(): string {
   const requested = new URLSearchParams(window.location.search).get("view");
-  return requested === "mcp" || requested === "foundation" || requested === "ai" ? requested : "workspace";
+  if (requested === "workspace" || requested === "mcp") return requested;
+  if (requested && COMPONENT_CATEGORIES.some((c) => c.name === requested)) return requested;
+  return "workspace";
 }
 
 export default function DocsPage() {
-  // Blog pages link back here with ?view=foundation|ai so the matching
+  // Blog pages link back here with ?view=<category> so the matching
   // sidebar section opens on arrival; sidebar clicks pick a view locally.
-  const urlView = useSyncExternalStore(subscribeView, viewFromUrl, () => "workspace" as DocsView);
-  const [picked, setPicked] = useState<DocsView | null>(null);
+  const urlView = useSyncExternalStore(subscribeView, viewFromUrl, () => "workspace");
+  const [picked, setPicked] = useState<string | null>(null);
   const view = picked ?? urlView;
+
+  const activeCategory = COMPONENT_CATEGORIES.find((c) => c.name === view);
 
   return (
     <div className="landing" id="top">
@@ -54,7 +58,7 @@ export default function DocsPage() {
           <div className="landing-docs-head">
             <span className="landing-eyebrow">Documentation</span>
             <h1 className="landing-docs-title">Docs</h1>
-            <p className="landing-docs-sub">Open the hosted workspace, connect your agent over MCP, or pick a build to learn from.</p>
+            <p className="landing-docs-sub">Open the hosted workspace, connect your agent over MCP, or pick a component to learn from.</p>
           </div>
 
           <div className="landing-docs-layout">
@@ -87,48 +91,24 @@ export default function DocsPage() {
                 </section>
               )}
 
-              {view === "foundation" && (
+              {activeCategory && (
                 <section className="landing-docs-section">
-                  <h2>Foundation builds</h2>
-                  <p>Twenty-four guided builds that teach the classic vocabulary: bottlenecks, caching, queues, overload, failures, data at scale, correctness, and real systems like chat, streaming, and payments. Each one opens as a working design in the workspace.</p>
-                  <div className="landing-builds-grid landing-docs-builds-grid" key="foundation">
-                    {FOUNDATION_BUILDS.map((build, i) => (
+                  <h2>{activeCategory.name}</h2>
+                  <p>Every component in this category has its own page. Open one to see what it does, when to reach for it, and how it behaves under load.</p>
+                  <div className="landing-builds-grid landing-docs-builds-grid" key={activeCategory.name}>
+                    {activeCategory.entries.map((entry, i) => (
                       <Link
-                        key={build.name}
-                        href={`/docs/builds/${build.slug}`}
+                        key={entry.slug}
+                        href={`/docs/components/${entry.slug}`}
                         className="landing-build-card"
                         style={{ animationDelay: `${Math.min(i * 40, 320)}ms` }}
                       >
                         <span className="landing-build-card-top">
-                          <span className="landing-build-card-kind">Foundation</span>
+                          <span className="landing-build-card-kind">{activeCategory.name}</span>
                           <ArrowUpRight size={15} aria-hidden="true" className="landing-build-card-arrow" />
                         </span>
-                        <span className="landing-build-card-title">{build.name}</span>
-                        <span className="landing-build-card-blurb">{build.blurb}</span>
-                      </Link>
-                    ))}
-                  </div>
-                </section>
-              )}
-
-              {view === "ai" && (
-                <section className="landing-docs-section">
-                  <h2>Applied AI builds</h2>
-                  <p>Ten whole-product exercises that assemble the foundations into applied AI systems: a doc Q&amp;A copilot, a coding assistant, a moderation pipeline, a search index, and a support agent, each broken and rebuilt under measured constraints.</p>
-                  <div className="landing-builds-grid landing-docs-builds-grid" key="ai">
-                    {AI_BUILDS.map((build, i) => (
-                      <Link
-                        key={build.name}
-                        href={`/docs/builds/${build.slug}`}
-                        className="landing-build-card"
-                        style={{ animationDelay: `${Math.min(i * 40, 320)}ms` }}
-                      >
-                        <span className="landing-build-card-top">
-                          <span className="landing-build-card-kind">Applied AI</span>
-                          <ArrowUpRight size={15} aria-hidden="true" className="landing-build-card-arrow" />
-                        </span>
-                        <span className="landing-build-card-title">{build.name}</span>
-                        <span className="landing-build-card-blurb">{build.blurb}</span>
+                        <span className="landing-build-card-title">{entry.name}</span>
+                        <span className="landing-build-card-blurb">{entry.description}</span>
                       </Link>
                     ))}
                   </div>
