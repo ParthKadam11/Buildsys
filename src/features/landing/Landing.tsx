@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 import {
   Activity,
@@ -60,11 +60,11 @@ import McpSection from "./McpSection";
 import LearnSection from "./LearnSection";
 import FaqSection from "./FaqSection";
 import Footer from "./Footer";
+import Navbar from "./Navbar";
 
 const MCP_LINK = "https://mcp.buildsys.xyz";
 
 const useIsomorphicLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
-import { applyTheme, getServerThemeSnapshot, getThemeSnapshot, subscribeTheme } from "../../lib/theme";
 
 interface ShotNode {
   id: string;
@@ -507,24 +507,6 @@ function ProductShot() {
 }
 
 export default function Landing() {
-  const [scrolled, setScrolled] = useState(false);
-  const theme = useSyncExternalStore(subscribeTheme, getThemeSnapshot, getServerThemeSnapshot);
-
-  useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 8);
-    onScroll();
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
-  }, []);
-
-  const toggleTheme = () => {
-    const root = document.documentElement;
-    root.classList.add("theme-switching");
-    applyTheme(theme === "light" ? "dark" : "light");
-    void root.offsetHeight;
-    window.setTimeout(() => root.classList.remove("theme-switching"), 100);
-  };
-
   const [copied, setCopied] = useState(false);
   const copiedTimer = useRef<number | null>(null);
 
@@ -563,47 +545,7 @@ export default function Landing() {
         Skip to content
       </a>
 
-      <header className="landing-nav" data-scrolled={scrolled || undefined}>
-        <div className="landing-wrap landing-nav-inner">
-          <Link href="/" className="landing-brand" aria-label="Buildsys home">
-            <BrandMark size={26} />
-            <span>Buildsys</span>
-          </Link>
-          <nav aria-label="Page sections">
-            <a href="#library">Library</a>
-            <a href="#mcp">MCP</a>
-            <a href="#docs">Docs</a>
-            <button
-              type="button"
-              aria-pressed={theme === "light"}
-              aria-label={theme === "light" ? "Switch to dark mode" : "Switch to light mode"}
-              className="landing-theme-toggle"
-              onClick={toggleTheme}
-            >
-              <span className="theme-label-light">Light</span>
-              <span className="theme-label-dark">Dark</span>
-            </button>
-          </nav>
-          <Link href="/workspace" className="ui-button ui-button--primary landing-nav-cta">
-            Launch
-            <span className="learn-chevron" aria-hidden="true">
-              <svg
-                width="14"
-                height="14"
-                viewBox="0 0 16 16"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.75"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <path className="learn-arm learn-arm-top" d="M6 4L10 8" />
-                <path className="learn-arm learn-arm-bot" d="M10 8L6 12" />
-              </svg>
-            </span>
-          </Link>
-        </div>
-      </header>
+      <Navbar />
 
       <div className="landing-bigscreen" role="note">
         <span className="landing-bigscreen-chip" aria-hidden="true">
