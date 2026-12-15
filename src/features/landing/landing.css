@@ -2428,7 +2428,7 @@ html.theme-switching .landing *::after {
 
 .landing-docs-layout {
   display: grid;
-  grid-template-columns: 13rem minmax(0, 1fr);
+  grid-template-columns: 15rem minmax(0, 1fr);
   gap: 3rem;
   align-items: start;
   margin-top: 3rem;
@@ -2498,6 +2498,13 @@ html.theme-switching .landing *::after {
   width: 100%;
 }
 
+.landing-docs-group > button span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .landing-docs-group-chevron {
   flex: 0 0 auto;
   transition: transform var(--duration-fast) var(--ease-smooth-out);
@@ -2522,14 +2529,14 @@ html.theme-switching .landing *::after {
   flex-direction: column;
   min-height: 0;
   margin-inline-start: 0.6rem;
-  padding: 0.35rem 0 0.35rem 0.9rem;
+  padding: 0.25rem 0 0.25rem 0.9rem;
   border-inline-start: 1px solid var(--color-border);
   overflow: hidden;
 }
 
 .landing-docs-group-item {
   display: block;
-  padding: 0.35rem 0.6rem;
+  padding: 0.3rem 0.6rem;
   border-radius: var(--radius-control);
   color: var(--color-text-secondary);
   font-size: 0.75rem;
@@ -2833,7 +2840,7 @@ html.theme-switching .landing *::after {
 
 .landing-blog-layout {
   display: grid;
-  grid-template-columns: 13rem minmax(0, 1fr);
+  grid-template-columns: 15rem minmax(0, 1fr);
   gap: 3rem;
   align-items: start;
   margin-top: 3rem;
