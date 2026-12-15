@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
-import { ArrowLeft, Monitor } from "lucide-react";
+import { Monitor } from "lucide-react";
 import Navbar from "../../../../features/landing/Navbar";
 import Footer from "../../../../features/landing/Footer";
 import { PRESETS } from "../../../../vendor/sim/sim/presets";
@@ -44,10 +44,6 @@ async function BlogArticle({ params }: { params: Promise<{ slug: string }> }) {
               <span className="landing-build-card-kind">{kind}</span>
               <span className="landing-blog-slug">{slug}</span>
             </div>
-            <Link href="/docs" className="landing-blog-back landing-blog-back--title">
-              <ArrowLeft size={14} aria-hidden="true" />
-              Back to docs
-            </Link>
             <h1 className="landing-blog-title">{title}</h1>
             <p className="landing-blog-lede">{lede}</p>
 
