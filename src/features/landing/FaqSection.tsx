@@ -18,7 +18,7 @@ export default function FaqSection() {
       <div className="landing-wrap landing-faq-inner">
         <div className="landing-faq-grid">
           <div className="landing-faq-head">
-            <span className="landing-eyebrow">More questions on Buildsys?</span>
+            <span className="landing-eyebrow">Good to know</span>
             <h2 id="faq-title">FAQ</h2>
           </div>
 

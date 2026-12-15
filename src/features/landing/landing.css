@@ -977,7 +977,7 @@ html.theme-switching .landing *::after {
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
-  padding: 0.55rem 0.75rem;
+  padding: 0.4rem 0.75rem;
   border: 0;
   border-radius: var(--radius-control);
   background: transparent;
@@ -2396,6 +2396,32 @@ html.theme-switching .landing *::after {
 @media (prefers-reduced-motion: reduce) {
   .landing-faq-icon {
     transition: none;
+  }
+}
+
+/* ---------- Equalized landing section shells (desktop) ---------- */
+
+@media (min-width: 64rem) {
+  .landing-library,
+  .landing-mcp,
+  .landing-learn {
+    display: flex;
+    flex-direction: column;
+    min-height: 50rem;
+  }
+
+  .landing-library-inner,
+  .landing-mcp-inner,
+  .landing-learn-inner {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+  }
+
+  .landing-library-explorer {
+    flex: 1 1 auto;
+    height: auto;
+    min-height: 24rem;
   }
 }
 
