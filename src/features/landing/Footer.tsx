@@ -1,8 +1,5 @@
 import Link from "next/link";
-import * as LucideIcons from "lucide-react";
-import { Box, type LucideIcon } from "lucide-react";
 import { BrandMark } from "../../components/brand/BrandMark";
-import { componentRegistry } from "../../lib/registry";
 
 const COLUMNS = [
   {
@@ -22,29 +19,6 @@ const COLUMNS = [
     ],
   },
 ] as const;
-
-// Deterministic pseudo-random for a stable component selection.
-function seededRandom(seed: number) {
-  let state = seed;
-  return () => {
-    state = (state * 1664525 + 1013904223) >>> 0;
-    return state / 4294967296;
-  };
-}
-
-// 24 registry components (seeded shuffle, stable selection) for the footer chip row.
-const shuffledRegistry = [...componentRegistry];
-{
-  const shuffleRand = seededRandom(20261215);
-  for (let i = shuffledRegistry.length - 1; i > 0; i--) {
-    const j = Math.floor(shuffleRand() * (i + 1));
-    [shuffledRegistry[i], shuffledRegistry[j]] = [shuffledRegistry[j], shuffledRegistry[i]];
-  }
-}
-const CHIP_COMPONENTS = shuffledRegistry.slice(0, 24).map((entry) => ({
-  name: entry.name,
-  Icon: (LucideIcons as unknown as Record<string, LucideIcon | undefined>)[entry.icon] ?? Box,
-}));
 
 export default function Footer() {
 
@@ -95,18 +69,6 @@ export default function Footer() {
           </a>
         </div>
 
-        <div className="landing-footer-chips" aria-hidden="true">
-          {CHIP_COMPONENTS.map((item, i) => (
-            <span
-              key={item.name}
-              className="landing-footer-chip"
-              style={{ transform: `rotate(${i % 2 === 0 ? -1.5 : 1.5}deg)` }}
-            >
-              <item.Icon size={14} aria-hidden="true" />
-              {item.name}
-            </span>
-          ))}
-        </div>
       </div>
     </footer>
   );

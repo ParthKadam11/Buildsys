@@ -1792,7 +1792,7 @@ html.theme-switching .landing *::after {
 }
 
 .landing-footer-inner {
-  padding: 4rem 0 0;
+  padding: 4rem 0 2.5rem;
 }
 
 .landing-footer-grid {
@@ -1891,31 +1891,6 @@ html.theme-switching .landing *::after {
   color: var(--color-text-primary);
   font-family: var(--font-code);
   font-size: 0.8125rem;
-}
-
-.landing-footer-chips {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: var(--space-2);
-  max-width: 52rem;
-  margin: 2.5rem auto 0;
-  padding-bottom: 2.5rem;
-}
-
-.landing-footer-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  padding: 0.45rem 0.7rem;
-  border: 1px solid var(--color-border);
-  border-radius: 999px;
-  background: var(--color-bg-panel);
-  color: var(--color-text-primary);
-  font-size: 0.75rem;
-  font-weight: 500;
-  white-space: nowrap;
-  pointer-events: none;
 }
 
 @media (max-width: 64rem) {
