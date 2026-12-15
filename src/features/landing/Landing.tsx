@@ -148,12 +148,16 @@ function ProductShot() {
       setUtils((prev) => {
         const next = { ...prev };
         for (const node of SHOT_NODES) {
-          const drift = Math.round((Math.random() * 2 - 1) * 6);
-          next[node.id] = Math.max(node.min, Math.min(node.max, (prev[node.id] ?? node.util) + drift));
+          const current = prev[node.id] ?? node.util;
+          const drift = Math.round((Math.random() * 2 - 1) * 2);
+          // Mean-revert toward each node's resting utilization so the
+          // numbers breathe gently instead of wandering at startup.
+          const revert = Math.round((node.util - current) * 0.3);
+          next[node.id] = Math.max(node.min, Math.min(node.max, current + drift + revert));
         }
         return next;
       });
-    }, 650);
+    }, 1200);
     return () => window.clearInterval(timer);
   }, [playing]);
 
