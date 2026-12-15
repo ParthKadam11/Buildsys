@@ -2435,15 +2435,9 @@ html.theme-switching .landing *::after {
 }
 
 .landing-docs-side {
-  position: sticky;
-  top: 1.5rem;
   display: flex;
   flex-direction: column;
   gap: 2px;
-  max-height: calc(100dvh - 3rem);
-  overflow-y: auto;
-  scrollbar-width: thin;
-  scrollbar-color: var(--color-bg-raised) transparent;
 }
 
 .landing-docs-side a,

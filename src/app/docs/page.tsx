@@ -6,7 +6,7 @@ import { ArrowUpRight, Monitor } from "lucide-react";
 import Navbar from "../../features/landing/Navbar";
 import Footer from "../../features/landing/Footer";
 import DocsSidebar from "../../features/landing/DocsSidebar";
-import { COMPONENT_CATEGORIES } from "../../features/landing/componentData";
+import { AI_COMPONENTS, FOUNDATION_COMPONENTS } from "../../features/landing/componentData";
 import CodeBlock from "../../components/ui/code-block";
 import "../../features/landing/landing.css";
 
@@ -25,9 +25,7 @@ function subscribeView(callback: () => void) {
 
 function viewFromUrl(): string {
   const requested = new URLSearchParams(window.location.search).get("view");
-  if (requested === "workspace" || requested === "mcp") return requested;
-  if (requested && COMPONENT_CATEGORIES.some((c) => c.name === requested)) return requested;
-  return "workspace";
+  return requested === "mcp" || requested === "foundation" || requested === "ai" ? requested : "workspace";
 }
 
 export default function DocsPage() {
@@ -37,7 +35,22 @@ export default function DocsPage() {
   const [picked, setPicked] = useState<string | null>(null);
   const view = picked ?? urlView;
 
-  const activeCategory = COMPONENT_CATEGORIES.find((c) => c.name === view);
+  const buildView =
+    view === "foundation"
+      ? {
+          title: "Foundations",
+          kind: "Foundation",
+          blurb: "The regular building blocks: compute, networking, data, caching, messaging, storage, reliability, and observability. Every component has its own page.",
+          entries: FOUNDATION_COMPONENTS,
+        }
+      : view === "ai"
+        ? {
+            title: "Applied AI",
+            kind: "Applied AI",
+            blurb: "AI-related components for retrieval, inference, safety, evals, and training. Every component has its own page.",
+            entries: AI_COMPONENTS,
+          }
+        : null;
 
   return (
     <div className="landing" id="top">
@@ -91,12 +104,12 @@ export default function DocsPage() {
                 </section>
               )}
 
-              {activeCategory && (
+              {buildView && (
                 <section className="landing-docs-section">
-                  <h2>{activeCategory.name}</h2>
-                  <p>Every component in this category has its own page. Open one to see what it does, when to reach for it, and how it behaves under load.</p>
-                  <div className="landing-builds-grid landing-docs-builds-grid" key={activeCategory.name}>
-                    {activeCategory.entries.map((entry, i) => (
+                  <h2>{buildView.title}</h2>
+                  <p>{buildView.blurb}</p>
+                  <div className="landing-builds-grid landing-docs-builds-grid" key={buildView.title}>
+                    {buildView.entries.map((entry, i) => (
                       <Link
                         key={entry.slug}
                         href={`/docs/components/${entry.slug}`}
@@ -104,7 +117,7 @@ export default function DocsPage() {
                         style={{ animationDelay: `${Math.min(i * 40, 320)}ms` }}
                       >
                         <span className="landing-build-card-top">
-                          <span className="landing-build-card-kind">{activeCategory.name}</span>
+                          <span className="landing-build-card-kind">{buildView.kind}</span>
                           <ArrowUpRight size={15} aria-hidden="true" className="landing-build-card-arrow" />
                         </span>
                         <span className="landing-build-card-title">{entry.name}</span>

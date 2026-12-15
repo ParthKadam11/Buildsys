@@ -34,3 +34,15 @@ export function findComponent(slug: string): (ComponentEntry & { category: strin
 export function categoryOf(slug: string): string | undefined {
   return COMPONENT_CATEGORIES.find((category) => category.entries.some((entry) => entry.slug === slug))?.name;
 }
+
+const AI_CATEGORY_NAMES = new Set(["RAG Pipeline", "AI Safety & Evals", "AI Inference", "AI Training & RL"]);
+
+export type FlatComponent = ComponentEntry & { category: string };
+
+export const FOUNDATION_COMPONENTS: FlatComponent[] = COMPONENT_CATEGORIES.filter(
+  (category) => !AI_CATEGORY_NAMES.has(category.name),
+).flatMap((category) => category.entries.map((entry) => ({ ...entry, category: category.name })));
+
+export const AI_COMPONENTS: FlatComponent[] = COMPONENT_CATEGORIES.filter((category) =>
+  AI_CATEGORY_NAMES.has(category.name),
+).flatMap((category) => category.entries.map((entry) => ({ ...entry, category: category.name })));
