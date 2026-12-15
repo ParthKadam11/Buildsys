@@ -5,11 +5,9 @@ import Footer from "../../features/landing/Footer";
 import "../../features/landing/landing.css";
 
 const SIDE_LINKS = [
-  { label: "Run locally", href: "#run" },
   { label: "Workspace", href: "#workspace" },
   { label: "MCP server", href: "#mcp-server" },
   { label: "Simulate API", href: "#api" },
-  { label: "Deploy", href: "#deploy" },
 ] as const;
 
 const MCP_TOOLS = [
@@ -19,18 +17,6 @@ const MCP_TOOLS = [
   { name: "validate_design", desc: "Check the graph" },
   { name: "simulate_design", desc: "Run the engine" },
 ] as const;
-
-function CodeBlock({ lines }: { lines: string[] }) {
-  return (
-    <div className="landing-docs-code" aria-label="Commands">
-      {lines.map((line) => (
-        <p key={line} className="landing-docs-code-line">
-          <span className="landing-docs-prompt">$</span> {line}
-        </p>
-      ))}
-    </div>
-  );
-}
 
 export default function DocsPage() {
   return (
@@ -52,7 +38,7 @@ export default function DocsPage() {
           <div className="landing-docs-head">
             <span className="landing-eyebrow">Documentation</span>
             <h1 className="landing-docs-title">Docs</h1>
-            <p className="landing-docs-sub">Run Buildsys locally, open the workspace, or connect your agent over MCP.</p>
+            <p className="landing-docs-sub">Open the hosted workspace, or connect your agent over MCP. Nothing to install.</p>
           </div>
 
           <div className="landing-docs-layout">
@@ -65,15 +51,9 @@ export default function DocsPage() {
             </nav>
 
             <div className="landing-docs-content">
-              <section id="run" className="landing-docs-section">
-                <h2>Run locally</h2>
-                <p>Install dependencies and start the dev server. The site root is the landing page and the workspace is served at /workspace.</p>
-                <CodeBlock lines={["pnpm install", "pnpm dev"]} />
-              </section>
-
               <section id="workspace" className="landing-docs-section">
                 <h2>Workspace</h2>
-                <p>The canvas is the product: drag components from the library, wire them together, tune typed configuration in the inspector, and watch the simulation engine answer with measured numbers.</p>
+                <p>No installation and no account. The canvas is the product: drag components from the library, wire them together, tune typed configuration in the inspector, and watch the simulation engine answer with measured numbers. Your layout is saved in your browser.</p>
                 <Link href="/workspace" className="ui-button ui-button--primary landing-docs-cta">
                   Open workspace
                 </Link>
@@ -81,11 +61,10 @@ export default function DocsPage() {
 
               <section id="mcp-server" className="landing-docs-section">
                 <h2>MCP server</h2>
-                <p>Connect an MCP host once, then describe the system you want in plain words. Use the hosted endpoint or run the server locally.</p>
+                <p>Connect an MCP host once, then describe the system you want in plain words. Use the hosted endpoint in your host configuration.</p>
                 <div className="landing-docs-code" aria-label="MCP endpoint">
                   <p className="landing-docs-code-line">https://mcp.buildsys.xyz</p>
                 </div>
-                <CodeBlock lines={["pnpm mcp", "pnpm mcp:http"]} />
                 <ol className="landing-docs-tools">
                   {MCP_TOOLS.map((tool) => (
                     <li key={tool.name} className="landing-docs-toolrow">
@@ -113,10 +92,6 @@ export default function DocsPage() {
                 </div>
               </section>
 
-              <section id="deploy" className="landing-docs-section">
-                <h2>Deploy</h2>
-                <p>Host the app on your own server with Docker Compose or systemd, with measured resource usage.</p>
-              </section>
             </div>
           </div>
         </div>
