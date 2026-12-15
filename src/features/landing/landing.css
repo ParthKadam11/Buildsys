@@ -1901,14 +1901,17 @@ html.theme-switching .landing *::after {
 }
 
 .landing-footer-chip {
-  display: grid;
-  width: 2.5rem;
-  height: 2.5rem;
-  place-items: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.45rem 0.7rem;
   border: 1px solid var(--color-border);
-  border-radius: 50%;
+  border-radius: 999px;
   background: var(--color-bg-panel);
-  color: var(--color-text-secondary);
+  color: var(--color-text-primary);
+  font-size: 0.75rem;
+  font-weight: 500;
+  white-space: nowrap;
   pointer-events: none;
 }
 

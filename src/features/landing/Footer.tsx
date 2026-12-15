@@ -37,7 +37,21 @@ const GRAVITY_ICONS = [...new Set(componentRegistry.map((entry) => entry.categor
     Icon: (LucideIcons as unknown as Record<string, LucideIcon | undefined>)[entry!.icon] ?? Box,
   }));
 
-const SPOTS = ["8%", "22%", "36%", "50%", "64%", "78%", "90%"] as const;
+// Deterministic pseudo-random scatter so server/client renders match.
+function seededRandom(seed: number) {
+  let state = seed;
+  return () => {
+    state = (state * 1664525 + 1013904223) >>> 0;
+    return state / 4294967296;
+  };
+}
+
+const rand = seededRandom(20261215);
+const SPOTS = GRAVITY_ICONS.map(() => ({
+  x: `${(rand() * 88 + 6).toFixed(1)}%`,
+  y: `${(rand() * 26 + 6).toFixed(1)}%`,
+  angle: Math.round(rand() * 24 - 12),
+}));
 
 function subscribeMotion(callback: () => void) {
   const query = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -104,13 +118,14 @@ export default function Footer() {
             {GRAVITY_ICONS.map((item, i) => (
               <MatterBody
                 key={item.name}
-                bodyType="circle"
-                x={SPOTS[i % SPOTS.length]}
-                y={i < SPOTS.length ? "12%" : "38%"}
+                x={SPOTS[i].x}
+                y={SPOTS[i].y}
+                angle={SPOTS[i].angle}
                 matterBodyOptions={{ friction: 0.4, restitution: 0.35, density: 0.001 }}
               >
                 <span className="landing-footer-chip">
-                  <item.Icon size={18} />
+                  <item.Icon size={14} aria-hidden="true" />
+                  {item.name}
                 </span>
               </MatterBody>
             ))}
