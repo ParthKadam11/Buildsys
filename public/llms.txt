@@ -2,13 +2,15 @@
 
 > Buildsys is a free, browser-based system design learning workspace. Drag components onto an infinite canvas, wire them together, tune their configuration, and run a real simulation engine that measures latency percentiles, queueing, throughput, and failures. No account or installation is needed; the workspace runs at https://buildsys.xyz/workspace.
 
+Full documentation, with every component guide in complete text: https://buildsys.xyz/llms-full.txt
+
 ## Key pages
 
 - [Home](https://buildsys.xyz/): product overview, component library explorer, MCP section, learning paths, and FAQ.
 - [Workspace](https://buildsys.xyz/workspace): the interactive architecture canvas. Place components from the library, connect them, tune typed configuration in the inspector, and simulate.
-- [Docs](https://buildsys.xyz/docs): documentation for the workspace, the MCP server, foundation builds, and applied AI builds.
-- [Foundation builds](https://buildsys.xyz/docs?view=foundation): the regular component library grouped for learning.
-- [Applied AI builds](https://buildsys.xyz/docs?view=ai): AI components for retrieval, inference, safety, evals, and training.
+- [Docs](https://buildsys.xyz/docs): documentation for the workspace, the MCP server, and every component.
+- [Foundational components](https://buildsys.xyz/docs?view=foundation): the regular component library grouped for learning.
+- [AI components](https://buildsys.xyz/docs?view=ai): AI components for retrieval, inference, safety, evals, and training.
 
 ## MCP server
 
@@ -19,6 +21,23 @@ Tools: `list_components`, `get_component`, `create_design`, `validate_design`, `
 ## What the simulation measures
 
 Latency percentiles (p95), queueing and backlog, throughput (goodput), error and failure rates, and per-component utilization, all computed from the actual topology the user built.
+
+## Frequently asked questions
+
+### What is Buildsys?
+A canvas-first workspace for learning system design by building. Drag components from the library onto the canvas, wire them together, tune them in the inspector, and run a real simulation.
+
+### Is Buildsys free?
+Yes. Buildsys is completely free with no paywall. Every component, lesson, and simulation is available without an account.
+
+### Do I need a big screen?
+Yes. The workspace is built for desktop and laptop screens. On smaller screens this page shows a notice instead of the app.
+
+### Can my AI agent use Buildsys?
+Yes. The MCP server lets hosts such as Claude Code, Cursor, and OpenCode list components, compose designs, validate them, and run simulations with the same engine. Connect your host to mcp.buildsys.xyz.
+
+### What does the simulation measure?
+Latency percentiles, queueing, throughput, and failures from the actual topology you built, not estimates from a textbook diagram.
 
 ## Components
 

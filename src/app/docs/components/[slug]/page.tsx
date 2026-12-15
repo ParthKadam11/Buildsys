@@ -7,7 +7,11 @@ import Footer from "../../../../features/landing/Footer";
 import DocsSidebar from "../../../../features/landing/DocsSidebar";
 import { COMPONENT_CATEGORIES, findComponent } from "../../../../features/landing/componentData";
 import { getCategoryGuide, getComponentResources } from "../../../../features/landing/componentBlogData";
+import { CONTENT_UPDATED, formatUpdatedDate } from "../../../../lib/site";
+import { OG_IMAGE } from "../../../../lib/seo";
 import "../../../../features/landing/landing.css";
+
+const CONTENT_UPDATED_LABEL = formatUpdatedDate();
 
 export function generateStaticParams() {
   return COMPONENT_CATEGORIES.flatMap((category) => category.entries.map((entry) => ({ slug: entry.slug })));
@@ -27,11 +31,17 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
       description: component.description,
       url,
       type: "article",
+      publishedTime: CONTENT_UPDATED,
+      modifiedTime: CONTENT_UPDATED,
+      section: component.category,
+      tags: [component.name, component.category, "system design"],
+      images: [OG_IMAGE],
     },
     twitter: {
       card: "summary_large_image",
       title: `${component.name} (${component.category}) - Buildsys`,
       description: component.description,
+      images: [OG_IMAGE],
     },
   };
 }
@@ -53,6 +63,16 @@ async function ComponentArticle({ params }: { params: Promise<{ slug: string }> 
     url: `https://buildsys.xyz/docs/components/${slug}`,
     mainEntityOfPage: `https://buildsys.xyz/docs/components/${slug}`,
     inLanguage: "en-US",
+    datePublished: CONTENT_UPDATED,
+    dateModified: CONTENT_UPDATED,
+    articleSection: component.category,
+    keywords: [component.name, component.category, "system design", "architecture", "simulation"],
+    proficiencyLevel: "Beginner",
+    isAccessibleForFree: true,
+    audience: {
+      "@type": "Audience",
+      audienceType: "Software engineers and students learning system design",
+    },
     author: { "@id": "https://buildsys.xyz/#organization" },
     publisher: { "@id": "https://buildsys.xyz/#organization" },
     about: { "@type": "Thing", name: component.name, description: component.description },
@@ -67,33 +87,44 @@ async function ComponentArticle({ params }: { params: Promise<{ slug: string }> 
         <div className="landing-blog-meta">
           <span className="landing-build-card-kind">{component.category}</span>
           <span className="landing-blog-slug">{slug}</span>
+          <time className="landing-blog-updated" dateTime={CONTENT_UPDATED}>
+            Updated {CONTENT_UPDATED_LABEL}
+          </time>
         </div>
         <h1 className="landing-blog-title">{component.name}</h1>
         <p className="landing-blog-lede">{component.description}</p>
 
+        <aside className="landing-blog-answer" aria-label="Quick answer">
+          <p className="landing-blog-answer-label">Quick answer</p>
+          <p className="landing-blog-answer-text">
+            {component.description} In Buildsys it sits in the {component.category} layer, where you wire it into a design and measure what
+            it does under load.
+          </p>
+        </aside>
+
         <div className="landing-blog-body">
-          <h2>What {component.name} does</h2>
+          <h2>What does {component.name} do?</h2>
           <p>{guide.overview}</p>
           <p>
-            In a Buildsys design, a {component.name} sits in the {component.category} layer: wire it between its neighbours, tune its
-            knobs in the inspector, then break it on purpose and watch what the measurement says.
+            In a Buildsys design, {component.name} sits in the {component.category} layer: wire it between its neighbours, tune its knobs
+            in the inspector, then break it on purpose and watch what the measurement says.
           </p>
 
-          <h2>When to reach for it</h2>
+          <h2>When should you use {component.name}?</h2>
           <ul>
             {guide.when.map((item) => (
               <li key={item}>{item}</li>
             ))}
           </ul>
 
-          <h2>Watch out for</h2>
+          <h2>What should you watch out for?</h2>
           <ul>
             {guide.watch.map((item) => (
               <li key={item}>{item}</li>
             ))}
           </ul>
 
-          <h2>Go deeper</h2>
+          <h2>Where can you learn more about {component.name}?</h2>
           <ul className="landing-blog-resources">
             {resources.map((resource) => (
               <li key={resource.url}>

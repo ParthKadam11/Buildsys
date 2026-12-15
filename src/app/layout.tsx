@@ -5,6 +5,7 @@ import Script from "next/script";
 import "./globals.css";
 import { BuildsysToaster } from "../components/ui/toasts";
 import { AgentationDev } from "../components/ui/agentation-dev";
+import { OG_IMAGE } from "../lib/seo";
 
 const geistSans = localFont({
   src: "./fonts/geist-sans.woff2",
@@ -57,7 +58,19 @@ const structuredData = {
       name: "Buildsys",
       url: "https://buildsys.xyz/",
       logo: "https://buildsys.xyz/icon.svg",
+      description: SITE_DESCRIPTION,
       slogan: "Build systems to understand them.",
+      knowsAbout: [
+        "System design",
+        "Distributed systems",
+        "Software architecture",
+        "Latency and queueing",
+        "Caching strategies",
+        "RAG pipelines",
+        "AI inference",
+        "AI safety and evals",
+        "Model Context Protocol",
+      ],
     },
     {
       "@type": "SoftwareApplication",
@@ -98,6 +111,9 @@ export const metadata: Metadata = {
   ],
   applicationName: "Buildsys",
   category: "technology",
+  authors: [{ name: "Buildsys", url: "https://buildsys.xyz/" }],
+  creator: "Buildsys",
+  publisher: "Buildsys",
   alternates: { canonical: "/" },
   robots: {
     index: true,
@@ -111,11 +127,13 @@ export const metadata: Metadata = {
     siteName: "Buildsys",
     type: "website",
     locale: "en_US",
+    images: [OG_IMAGE],
   },
   twitter: {
     card: "summary_large_image",
     title: "Buildsys - Build Systems to Understand Them",
     description: SITE_DESCRIPTION,
+    images: [OG_IMAGE],
   },
   appleWebApp: {
     capable: true,
@@ -151,6 +169,9 @@ export default function RootLayout({ children }: { children: ReactNode }) {
               "try{var t=localStorage.getItem('buildsys.theme.v1')||localStorage.getItem('archflow.theme.v1');if(t!=='light'&&t!=='dark'){t=window.matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';}document.documentElement.dataset.theme=t;}catch(e){document.documentElement.dataset.theme='dark';}",
           }}
         />
+        {/* Answer engines: compact index and the full markdown corpus. */}
+        <link rel="alternate" type="text/plain" href="/llms.txt" title="llms.txt" />
+        <link rel="alternate" type="text/plain" href="/llms-full.txt" title="llms-full.txt" />
       </head>
       <body>
         <script

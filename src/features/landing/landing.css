@@ -2855,6 +2855,7 @@ html.theme-switching .landing *::after {
 .landing-blog-meta {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 0.75rem;
 }
 
@@ -2862,6 +2863,13 @@ html.theme-switching .landing *::after {
   color: var(--color-text-secondary);
   font-family: var(--font-code);
   font-size: 0.75rem;
+}
+
+.landing-blog-updated {
+  margin-inline-start: auto;
+  color: var(--color-text-secondary);
+  font-size: 0.75rem;
+  white-space: nowrap;
 }
 
 .landing-blog-title {
@@ -2878,6 +2886,29 @@ html.theme-switching .landing *::after {
   color: var(--color-text-secondary);
   font-size: 1.125rem;
   line-height: 1.6;
+  text-wrap: pretty;
+}
+
+.landing-blog-answer {
+  margin-top: 2rem;
+  padding: 0.15rem 0 0.15rem 1rem;
+  border-inline-start: 2px solid var(--color-accent);
+}
+
+.landing-blog-answer-label {
+  margin: 0 0 0.35rem;
+  color: var(--color-accent);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.landing-blog-answer-text {
+  margin: 0;
+  color: var(--color-text-primary);
+  font-size: 0.9375rem;
+  line-height: 1.7;
   text-wrap: pretty;
 }
 
