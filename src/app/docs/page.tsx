@@ -8,7 +8,8 @@ import "../../features/landing/landing.css";
 const SIDE_LINKS = [
   { label: "Workspace", href: "#workspace" },
   { label: "MCP server", href: "#mcp-server" },
-  { label: "Simulate API", href: "#api" },
+  { label: "Foundation builds", href: "#foundation-builds" },
+  { label: "Applied AI builds", href: "#ai-builds" },
 ] as const;
 
 const MCP_TOOLS = [
@@ -74,21 +75,20 @@ export default function DocsPage() {
                 </ol>
               </section>
 
-              <section id="api" className="landing-docs-section">
-                <h2>Simulate API</h2>
-                <p>The same simulation engine that powers the workspace is available over HTTP.</p>
-                <div className="landing-docs-rows">
-                  <div className="landing-docs-row">
-                    <span className="landing-docs-method">POST</span>
-                    <code>/api/simulate</code>
-                    <span>Run the simulation engine on a design</span>
-                  </div>
-                  <div className="landing-docs-row">
-                    <span className="landing-docs-method">GET</span>
-                    <code>/api/health</code>
-                    <span>Check the server is up</span>
-                  </div>
-                </div>
+              <section id="foundation-builds" className="landing-docs-section">
+                <h2>Foundation builds</h2>
+                <p>Twenty-four guided builds that teach the classic vocabulary: bottlenecks, caching, queues, overload, failures, data at scale, correctness, and real systems like chat, streaming, and payments. Each one opens as a working design in the workspace.</p>
+                <Link href="/#builds" className="ui-button ui-button--primary landing-docs-cta">
+                  Browse foundation builds
+                </Link>
+              </section>
+
+              <section id="ai-builds" className="landing-docs-section">
+                <h2>Applied AI builds</h2>
+                <p>Ten whole-product exercises that assemble the foundations into applied AI systems: a doc Q&amp;A copilot, a coding assistant, a moderation pipeline, a search index, and a support agent, each broken and rebuilt under measured constraints.</p>
+                <Link href="/#builds" className="ui-button ui-button--primary landing-docs-cta">
+                  Browse applied AI builds
+                </Link>
               </section>
 
             </div>
