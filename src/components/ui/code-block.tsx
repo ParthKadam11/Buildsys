@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Check, Copy } from "lucide-react";
+import { SwapText } from "./swap-text";
 
 export default function CodeBlock({ code, label }: { code: string; label?: string }) {
   const [copied, setCopied] = useState(false);
@@ -33,10 +34,15 @@ export default function CodeBlock({ code, label }: { code: string; label?: strin
         <div className="ui-codeblock-head">
           <span>{label}</span>
           <button type="button" className="ui-codeblock-copy" onClick={copy} aria-label="Copy code">
-            <span key={copied ? "check" : "copy"} className="ui-codeblock-icon" aria-hidden="true">
-              {copied ? <Check size={13} /> : <Copy size={13} />}
+            <span className="t-icon-swap ui-codeblock-icon" data-state={copied ? "b" : "a"} aria-hidden="true">
+              <span className="t-icon" data-icon="a">
+                <Copy size={13} />
+              </span>
+              <span className="t-icon" data-icon="b">
+                <Check size={13} />
+              </span>
             </span>
-            {copied ? "Copied" : "Copy"}
+            <SwapText text={copied ? "Copied" : "Copy"} />
           </button>
         </div>
       ) : null}

@@ -1,4 +1,6 @@
-import { Plus } from "lucide-react";
+"use client";
+
+import { useId, useState } from "react";
 import { FAQS } from "./faqData";
 
 const faqSchema = {
@@ -10,6 +12,35 @@ const faqSchema = {
     acceptedAnswer: { "@type": "Answer", text: faq.a },
   })),
 };
+
+function FaqItem({ question, answer }: { question: string; answer: string }) {
+  const [open, setOpen] = useState(false);
+  const panelId = useId();
+
+  return (
+    <div className="landing-faq-item t-acc" data-open={open ? "true" : "false"}>
+      <button
+        type="button"
+        className="landing-faq-summary"
+        aria-expanded={open}
+        aria-controls={panelId}
+        onClick={() => setOpen((value) => !value)}
+      >
+        <span>{question}</span>
+        <span className="t-acc-chevron landing-faq-chevron" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M4 6L8 10L12 6" vectorEffect="non-scaling-stroke" />
+          </svg>
+        </span>
+      </button>
+      <div id={panelId} className="t-acc-panel landing-faq-panel" aria-hidden={!open}>
+        <div className="t-acc-panel-inner">
+          <p className="landing-faq-answer">{answer}</p>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export default function FaqSection() {
   return (
@@ -24,13 +55,7 @@ export default function FaqSection() {
 
           <div className="landing-faq-list">
             {FAQS.map((faq) => (
-              <details key={faq.q} className="landing-faq-item">
-                <summary className="landing-faq-summary">
-                  <span>{faq.q}</span>
-                  <Plus size={16} aria-hidden="true" className="landing-faq-icon" />
-                </summary>
-                <p className="landing-faq-answer">{faq.a}</p>
-              </details>
+              <FaqItem key={faq.q} question={faq.q} answer={faq.a} />
             ))}
           </div>
         </div>

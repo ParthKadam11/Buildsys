@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ArrowUp,
   Check,
@@ -11,6 +11,7 @@ import {
   Server,
   Terminal,
 } from "lucide-react";
+import { SwapText } from "../../components/ui/swap-text";
 const MCP_URL = "https://mcp.buildsys.xyz";
 
 // Coding-agent avatar images from icons.lobehub.com (@lobehub/icons-static-avatar),
@@ -22,9 +23,19 @@ const AGENTS = [
   { tone: "geminicli", label: "Gemini CLI", src: "/lobe-icons/geminicli.webp" },
 ] as const;
 
-function AgentMark({ tone, src, label }: { tone: string; src: string; label: string }) {
+function AgentMark({
+  tone,
+  src,
+  label,
+  onMouseEnter,
+}: {
+  tone: string;
+  src: string;
+  label: string;
+  onMouseEnter?: () => void;
+}) {
   return (
-    <span className="landing-mcp-agentmark" data-agent={tone} aria-hidden="true">
+    <span className="landing-mcp-agentmark t-avatar" data-agent={tone} aria-hidden="true" onMouseEnter={onMouseEnter}>
       {/* eslint-disable-next-line @next/next/no-img-element -- LobeHub avatar webp, fixed 24px display size */}
       <img src={src} alt={label} width={34} height={34} loading="lazy" decoding="async" />
     </span>
@@ -56,9 +67,41 @@ function TileHead({ step, title }: { step: string; title: string }) {
 
 export default function McpSection() {
   const sectionRef = useRef<HTMLElement>(null);
+  const agentRailRef = useRef<HTMLDivElement>(null);
   const [inView, setInView] = useState(false);
   const [copied, setCopied] = useState(false);
   const copiedTimer = useRef<number | null>(null);
+
+  const setAgentShifts = useCallback((activeIdx: number | null, phase: "in" | "out") => {
+    const root = agentRailRef.current;
+    if (!root) return;
+    const cs = getComputedStyle(root);
+    const num = (name: string, fallback: number) => {
+      const value = parseFloat(cs.getPropertyValue(name));
+      return Number.isFinite(value) ? value : fallback;
+    };
+    const ease = (name: string, fallback: string) => cs.getPropertyValue(name).trim() || fallback;
+
+    const lift = -num("--distance-micro", 4);
+    const falloff = 0.45;
+    const scale = 1.05;
+    const timing =
+      phase === "out"
+        ? ease("--ease-bounce-strong", "cubic-bezier(0.34, 3.85, 0.64, 1)")
+        : ease("--ease-smooth-out", "cubic-bezier(0.22, 1, 0.36, 1)");
+
+    root.querySelectorAll<HTMLElement>(".t-avatar").forEach((el, i) => {
+      el.style.transitionTimingFunction = timing;
+      if (activeIdx == null) {
+        el.style.setProperty("--shift", "0px");
+        el.style.setProperty("--scale-active", "1");
+        return;
+      }
+      const distance = Math.abs(i - activeIdx);
+      el.style.setProperty("--shift", `${(lift * Math.pow(falloff, distance)).toFixed(3)}px`);
+      el.style.setProperty("--scale-active", i === activeIdx ? String(scale) : "1");
+    });
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -124,14 +167,26 @@ export default function McpSection() {
           <article className="landing-mcp-tile" data-span="7" data-tone="connect" style={{ transitionDelay: "0ms" }}>
             <TileHead step="01" title="Connect to your agent" />
             <div
+              ref={agentRailRef}
               className="landing-mcp-agentrail"
               role="img"
               aria-label="Compatible with Claude Code, Codex, Cursor, and Gemini CLI"
+              onMouseLeave={() => setAgentShifts(null, "out")}
             >
-              {AGENTS.map((agent) => (
-                <AgentMark key={agent.tone} tone={agent.tone} src={agent.src} label={agent.label} />
+              {AGENTS.map((agent, index) => (
+                <AgentMark
+                  key={agent.tone}
+                  tone={agent.tone}
+                  src={agent.src}
+                  label={agent.label}
+                  onMouseEnter={() => setAgentShifts(index, "in")}
+                />
               ))}
-              <span className="landing-mcp-agentmore" aria-hidden="true">
+              <span
+                className="landing-mcp-agentmore t-avatar"
+                aria-hidden="true"
+                onMouseEnter={() => setAgentShifts(AGENTS.length, "in")}
+              >
                 <Plus size={16} />
               </span>
             </div>
@@ -145,10 +200,15 @@ export default function McpSection() {
                 title="Copy MCP link"
                 data-copied={copied || undefined}
               >
-                <span key={copied ? "check" : "copy"} className="landing-mcp-copyicon" aria-hidden="true">
-                  {copied ? <Check size={14} /> : <Copy size={14} />}
+                <span className="t-icon-swap landing-mcp-copyicon" data-state={copied ? "b" : "a"} aria-hidden="true">
+                  <span className="t-icon" data-icon="a">
+                    <Copy size={14} />
+                  </span>
+                  <span className="t-icon" data-icon="b">
+                    <Check size={14} />
+                  </span>
                 </span>
-                {copied ? "Copied" : "Copy"}
+                <SwapText text={copied ? "Copied" : "Copy"} />
               </button>
               <span className="landing-sr-only" role="status">
                 {copied ? "MCP link copied" : ""}

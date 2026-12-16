@@ -2,6 +2,9 @@
 
 import { useState } from "react";
 import { Database, Eye, Gauge, Hammer, Layers, Monitor } from "lucide-react";
+import { useSlidingPill } from "../../components/ui/sliding-pill";
+import { SubtleNumber } from "../../components/ui/subtle-number";
+import { SwapText } from "../../components/ui/swap-text";
 
 const FEATURES = [
   {
@@ -27,8 +30,11 @@ const SCENE_NODES = [
   { label: "Database", Icon: Database },
 ] as const;
 
+const formatPercent = (value: number) => `${value}%`;
+
 export default function LearnSection() {
   const [cacheOn, setCacheOn] = useState(true);
+  const { barRef, pillRef, setItemRef } = useSlidingPill(cacheOn ? 1 : 0, 2);
 
   return (
     <section id="learn" className="landing-learn" aria-labelledby="learn-title">
@@ -78,11 +84,15 @@ export default function LearnSection() {
                 </span>
               ))}
             </div>
-            <p key={cacheOn ? "on" : "off"} className="landing-learn-question">
-              {cacheOn ? "Most reads stop at the cache. The database only sees misses." : "Every request hits the database first."}
+            <p className="landing-learn-question">
+              <SwapText
+                text={cacheOn ? "Most reads stop at the cache. The database only sees misses." : "Every request hits the database first."}
+              />
             </p>
-            <div className="landing-learn-choices" role="group" aria-label="Cache">
+            <div className="landing-learn-choices" role="group" aria-label="Cache" ref={barRef}>
+              <span ref={pillRef} className="t-tabs-pill landing-learn-choice-pill" aria-hidden="true" />
               <button
+                ref={setItemRef(0)}
                 type="button"
                 className="landing-learn-choice"
                 data-selected={!cacheOn || undefined}
@@ -92,6 +102,7 @@ export default function LearnSection() {
                 Cache off
               </button>
               <button
+                ref={setItemRef(1)}
                 type="button"
                 className="landing-learn-choice"
                 data-selected={cacheOn || undefined}
@@ -106,7 +117,7 @@ export default function LearnSection() {
               <span className="landing-learn-meter-track" aria-hidden="true">
                 <span className="landing-learn-meter-fill" style={{ transform: `scaleX(${cacheOn ? 0.18 : 1})` }} />
               </span>
-              <span className="landing-learn-meter-value">{cacheOn ? "18%" : "100%"}</span>
+              <SubtleNumber className="landing-learn-meter-value" value={cacheOn ? 18 : 100} format={formatPercent} />
             </div>
           </div>
         </div>

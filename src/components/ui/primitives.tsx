@@ -10,9 +10,10 @@ import { Switch as BaseSwitch } from "@base-ui/react/switch";
 import { Tabs as BaseTabs } from "@base-ui/react/tabs";
 import { Tooltip as BaseTooltip } from "@base-ui/react/tooltip";
 import type * as React from "react";
-import { useId, type ButtonHTMLAttributes, type ComponentProps, type ReactNode } from "react";
+import { useId, useState, type ButtonHTMLAttributes, type ComponentProps, type ReactNode } from "react";
 import { Check, ChevronDown } from "lucide-react";
 import { clsx } from "clsx";
+import { useSlidingPill } from "./sliding-pill";
 
 export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";
 
@@ -316,14 +317,19 @@ export function SwitchField({
   onCheckedChange: (checked: boolean) => void;
   disabled?: boolean;
 }) {
+  const [armed, setArmed] = useState(false);
+
   return (
     <div className="ui-switch-row">
       <span>{label}</span>
       <BaseSwitch.Root
         checked={checked}
-        onCheckedChange={onCheckedChange}
+        onCheckedChange={(next) => {
+          setArmed(true);
+          onCheckedChange(next);
+        }}
         disabled={disabled}
-        className="ui-switch"
+        className={clsx("ui-switch", armed && "is-init")}
         aria-label={label}
       >
         <BaseSwitch.Thumb className="ui-switch-thumb" />
@@ -343,11 +349,16 @@ export function SegmentedControl<T extends string>({
   options: ReadonlyArray<{ label: string; value: T }>;
   onValueChange: (value: T) => void;
 }) {
+  const activeIndex = options.findIndex((option) => option.value === value);
+  const { barRef, pillRef, setItemRef } = useSlidingPill(activeIndex, options.length);
+
   return (
-    <div className="ui-segmented" role="group" aria-label={label}>
-      {options.map((option) => (
+    <div ref={barRef} className="ui-segmented" role="group" aria-label={label}>
+      <span ref={pillRef} className="t-tabs-pill ui-segmented-pill" aria-hidden="true" />
+      {options.map((option, index) => (
         <button
           key={option.value}
+          ref={setItemRef(index)}
           type="button"
           className="ui-segment-button"
           aria-pressed={value === option.value}
@@ -389,11 +400,29 @@ export function AccordionSection({
   children: ReactNode;
   defaultOpen?: boolean;
 }) {
+  const [open, setOpen] = useState(defaultOpen ?? false);
+  const panelId = useId();
+
   return (
-    <details className="ui-accordion" open={defaultOpen || undefined}>
-      <summary>{title}</summary>
-      <div className="ui-accordion-content">{children}</div>
-    </details>
+    <div className="ui-accordion t-acc" data-open={open ? "true" : "false"}>
+      <button
+        type="button"
+        className="ui-accordion-summary"
+        aria-expanded={open}
+        aria-controls={panelId}
+        onClick={() => setOpen((value) => !value)}
+      >
+        <span>{title}</span>
+        <span className="t-acc-chevron ui-accordion-chevron" aria-hidden="true">
+          <ChevronDown size={15} />
+        </span>
+      </button>
+      <div id={panelId} className="t-acc-panel" aria-hidden={!open} inert={!open || undefined}>
+        <div className="t-acc-panel-inner">
+          <div className="ui-accordion-content">{children}</div>
+        </div>
+      </div>
+    </div>
   );
 }
 

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { BrandMark } from "../../components/brand/BrandMark";
+import { SwapText } from "../../components/ui/swap-text";
 import { applyTheme, getServerThemeSnapshot, getThemeSnapshot, subscribeTheme } from "../../lib/theme";
 
 export default function Navbar() {
@@ -42,8 +43,7 @@ export default function Navbar() {
             className="landing-theme-toggle"
             onClick={toggleTheme}
           >
-            <span className="theme-label-light">Light</span>
-            <span className="theme-label-dark">Dark</span>
+            <SwapText text={theme === "light" ? "Dark" : "Light"} />
           </button>
         </nav>
         <Link href="/workspace" className="ui-button ui-button--primary landing-nav-cta">
