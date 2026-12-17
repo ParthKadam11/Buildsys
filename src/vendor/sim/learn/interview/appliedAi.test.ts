@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Engine } from '../../sim/engine';
 import type { Topology } from '../../sim/types';
+import { AI_COMPONENT_QUESTIONS } from './aiComponentLessons';
 import { AI_QUESTIONS, PRODUCT_QUESTIONS } from './appliedAi';
 import { doubleChargesAt } from './doubleCharges';
 import { oldReadsAt } from './oldReads';
@@ -96,7 +97,7 @@ function playQuestion(q: Question, seed: number): void {
 
 describe('applied AI learning path', () => {
   it('has unique ids and at least one step each', () => {
-    const all = [...AI_QUESTIONS, ...PRODUCT_QUESTIONS];
+    const all = [...AI_QUESTIONS, ...PRODUCT_QUESTIONS, ...AI_COMPONENT_QUESTIONS];
     const ids = all.map((q) => q.id);
     expect(new Set(ids).size).toBe(ids.length);
     for (const q of all) {
@@ -112,7 +113,7 @@ describe('applied AI learning path', () => {
 
   // The browser pins lessons to the workspace seed 42 (Workspace learnHost),
   // but 11 and 7 guard against threshold luck if that ever changes.
-  for (const q of [...AI_QUESTIONS, ...PRODUCT_QUESTIONS]) {
+  for (const q of [...AI_QUESTIONS, ...PRODUCT_QUESTIONS, ...AI_COMPONENT_QUESTIONS]) {
     for (const seed of [11, 42, 7]) {
       it(`ticks every step: ${q.id} ${q.name} [seed ${seed}]`, () => {
         playQuestion(q, seed);

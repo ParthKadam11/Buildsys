@@ -357,6 +357,14 @@ there is no canonical wiring to guess.
    rename, or align with the classic tour’s voice when the two paths
    sit side by side in the picker?
 
+## Component lessons (25 dedicated per-component lessons)
+
+Every AI component not already given its own focused lesson in `AI_QUESTIONS` now has a dedicated 2-step spoon-fed lesson in `AI_COMPONENT_QUESTIONS` (`src/vendor/sim/learn/interview/aiComponentLessons.ts`), surfaced under the **Component lessons** chapter in the Learn picker and verified end-to-end at seeds 11, 42, and 7:
+
+- **AI Inference (8):** `ai-c-finetune` (Fine-Tuning), `ai-c-batch` (Continuous Batcher), `ai-c-kvcache` (KV Cache Manager), `ai-c-specdecode` (Speculative Decoder), `ai-c-compress` (Prompt Compressor), `ai-c-modelrouter` (Model Router), `ai-c-kvrouter` (KV Router), `ai-c-semcache` (Semantic Cache).
+- **RAG Pipeline (7):** `ai-c-chunker` (Document Chunker), `ai-c-decomposer` (Query Decomposer), `ai-c-citation` (Citation Verifier), `ai-c-intent` (Intent Classifier), `ai-c-decay` (Recency Filter), `ai-c-guard` (Context Guard), `ai-c-ragtrace` (RAG Tracer).
+- **AI Training & RL (10):** `ai-c-env` (RL Environment), `ai-c-agent` (Agent / Policy), `ai-c-rewardmodel` (Reward Model), `ai-c-replay` (Replay Buffer), `ai-c-rltrainer` (RL Trainer), `ai-c-menv` (Multi-Agent Environment), `ai-c-venv` (Vectorized Environment), `ai-c-curriculum` (Curriculum Scheduler), `ai-c-selfplay` (Self-Play Arena), `ai-c-rewardshaper` (Reward Shaper).
+
 ## References (verified in research passes)
 
 Anthropic - Building Effective Agents; Contextual Retrieval; prompt

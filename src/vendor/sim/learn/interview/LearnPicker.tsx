@@ -49,11 +49,9 @@ export function LearnPicker({ open, onClose, onOpenQuestion }: LearnPickerProps)
   const { mounted, closing, unmount } = usePresence(open);
   const cardRef = useRef<HTMLDivElement | null>(null);
   const firstRef = useRef<HTMLButtonElement | null>(null);
-  // Buildsys patch: ONE ordered path (foundations, then the applied-AI
-  // chapter marked by `ai-` ids: mechanics first, then products) - no tabs
-  // to choose between. A beginner reads top to bottom; anyone can still
-  // open any row directly.
-  const firstProduct = QUESTIONS.findIndex((q) => q.id.startsWith('ai-'));
+  // Buildsys patch: ONE ordered path (foundations, then per-component
+  // lessons marked by `ai-c-`) - no tabs to choose between.
+  const firstComponent = QUESTIONS.findIndex((q) => q.id.startsWith('ai-c-'));
 
   useEffect(() => {
     if (!open) return;
@@ -107,7 +105,7 @@ export function LearnPicker({ open, onClose, onOpenQuestion }: LearnPickerProps)
               Learn system design
             </h2>
             <p className="ex-sub">
-              From the basics to harder ideas: foundations first, then applied AI. Any lesson can be opened.
+              From the basics to harder ideas: foundations first, then component lessons. Any lesson can be opened.
             </p>
             <p className="lp-progress">
               {done} of {QUESTIONS.length} done
@@ -142,10 +140,10 @@ export function LearnPicker({ open, onClose, onOpenQuestion }: LearnPickerProps)
                       <span className="lp-chapter-sub">How systems behave under load - slots, queues, caches, failures.</span>
                     </li>
                   )}
-                  {i === firstProduct && firstProduct > 0 && (
+                  {i === firstComponent && firstComponent > 0 && (
                     <li className="lp-chapter" aria-hidden="true">
-                      <span className="lp-chapter-title">Applied AI</span>
-                      <span className="lp-chapter-sub">Mechanics first - tokens, inference physics, gateways, retrieval, caching, measurement, agents - then whole products: doc Q&amp;A, coding assistants, moderation, search, support agents, photo sharing, chat, public APIs, data platforms.</span>
+                      <span className="lp-chapter-title">Component lessons</span>
+                      <span className="lp-chapter-sub">One focused, step-by-step lesson per AI component — inference serving, RAG pipeline, and RL training.</span>
                     </li>
                   )}
                 <li

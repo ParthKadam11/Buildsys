@@ -1,4 +1,4 @@
-import { AI_QUESTIONS, PRODUCT_QUESTIONS } from './appliedAi';
+import { AI_COMPONENT_QUESTIONS } from './aiComponentLessons';
 import { CHAT_APP } from './chatApp';
 import { HOTEL_RESERVATION } from './hotelReservation';
 import { MESSAGE_QUEUE } from './messageQueue';
@@ -36,8 +36,7 @@ export const QUESTIONS: readonly Question[] = [
   PAYMENT_SYSTEM,
   MESSAGE_QUEUE,
   HOTEL_RESERVATION,
-  ...AI_QUESTIONS,
-  ...PRODUCT_QUESTIONS,
+  ...AI_COMPONENT_QUESTIONS,
 ];
 
 export function questionById(id: string | null | undefined): Question | undefined {
