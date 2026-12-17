@@ -2107,6 +2107,183 @@ function ConfigFields({ schemaKey, config, onChange, kind }: { schemaKey: string
       </div>
     );
   }
+  if (kind === "batch") {
+    return (
+      <div className="inspector-fields">
+        {numField("maxBatchSize", "Max batch size", "reqs", 1, 512, 16, "Maximum requests grouped per GPU batch.")}
+        {numField("maxWaitMs", "Max wait", "ms", 0, 5000, 50, "Flush timer cap before releasing a partial batch.")}
+        {numField("minBatchSize", "Min batch size", "reqs", 1, 512, 1, "Minimum requests before early release.")}
+        {numField("formMs", "Form overhead", "ms", 0, 1000, 1, "Assumption - scheduler batch-formation overhead.")}
+        {queueField()}
+      </div>
+    );
+  }
+  if (kind === "kvcache") {
+    return (
+      <div className="inspector-fields">
+        {numField("poolGiB", "KV pool", "GiB", 1, 640, 60, "Total GPU memory allocated to paged KV blocks.")}
+        {numField("blockTokens", "Block size", "tok", 1, 256, 16, "Tokens per paged KV block (vLLM default 16).")}
+        <SelectField label="Eviction policy" value={str("evictionPolicy", "lru")} options={[{ label: "LRU", value: "lru" }, { label: "FIFO", value: "fifo" }]} onValueChange={(v) => onChange("evictionPolicy", v)} />
+        {numField("prefixResidencyTtlSec", "Prefix TTL", "s", 0, 86400, 300, "Prefix cache residency before expiry.")}
+        {numField("maxBlocks", "Max blocks", undefined, 0, 1000000, 0, "0 = derived from poolGiB and blockTokens.")}
+      </div>
+    );
+  }
+  if (kind === "specdecode") {
+    return (
+      <div className="inspector-fields">
+        {numField("draftTokensPerStep", "Draft tokens/step", "tok", 1, 16, 4, "Tokens proposed by the draft model per verify step.")}
+        {numField("acceptanceRatePct", "Acceptance rate", "%", 0, 100, 75, "Share of draft tokens accepted by the target model.")}
+        {numField("draftLatencyMs", "Draft latency", "ms", 0, 1000, 5, "Assumption - per-step draft forward pass.")}
+        {numField("targetLatencyMs", "Target verify", "ms", 0, 1000, 20, "Assumption - target model verification pass.")}
+        {numField("rollbackCostMs", "Rollback cost", "ms", 0, 1000, 2, "Assumption - KV rollback overhead on rejection.")}
+        {capacityFields(true)}
+        {queueField()}
+      </div>
+    );
+  }
+  if (kind === "compress") {
+    return (
+      <div className="inspector-fields">
+        {numField("compressionRatio", "Keep ratio", undefined, 0.05, 1, 0.5, "Fraction of prompt tokens retained after compression.")}
+        {numField("compressMsPerTok", "Compress time", "ms/tok", 0, 10, 0.005, "Assumption - compressor cost per input token.")}
+        {numField("minPromptTokens", "Min prompt", "tok", 0, 100000, 64, "Floor below which prompts are not compressed.")}
+        {capacityFields(true)}
+        {queueField()}
+      </div>
+    );
+  }
+  if (kind === "modelrouter") {
+    return (
+      <div className="inspector-fields">
+        {numField("easyThresholdPct", "Easy share", "%", 0, 100, 60, "Share of requests routed to the fast/cheap model.")}
+        {numField("easyModelLatencyMs", "Easy model", "ms", 0, 60000, 200, "Assumption - small model latency.")}
+        {numField("hardModelLatencyMs", "Hard model", "ms", 0, 60000, 900, "Assumption - frontier model latency.")}
+        <SelectField label="Route by" value={str("routeBy", "weight")} options={[{ label: "Weight", value: "weight" }, { label: "Difficulty roll", value: "difficultyRoll" }]} onValueChange={(v) => onChange("routeBy", v)} />
+        {capacityFields(true)}
+        {queueField()}
+      </div>
+    );
+  }
+  if (kind === "env") {
+    return (
+      <div className="inspector-fields">
+        {numField("stepMs", "Step time", "ms", 0, 10000, 5, "Assumption - simulator time per environment step.")}
+        {numField("maxEpisodeSteps", "Max episode steps", undefined, 1, 100000, 500, "Episode horizon before reset.")}
+        <SelectField label="Reset policy" value={str("resetPolicy", "auto")} options={[{ label: "Auto", value: "auto" }, { label: "Reject", value: "reject" }]} onValueChange={(v) => onChange("resetPolicy", v)} />
+        <SelectField label="Sparse reward" value={str("rewardSparse", "off")} options={[{ label: "Off (dense)", value: "off" }, { label: "On (terminal)", value: "on" }]} onValueChange={(v) => onChange("rewardSparse", v)} />
+        {numField("rewardMean", "Reward mean", undefined, -100, 100, 1)}
+        {numField("rewardStd", "Reward std", undefined, 0, 100, 0.5)}
+        {capacityFields(true)}
+        {queueField()}
+      </div>
+    );
+  }
+  if (kind === "agent") {
+    return (
+      <div className="inspector-fields">
+        {numField("policyMs", "Policy time", "ms", 0, 10000, 5, "Assumption - forward pass to pick an action.")}
+        {numField("explorationPct", "Exploration", "%", 0, 100, 10, "Epsilon-greedy exploration share.")}
+        <SelectField label="Action space" value={str("actionSpace", "discrete")} options={[{ label: "Discrete", value: "discrete" }, { label: "Continuous", value: "continuous" }]} onValueChange={(v) => onChange("actionSpace", v)} />
+        {numField("actionsN", "Actions", undefined, 1, 1000, 6)}
+        {capacityFields(true)}
+        {queueField()}
+      </div>
+    );
+  }
+  if (kind === "rewardmodel") {
+    return (
+      <div className="inspector-fields">
+        {numField("scoreMs", "Score time", "ms", 0, 10000, 2, "Assumption - reward model scoring latency.")}
+        <SelectField label="Pairwise mode" value={str("pairMode", "off")} options={[{ label: "Off (scalar)", value: "off" }, { label: "On (pairwise)", value: "on" }]} onValueChange={(v) => onChange("pairMode", v)} />
+        {numField("rewardBias", "Reward bias", undefined, -10, 10, 0, "Systematic additive bias in reward scores.")}
+        {capacityFields(true)}
+        {queueField()}
+      </div>
+    );
+  }
+  if (kind === "replay") {
+    return (
+      <div className="inspector-fields">
+        {numField("sampleBatchSize", "Sample batch", "items", 1, 4096, 32, "Transitions sampled per minibatch.")}
+        {numField("sampleMs", "Sample time", "ms", 0, 1000, 1, "Assumption - sampling overhead per minibatch.")}
+        {queueField()}
+      </div>
+    );
+  }
+  if (kind === "rltrainer") {
+    return (
+      <div className="inspector-fields">
+        {numField("gpuSlots", "GPU slots", undefined, 1, 64, 2, "Concurrent training slots.")}
+        {numField("batchSize", "Batch size", "samples", 1, 4096, 32)}
+        {numField("tokensPerSample", "Tokens/sample", "tok", 1, 100000, 512)}
+        {numField("epochsPerBatch", "Epochs/batch", undefined, 1, 32, 4, "PPO update epochs per minibatch.")}
+        {numField("tokPerSecPerGpu", "Throughput", "tok/s/GPU", 1, 1000000, 20000, "Assumption - measured per model/GPU.")}
+        {numField("pricePer1M", "Train price", "$/1M", 0, 1000, 0, "0 = unpriced.")}
+        {numField("checkpointEveryFrac", "Checkpoint every", "frac", 0.05, 1, 0.25)}
+      </div>
+    );
+  }
+  if (kind === "menv") {
+    return (
+      <div className="inspector-fields">
+        {numField("nAgents", "Agents", undefined, 1, 64, 2, "Agents sharing the environment.")}
+        {numField("stepMs", "Step time", "ms", 0, 10000, 5, "Assumption - environment step latency.")}
+        {numField("maxEpisodeSteps", "Max episode steps", undefined, 1, 100000, 500)}
+        <SelectField label="Reward mode" value={str("rewardMode", "shared")} options={[{ label: "Shared", value: "shared" }, { label: "Competitive", value: "competitive" }, { label: "Independent", value: "independent" }]} onValueChange={(v) => onChange("rewardMode", v)} />
+        <SelectField label="Step order" value={str("stepOrder", "simultaneous")} options={[{ label: "Simultaneous", value: "simultaneous" }, { label: "Round-robin", value: "roundRobin" }]} onValueChange={(v) => onChange("stepOrder", v)} />
+        {capacityFields(true)}
+        {queueField()}
+      </div>
+    );
+  }
+  if (kind === "venv") {
+    return (
+      <div className="inspector-fields">
+        {numField("nEnvs", "Parallel envs", undefined, 1, 256, 8, "Independent environment copies stepped together.")}
+        {numField("stepMs", "Step time", "ms", 0, 10000, 5, "Assumption - step latency.")}
+        {numField("maxEpisodeSteps", "Max episode steps", undefined, 1, 100000, 500)}
+        <SelectField label="Batch step" value={str("batchStep", "on")} options={[{ label: "On (parallel)", value: "on" }, { label: "Off (single)", value: "off" }]} onValueChange={(v) => onChange("batchStep", v)} />
+        {capacityFields(true)}
+        {queueField()}
+      </div>
+    );
+  }
+  if (kind === "curriculum") {
+    return (
+      <div className="inspector-fields">
+        {numField("startDifficultyPct", "Start difficulty", "%", 0, 100, 0)}
+        {numField("endDifficultyPct", "End difficulty", "%", 0, 100, 100)}
+        {numField("curriculumEpisodes", "Ramp episodes", undefined, 1, 1000000, 1000, "Episodes to ramp from start to end difficulty.")}
+      </div>
+    );
+  }
+  if (kind === "selfplay") {
+    return (
+      <div className="inspector-fields">
+        {numField("matchMs", "Match time", "ms", 0, 60000, 200, "Assumption - simulated match duration.")}
+        {numField("opponentPoolSize", "Opponent pool", undefined, 1, 100, 5)}
+        {numField("winReward", "Win reward", undefined, -10, 10, 1)}
+        {numField("drawReward", "Draw reward", undefined, -10, 10, 0)}
+        {numField("eloStart", "Start ELO", undefined, 100, 4000, 1500)}
+        {numField("winProbPct", "Win probability", "%", 0, 100, 50, "Assumption - win rate against pool.")}
+        {capacityFields(true)}
+        {queueField()}
+      </div>
+    );
+  }
+  if (kind === "rewardshaper") {
+    return (
+      <div className="inspector-fields">
+        <SelectField label="Shaping mode" value={str("shapingMode", "potential")} options={[{ label: "Off", value: "off" }, { label: "Potential-based", value: "potential" }, { label: "Count-based", value: "countBased" }]} onValueChange={(v) => onChange("shapingMode", v)} />
+        {numField("potentialScale", "Potential scale", undefined, 0, 100, 1, "Multiplier on Φ(s') − Φ(s).")}
+        {numField("stepPenalty", "Step penalty", undefined, 0, 10, 0.01, "Per-step cost to discourage stalling.")}
+        {numField("sparseReward", "Sparse reward", undefined, -100, 100, 1)}
+        {capacityFields(true)}
+        {queueField()}
+      </div>
+    );
+  }
   if (kind === "chunker") {
     return (
       <div className="inspector-fields">

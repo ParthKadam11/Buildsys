@@ -288,6 +288,7 @@ export function buildTopology(document: WorkspaceDocument, options: TopologyOpti
     if (kind === "apigateway") {
       if (typeof cfg.rateLimitRps === "number" && cfg.rateLimitRps >= 0) config.rateLimitRps = cfg.rateLimitRps;
       if (typeof cfg.burst === "number" && cfg.burst >= 0) config.burst = Math.round(cfg.burst);
+      if (typeof cfg.authFailRatePct === "number") config.authFailRate = clamp01(cfg.authFailRatePct / 100);
       if (typeof cfg.budgetUsdPerWindow === "number") config.budgetUsdPerWindow = cfg.budgetUsdPerWindow;
       if (typeof cfg.budgetWindowSec === "number") config.budgetWindowSec = cfg.budgetWindowSec;
       if (typeof cfg.flushIntervalSec === "number") config.flushIntervalSec = cfg.flushIntervalSec;
@@ -428,6 +429,148 @@ export function buildTopology(document: WorkspaceDocument, options: TopologyOpti
       if (typeof cfg.judgePricePer1M === "number" && cfg.judgePricePer1M >= 0) config.judgePricePer1M = cfg.judgePricePer1M;
       if (cfg.evalMode === "inline" || cfg.evalMode === "deferred") config.evalMode = cfg.evalMode;
       if (typeof cfg.driftScore === "number") config.driftScore = cfg.driftScore;
+    }
+
+    /* Buildsys wave-3: inference */
+    if (kind === "batch") {
+      if (typeof cfg.maxBatchSize === "number" && cfg.maxBatchSize >= 1) config.maxBatchSize = Math.round(cfg.maxBatchSize);
+      if (typeof cfg.maxWaitMs === "number" && cfg.maxWaitMs >= 0) config.maxWaitMs = cfg.maxWaitMs;
+      if (typeof cfg.minBatchSize === "number" && cfg.minBatchSize >= 1) config.minBatchSize = Math.round(cfg.minBatchSize);
+      if (typeof cfg.formMs === "number" && cfg.formMs >= 0) config.formMs = cfg.formMs;
+    }
+    if (kind === "kvcache") {
+      if (typeof cfg.poolGiB === "number" && cfg.poolGiB > 0) config.poolGiB = cfg.poolGiB;
+      if (typeof cfg.blockTokens === "number" && cfg.blockTokens >= 1) config.blockTokens = Math.round(cfg.blockTokens);
+      if (cfg.evictionPolicy === "lru" || cfg.evictionPolicy === "fifo") config.evictionPolicy = cfg.evictionPolicy;
+      if (typeof cfg.prefixResidencyTtlSec === "number" && cfg.prefixResidencyTtlSec >= 0) config.prefixResidencyTtlSec = cfg.prefixResidencyTtlSec;
+      if (typeof cfg.maxBlocks === "number" && cfg.maxBlocks >= 0) config.maxBlocks = Math.round(cfg.maxBlocks);
+    }
+    if (kind === "specdecode") {
+      if (typeof cfg.draftTokensPerStep === "number" && cfg.draftTokensPerStep >= 1) config.draftTokensPerStep = Math.round(cfg.draftTokensPerStep);
+      if (typeof cfg.acceptanceRatePct === "number") config.acceptanceRatePct = Math.max(0, Math.min(100, cfg.acceptanceRatePct));
+      if (typeof cfg.draftLatencyMs === "number" && cfg.draftLatencyMs >= 0) config.draftLatencyMs = cfg.draftLatencyMs;
+      if (typeof cfg.targetLatencyMs === "number" && cfg.targetLatencyMs >= 0) config.targetLatencyMs = cfg.targetLatencyMs;
+      if (typeof cfg.rollbackCostMs === "number" && cfg.rollbackCostMs >= 0) config.rollbackCostMs = cfg.rollbackCostMs;
+    }
+    if (kind === "compress") {
+      if (typeof cfg.compressionRatio === "number" && cfg.compressionRatio > 0 && cfg.compressionRatio <= 1) config.compressionRatio = cfg.compressionRatio;
+      if (typeof cfg.compressMsPerTok === "number" && cfg.compressMsPerTok >= 0) config.compressMsPerTok = cfg.compressMsPerTok;
+      if (typeof cfg.minPromptTokens === "number" && cfg.minPromptTokens >= 0) config.minPromptTokens = Math.round(cfg.minPromptTokens);
+    }
+    if (kind === "modelrouter") {
+      if (typeof cfg.easyThresholdPct === "number") config.easyThresholdPct = Math.max(0, Math.min(100, cfg.easyThresholdPct));
+      if (typeof cfg.easyModelLatencyMs === "number" && cfg.easyModelLatencyMs >= 0) config.easyModelLatencyMs = cfg.easyModelLatencyMs;
+      if (typeof cfg.hardModelLatencyMs === "number" && cfg.hardModelLatencyMs >= 0) config.hardModelLatencyMs = cfg.hardModelLatencyMs;
+      if (cfg.routeBy === "weight" || cfg.routeBy === "difficultyRoll") config.routeBy = cfg.routeBy;
+    }
+
+    /* Buildsys wave-3: RL */
+    if (kind === "env") {
+      if (typeof cfg.stepMs === "number" && cfg.stepMs >= 0) config.stepMs = cfg.stepMs;
+      if (typeof cfg.maxEpisodeSteps === "number" && cfg.maxEpisodeSteps >= 1) config.maxEpisodeSteps = Math.round(cfg.maxEpisodeSteps);
+      if (cfg.resetPolicy === "auto" || cfg.resetPolicy === "reject") config.resetPolicy = cfg.resetPolicy;
+      if (cfg.rewardSparse === "on" || cfg.rewardSparse === "off") config.rewardSparse = cfg.rewardSparse;
+      if (typeof cfg.rewardMean === "number") config.rewardMean = cfg.rewardMean;
+      if (typeof cfg.rewardStd === "number" && cfg.rewardStd >= 0) config.rewardStd = cfg.rewardStd;
+    }
+    if (kind === "agent") {
+      if (typeof cfg.policyMs === "number" && cfg.policyMs >= 0) config.policyMs = cfg.policyMs;
+      if (typeof cfg.explorationPct === "number") config.explorationPct = Math.max(0, Math.min(100, cfg.explorationPct));
+      if (cfg.actionSpace === "discrete" || cfg.actionSpace === "continuous") config.actionSpace = cfg.actionSpace;
+      if (typeof cfg.actionsN === "number" && cfg.actionsN >= 1) config.actionsN = Math.round(cfg.actionsN);
+    }
+    if (kind === "rewardmodel") {
+      if (typeof cfg.scoreMs === "number" && cfg.scoreMs >= 0) config.scoreMs = cfg.scoreMs;
+      if (cfg.pairMode === "on" || cfg.pairMode === "off") config.pairMode = cfg.pairMode;
+      if (typeof cfg.rewardBias === "number") config.rewardBias = cfg.rewardBias;
+    }
+    if (kind === "replay") {
+      const batchSz = typeof cfg.sampleBatchSize === "number" ? cfg.sampleBatchSize : typeof cfg.batchSize === "number" ? cfg.batchSize : undefined;
+      if (batchSz !== undefined && batchSz >= 1) config.sampleBatchSize = Math.round(batchSz);
+      if (typeof cfg.sampleMs === "number" && cfg.sampleMs >= 0) config.sampleMs = cfg.sampleMs;
+    }
+    if (kind === "rltrainer") {
+      if (typeof cfg.gpuSlots === "number" && cfg.gpuSlots >= 1) {
+        config.gpuSlots = Math.round(cfg.gpuSlots);
+        config.capacity = Math.round(cfg.gpuSlots);
+      }
+      if (typeof cfg.batchSize === "number" && cfg.batchSize >= 1) config.batchSize = Math.round(cfg.batchSize);
+      if (typeof cfg.tokensPerSample === "number" && cfg.tokensPerSample >= 1) config.tokensPerSample = Math.round(cfg.tokensPerSample);
+      if (typeof cfg.epochsPerBatch === "number" && cfg.epochsPerBatch >= 1) config.epochsPerBatch = Math.round(cfg.epochsPerBatch);
+      if (typeof cfg.tokPerSecPerGpu === "number" && cfg.tokPerSecPerGpu > 0) config.tokPerSecPerGpu = cfg.tokPerSecPerGpu;
+      if (typeof cfg.pricePer1M === "number" && cfg.pricePer1M >= 0) config.pricePer1M = cfg.pricePer1M;
+      if (typeof cfg.checkpointEveryFrac === "number" && cfg.checkpointEveryFrac > 0 && cfg.checkpointEveryFrac <= 1) config.checkpointEveryFrac = cfg.checkpointEveryFrac;
+      if (typeof cfg.inferencePremiumPct === "number" && cfg.inferencePremiumPct >= 0) config.inferencePremiumPct = cfg.inferencePremiumPct;
+    }
+    if (kind === "menv") {
+      if (typeof cfg.nAgents === "number" && cfg.nAgents >= 1) config.nAgents = Math.round(cfg.nAgents);
+      if (typeof cfg.stepMs === "number" && cfg.stepMs >= 0) config.stepMs = cfg.stepMs;
+      if (typeof cfg.maxEpisodeSteps === "number" && cfg.maxEpisodeSteps >= 1) config.maxEpisodeSteps = Math.round(cfg.maxEpisodeSteps);
+      if (cfg.rewardMode === "shared" || cfg.rewardMode === "competitive" || cfg.rewardMode === "independent") config.rewardMode = cfg.rewardMode;
+      if (cfg.stepOrder === "simultaneous" || cfg.stepOrder === "roundRobin") config.stepOrder = cfg.stepOrder;
+    }
+    if (kind === "venv") {
+      if (typeof cfg.nEnvs === "number" && cfg.nEnvs >= 1) config.nEnvs = Math.round(cfg.nEnvs);
+      if (typeof cfg.stepMs === "number" && cfg.stepMs >= 0) config.stepMs = cfg.stepMs;
+      if (typeof cfg.maxEpisodeSteps === "number" && cfg.maxEpisodeSteps >= 1) config.maxEpisodeSteps = Math.round(cfg.maxEpisodeSteps);
+      if (cfg.batchStep === "on" || cfg.batchStep === "off") config.batchStep = cfg.batchStep;
+    }
+    if (kind === "curriculum") {
+      if (typeof cfg.startDifficultyPct === "number") config.startDifficultyPct = Math.max(0, Math.min(100, cfg.startDifficultyPct));
+      if (typeof cfg.endDifficultyPct === "number") config.endDifficultyPct = Math.max(0, Math.min(100, cfg.endDifficultyPct));
+      if (typeof cfg.curriculumEpisodes === "number" && cfg.curriculumEpisodes >= 1) config.curriculumEpisodes = Math.round(cfg.curriculumEpisodes);
+    }
+    if (kind === "selfplay") {
+      if (typeof cfg.matchMs === "number" && cfg.matchMs >= 0) config.matchMs = cfg.matchMs;
+      if (typeof cfg.opponentPoolSize === "number" && cfg.opponentPoolSize >= 1) config.opponentPoolSize = Math.round(cfg.opponentPoolSize);
+      if (typeof cfg.winReward === "number") config.winReward = cfg.winReward;
+      if (typeof cfg.drawReward === "number") config.drawReward = cfg.drawReward;
+      if (typeof cfg.eloStart === "number") config.eloStart = cfg.eloStart;
+      if (typeof cfg.winProbPct === "number") config.winProbPct = Math.max(0, Math.min(100, cfg.winProbPct));
+    }
+    if (kind === "rewardshaper") {
+      if (cfg.shapingMode === "off" || cfg.shapingMode === "potential" || cfg.shapingMode === "countBased") config.shapingMode = cfg.shapingMode;
+      if (typeof cfg.potentialScale === "number") config.potentialScale = cfg.potentialScale;
+      if (typeof cfg.stepPenalty === "number") config.stepPenalty = cfg.stepPenalty;
+      if (typeof cfg.sparseReward === "number") config.sparseReward = cfg.sparseReward;
+    }
+
+    /* Buildsys wave-4: RAG pipeline */
+    if (kind === "chunker") {
+      if (typeof cfg.chunkSize === "number" && cfg.chunkSize >= 1) config.chunkSize = Math.round(cfg.chunkSize);
+      if (typeof cfg.overlapPct === "number") config.overlapPct = Math.max(0, Math.min(99, cfg.overlapPct));
+      if (typeof cfg.fanoutCount === "number" && cfg.fanoutCount >= 1) config.fanoutCount = Math.round(cfg.fanoutCount);
+    }
+    if (kind === "decomposer") {
+      if (typeof cfg.maxSubQueries === "number" && cfg.maxSubQueries >= 1) config.maxSubQueries = Math.round(cfg.maxSubQueries);
+      if (typeof cfg.decompositionLatencyMs === "number" && cfg.decompositionLatencyMs >= 0) config.decompositionLatencyMs = cfg.decompositionLatencyMs;
+    }
+    if (kind === "citation") {
+      if (typeof cfg.verificationLatencyMs === "number" && cfg.verificationLatencyMs >= 0) config.verificationLatencyMs = cfg.verificationLatencyMs;
+      if (typeof cfg.groundingThresholdPct === "number") config.groundingThresholdPct = Math.max(0, Math.min(100, cfg.groundingThresholdPct));
+      if (typeof cfg.strictMode === "boolean" || typeof cfg.strictMode === "number") config.strictMode = Boolean(cfg.strictMode);
+    }
+    if (kind === "intent") {
+      if (typeof cfg.classificationLatencyMs === "number" && cfg.classificationLatencyMs >= 0) config.classificationLatencyMs = cfg.classificationLatencyMs;
+      if (typeof cfg.retrievalSharePct === "number") config.retrievalSharePct = Math.max(0, Math.min(100, cfg.retrievalSharePct));
+      if (typeof cfg.generalSharePct === "number") config.generalSharePct = Math.max(0, Math.min(100, cfg.generalSharePct));
+      if (typeof cfg.calcSharePct === "number") config.calcSharePct = Math.max(0, Math.min(100, cfg.calcSharePct));
+    }
+    if (kind === "decay") {
+      if (typeof cfg.ttlSec === "number" && cfg.ttlSec >= 0) config.ttlSec = cfg.ttlSec;
+      if (typeof cfg.decayRatePct === "number") config.decayRatePct = Math.max(0, Math.min(100, cfg.decayRatePct));
+    }
+    if (kind === "guard") {
+      if (typeof cfg.contextLimit === "number" && cfg.contextLimit >= 1) config.contextLimit = Math.round(cfg.contextLimit);
+      if (typeof cfg.reserveForOutput === "number" && cfg.reserveForOutput >= 0) config.reserveForOutput = Math.round(cfg.reserveForOutput);
+      if (typeof cfg.truncateOldest === "boolean" || typeof cfg.truncateOldest === "number") config.truncateOldest = Boolean(cfg.truncateOldest);
+    }
+    if (kind === "ragtrace") {
+      if (typeof cfg.traceEmbedding === "boolean" || typeof cfg.traceEmbedding === "number") config.traceEmbedding = Boolean(cfg.traceEmbedding);
+      if (typeof cfg.traceRetrieve === "boolean" || typeof cfg.traceRetrieve === "number") config.traceRetrieve = Boolean(cfg.traceRetrieve);
+      if (typeof cfg.traceRerank === "boolean" || typeof cfg.traceRerank === "number") config.traceRerank = Boolean(cfg.traceRerank);
+      if (typeof cfg.traceGenerate === "boolean" || typeof cfg.traceGenerate === "number") config.traceGenerate = Boolean(cfg.traceGenerate);
+      if (typeof cfg.overheadMsPerStage === "number" && cfg.overheadMsPerStage >= 0) config.overheadMsPerStage = cfg.overheadMsPerStage;
     }
 
     if (kind === "client") {
