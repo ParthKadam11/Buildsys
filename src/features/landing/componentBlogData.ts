@@ -328,9 +328,24 @@ const TYPE_RESOURCES: Record<string, GuideResource[]> = {
     r("ColBERT on GitHub", "https://github.com/stanford-futuredata/ColBERT", "github.com"),
   ],
   agent: [
+    r("Gymnasium Documentation", "https://gymnasium.farama.org/", "gymnasium.farama.org"),
+    r("Stable Baselines3", "https://stable-baselines3.readthedocs.io/en/master/", "stable-baselines3.readthedocs.io"),
+    r("Spinning Up in Deep RL (OpenAI)", "https://spinningup.openai.com/en/latest/", "spinningup.openai.com"),
+  ],
+  orchestrator: [
     r("LangGraph Documentation", "https://langchain-ai.github.io/langgraph/", "langchain-ai.github.io"),
     r("OpenAI Agents SDK (Python)", "https://openai.github.io/openai-agents-python/", "openai.github.io"),
     r("Building Effective Agents (Anthropic)", "https://docs.anthropic.com/en/docs/agents-and-tools/agent-cookbook", "docs.anthropic.com"),
+  ],
+  "semantic-cache": [
+    r("RedisVL Semantic Cache", "https://docs.redisvl.com/en/latest/user_guide/llmcache.html", "docs.redisvl.com"),
+    r("GPTCache on GitHub", "https://github.com/zilliztech/GPTCache", "github.com"),
+    r("Redis Documentation", "https://redis.io/docs/latest/", "redis.io"),
+  ],
+  "replay-buffer": [
+    r("Stable Baselines3 Buffers", "https://stable-baselines3.readthedocs.io/en/master/common/buffers.html", "stable-baselines3.readthedocs.io"),
+    r("TorchRL Replay Buffers", "https://pytorch.org/rl/stable/reference/data.html", "pytorch.org"),
+    r("Spinning Up: Experience Replay", "https://spinningup.openai.com/en/latest/", "spinningup.openai.com"),
   ],
   guardrails: [
     r("NeMo Guardrails on GitHub", "https://github.com/NVIDIA/NeMo-Guardrails", "github.com"),

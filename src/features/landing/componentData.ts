@@ -1,9 +1,11 @@
+import type { ComponentDefinition } from "../../lib/domain";
 import { componentRegistry } from "../../lib/registry";
 
 export interface ComponentEntry {
   slug: string;
   name: string;
   description: string;
+  learning: ComponentDefinition["learning"];
 }
 
 export interface ComponentCategory {
@@ -14,7 +16,7 @@ export interface ComponentCategory {
 const byCategory = new Map<string, ComponentEntry[]>();
 for (const entry of componentRegistry) {
   const list = byCategory.get(entry.category) ?? [];
-  list.push({ slug: entry.type, name: entry.name, description: entry.description });
+  list.push({ slug: entry.type, name: entry.name, description: entry.description, learning: entry.learning });
   byCategory.set(entry.category, list);
 }
 
@@ -36,13 +38,21 @@ export function categoryOf(slug: string): string | undefined {
 }
 
 const AI_CATEGORY_NAMES = new Set(["RAG Pipeline", "AI Safety & Evals", "AI Inference", "AI Training & RL"]);
+const AI_COMPONENT_SLUGS = new Set(["semantic-cache", "replay-buffer"]);
 
 export type FlatComponent = ComponentEntry & { category: string };
 
-export const FOUNDATION_COMPONENTS: FlatComponent[] = COMPONENT_CATEGORIES.filter(
-  (category) => !AI_CATEGORY_NAMES.has(category.name),
-).flatMap((category) => category.entries.map((entry) => ({ ...entry, category: category.name })));
+const isAiComponent = (category: string, slug: string) =>
+  AI_CATEGORY_NAMES.has(category) || AI_COMPONENT_SLUGS.has(slug);
 
-export const AI_COMPONENTS: FlatComponent[] = COMPONENT_CATEGORIES.filter((category) =>
-  AI_CATEGORY_NAMES.has(category.name),
-).flatMap((category) => category.entries.map((entry) => ({ ...entry, category: category.name })));
+export const FOUNDATION_COMPONENTS: FlatComponent[] = COMPONENT_CATEGORIES.flatMap((category) =>
+  category.entries
+    .filter((entry) => !isAiComponent(category.name, entry.slug))
+    .map((entry) => ({ ...entry, category: category.name })),
+);
+
+export const AI_COMPONENTS: FlatComponent[] = COMPONENT_CATEGORIES.flatMap((category) =>
+  category.entries
+    .filter((entry) => isAiComponent(category.name, entry.slug))
+    .map((entry) => ({ ...entry, category: category.name })),
+);

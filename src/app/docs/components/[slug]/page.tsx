@@ -6,7 +6,7 @@ import Navbar from "../../../../features/landing/Navbar";
 import Footer from "../../../../features/landing/Footer";
 import DocsSidebar from "../../../../features/landing/DocsSidebar";
 import { COMPONENT_CATEGORIES, findComponent } from "../../../../features/landing/componentData";
-import { getCategoryGuide, getComponentResources } from "../../../../features/landing/componentBlogData";
+import { getComponentResources } from "../../../../features/landing/componentBlogData";
 import { CONTENT_UPDATED, formatUpdatedDate } from "../../../../lib/site";
 import { OG_IMAGE } from "../../../../lib/seo";
 import "../../../../features/landing/landing.css";
@@ -52,7 +52,7 @@ async function ComponentArticle({ params }: { params: Promise<{ slug: string }> 
 
   if (!component) notFound();
 
-  const guide = getCategoryGuide(component.category, component.name);
+  const { learning } = component;
   const resources = getComponentResources(slug, component.category);
 
   const articleSchema = {
@@ -97,32 +97,49 @@ async function ComponentArticle({ params }: { params: Promise<{ slug: string }> 
         <aside className="landing-blog-answer" aria-label="Quick answer">
           <p className="landing-blog-answer-label">Quick answer</p>
           <p className="landing-blog-answer-text">
-            {component.description} In Buildsys it sits in the {component.category} layer, where you wire it into a design and measure what
-            it does under load.
+            {learning.what} {learning.why}
           </p>
         </aside>
 
         <div className="landing-blog-body">
-          <h2>What does {component.name} do?</h2>
-          <p>{guide.overview}</p>
-          <p>
-            In a Buildsys design, {component.name} sits in the {component.category} layer: wire it between its neighbours, tune its knobs
-            in the inspector, then break it on purpose and watch what the measurement says.
-          </p>
+          <h2>How does {component.name} work?</h2>
+          <p>{learning.behavior}</p>
+          <p>{learning.performance}</p>
 
           <h2>When should you use {component.name}?</h2>
           <ul>
-            {guide.when.map((item) => (
+            {learning.useCases.map((item) => (
               <li key={item}>{item}</li>
+            ))}
+          </ul>
+
+          <h2>Tradeoffs</h2>
+          <ul>
+            {learning.pros.map((item) => (
+              <li key={`pro-${item}`}>Strength: {item}</li>
+            ))}
+            {learning.cons.map((item) => (
+              <li key={`con-${item}`}>Tradeoff: {item}</li>
             ))}
           </ul>
 
           <h2>What should you watch out for?</h2>
           <ul>
-            {guide.watch.map((item) => (
+            {learning.failureScenarios.map((item) => (
               <li key={item}>{item}</li>
             ))}
           </ul>
+
+          {learning.realExamples.length > 0 && (
+            <>
+              <h2>Real-world examples</h2>
+              <ul>
+                {learning.realExamples.map((item) => (
+                  <li key={item}>{item}</li>
+                ))}
+              </ul>
+            </>
+          )}
 
           <h2>Where can you learn more about {component.name}?</h2>
           <ul className="landing-blog-resources">
