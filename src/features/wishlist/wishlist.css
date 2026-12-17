@@ -10,7 +10,7 @@
   flex: 1 0 auto;
   display: grid;
   place-items: center;
-  padding: clamp(5rem, 12vh, 8rem) var(--space-6, 1.5rem) clamp(4rem, 10vh, 6rem);
+  padding: clamp(5rem, 12svh, 8rem) var(--space-6, 1.5rem) clamp(4rem, 10svh, 6rem);
 }
 
 .wishlist-card {
@@ -94,8 +94,10 @@
   opacity: 0.75;
 }
 
-.wishlist-input:hover {
-  border-color: var(--color-control-boundary);
+@media (hover: hover) and (pointer: fine) {
+  .wishlist-input:hover {
+    border-color: var(--color-control-boundary);
+  }
 }
 
 .wishlist-input:focus-visible {
@@ -114,11 +116,25 @@
   justify-content: center;
 }
 
+.wishlist-status {
+  display: grid;
+}
+
+.wishlist-status > * {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+
+.wishlist-footnote[data-hidden] {
+  visibility: hidden;
+}
+
 .wishlist-error {
   margin: 0;
   font-size: var(--text-ui);
   line-height: 1.45;
   color: var(--color-danger);
+  overflow-wrap: anywhere;
 }
 
 .wishlist-footnote {
@@ -162,6 +178,7 @@
 .wishlist-success-email {
   font-family: var(--font-mono, ui-monospace, monospace);
   color: var(--color-text-primary);
+  overflow-wrap: anywhere;
 }
 
 .wishlist-success-actions {
@@ -171,12 +188,39 @@
   padding-top: 0.25rem;
 }
 
+/* iOS zooms into inputs under 16px; touch targets grow to 44px. */
+@media (pointer: coarse) {
+  .wishlist-input {
+    font-size: 1rem;
+  }
+
+  .wishlist-input,
+  .wishlist-submit,
+  .wishlist-success-actions .ui-button {
+    min-height: 2.75rem;
+  }
+}
+
 @media (max-width: 640px) {
+  /* Safe-area insets are physical, so they pair with physical sides. */
+  .wishlist-main {
+    padding-top: calc(var(--space-6, 1.5rem) + env(safe-area-inset-top, 0px));
+    padding-bottom: calc(var(--space-6, 1.5rem) + env(safe-area-inset-bottom, 0px));
+    padding-left: calc(var(--space-4, 1rem) + env(safe-area-inset-left, 0px));
+    padding-right: calc(var(--space-4, 1rem) + env(safe-area-inset-right, 0px));
+  }
+
   .wishlist-card {
-    padding: 1.5rem;
+    padding: 1.5rem 1.25rem;
   }
 
   .wishlist-input {
+    min-height: 2.75rem;
     font-size: 1rem;
+  }
+
+  .wishlist-submit,
+  .wishlist-success-actions .ui-button {
+    min-height: 2.75rem;
   }
 }

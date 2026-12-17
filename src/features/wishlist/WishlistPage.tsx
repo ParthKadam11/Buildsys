@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowRight, CheckCircle2, Loader2 } from "lucide-react";
 
 type SubmitState =
@@ -12,6 +12,7 @@ type SubmitState =
 export default function WishlistPage() {
   const [email, setEmail] = useState("");
   const [state, setState] = useState<SubmitState>({ kind: "idle" });
+  const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -27,6 +28,7 @@ export default function WishlistPage() {
     const trimmed = email.trim();
     if (!trimmed) {
       setState({ kind: "error", message: "Enter your email address." });
+      inputRef.current?.focus();
       return;
     }
 
@@ -112,11 +114,13 @@ export default function WishlistPage() {
                   Work or personal email
                 </label>
                 <input
+                  ref={inputRef}
                   id="wishlist-email"
                   name="email"
                   type="email"
                   autoComplete="email"
                   inputMode="email"
+                  enterKeyHint="send"
                   required
                   placeholder="you@company.com"
                   className="wishlist-input"
@@ -130,12 +134,6 @@ export default function WishlistPage() {
                   }}
                 />
               </div>
-
-              {hasError ? (
-                <p id="wishlist-email-error" className="wishlist-error" role="alert">
-                  {state.message}
-                </p>
-              ) : null}
 
               <button
                 type="submit"
@@ -155,9 +153,16 @@ export default function WishlistPage() {
                 )}
               </button>
 
-              <p id="wishlist-email-note" className="wishlist-footnote">
-                One email when your access is ready. No spam, unsubscribe anytime.
-              </p>
+              {/* Note and error share one cell so an error never pushes the layout;
+                  the alert region stays mounted so its text change is announced. */}
+              <div className="wishlist-status">
+                <p id="wishlist-email-note" className="wishlist-footnote" data-hidden={hasError || undefined}>
+                  One email when your access is ready. No spam, unsubscribe anytime.
+                </p>
+                <p id="wishlist-email-error" className="wishlist-error" role="alert">
+                  {hasError ? state.message : null}
+                </p>
+              </div>
             </form>
           )}
         </section>
