@@ -34,6 +34,7 @@ export default function Navbar() {
         </Link>
         <nav aria-label="Page sections">
           <Link href="/#library">Library</Link>
+          <Link href="/#mcp">MCP</Link>
           <button
             type="button"
             aria-pressed={theme === "light"}

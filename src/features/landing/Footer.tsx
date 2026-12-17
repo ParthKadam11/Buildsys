@@ -52,12 +52,6 @@ export default function Footer() {
               </ul>
             </nav>
           ))}
-
-          <div className="landing-footer-col">
-            <h3 className="landing-footer-col-title">Connect</h3>
-            <p className="landing-footer-endpoint-label">MCP endpoint</p>
-            <p className="landing-footer-endpoint">mcp.buildsys.xyz</p>
-          </div>
         </div>
 
         <div className="landing-footer-bottom">

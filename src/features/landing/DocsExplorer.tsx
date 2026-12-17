@@ -92,7 +92,7 @@ export default function DocsExplorer() {
                 <section className="landing-docs-section">
                   <h2>MCP server</h2>
                   <p>Connect an MCP host once, then describe the system you want in plain words. Use the hosted endpoint in your host configuration.</p>
-                  <CodeBlock code="https://mcp.buildsys.xyz" label="MCP endpoint" />
+                  <CodeBlock code="Hosted MCP endpoint opens at launch" label="MCP endpoint" />
                   <ol className="landing-docs-tools">
                     {MCP_TOOLS.map((tool) => (
                       <li key={tool.name} className="landing-docs-toolrow">

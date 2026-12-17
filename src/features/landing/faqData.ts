@@ -13,7 +13,7 @@ export const FAQS = [
   },
   {
     q: "Can my AI agent use Buildsys?",
-    a: "Yes. The MCP server lets hosts such as Claude Code, Cursor, and OpenCode list components, compose designs, validate them, and run simulations with the same engine. Connect your host to mcp.buildsys.xyz.",
+    a: "Yes. The MCP server lets hosts such as Claude Code, Cursor, and OpenCode list components, compose designs, validate them, and run simulations with the same engine. Hosted MCP access opens at launch.",
   },
   {
     q: "What does the simulation measure?",
