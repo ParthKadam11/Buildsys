@@ -18,6 +18,8 @@ services:
     restart: unless-stopped
     environment:
       NODE_ENV: production
+      # Pre-launch: /workspace redirects to /wishlist. Remove at launch.
+      BUILDSYS_PRELAUNCH: "1"
     # Loopback-only bind; raise the mem/cpu caps if batch simulations
     # queue up (the API is CPU-bound per request, stateless across replicas).
     ports:
