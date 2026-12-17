@@ -70,9 +70,18 @@ The adapter owns one engine instance and drives it exactly like upstream’s App
   decomposer/intent → queries, replay/reward shaper → transitions, RL trainer
   → minibatches, reward model → responses, curriculum → episodes, self-play →
   matches, fine-tune → jobs; LLM serving keeps requests). Clients feeding
-  different units fall back to requests. One extra figure is summed from the
-  same snapshot's node stats: output tok/s (inference), episodes/s (env,
-  multi-agent env), sub-env steps/s (vectorized env), chunks/s (chunker).
+  different units fall back to requests. The metric set and slider range
+  follow the workload too, every figure read from the same snapshot (system
+  figures, or node stats summed / throughput-weighted across the kind):
+  web p95·goodput·failing·lost; LLM serving TTFT·TPOT·output tok/s·goodput·
+  failing (the vLLM benchmark set); RAG queries p95·QPS·tokens·failing·lost;
+  ingestion indexed·chunks·embed tok/s; RL SPS·episodes·return·episode
+  length (vectorized: sub-env steps); replay stored·buffered·sampled;
+  trainer trained·in step·$/batch; reward model scored·score; curriculum
+  scheduled·difficulty; self-play played·Elo·win rate; fine-tune running·
+  done/h·$/run. Slider ceilings: 5k/s (the engine's live ceiling) for light
+  units, 1k/s for LLM requests, documents, responses, episodes and matches,
+  100/s for minibatches and training jobs; each covers its lessons' loads.
   The engine is unchanged: the client still emits one item per unit of load.
 - Config-only edits (load slider, inspector knobs) go through
   `engine.updateNodeConfig(...)`; structural edits hot-swap via

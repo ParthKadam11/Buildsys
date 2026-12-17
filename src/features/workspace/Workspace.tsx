@@ -20,8 +20,8 @@ import { parseWorkspaceImport } from "../../lib/workspace-import";
 import { useWorkspaceStore } from "../../store/workspace";
 import { SimAdapter, ourTypeForTheirKind, theirKindFor, type SimHandle, type SimMetrics } from "../canvas/SimAdapter";
 import { defaultConfig } from "../../vendor/sim/sim/presets";
-import { formatElapsed, formatRateBare } from "../../vendor/sim/components/format";
-import { readExtra, workloadProfile } from "../../lib/sim/workload";
+import { formatElapsed } from "../../vendor/sim/components/format";
+import { clampLoad, loadToPos, posToLoad, workloadProfile } from "../../lib/sim/workload";
 import type { LearnHost } from "../../vendor/sim/learn/interview/useLearn";
 import { LATENCY_KINDS, documentFromTopology } from "../../lib/sim/topology";
 import { LessonLayer } from "../learn/LessonLayer";
@@ -164,7 +164,7 @@ export default function Workspace() {
   const shellRef = useRef<HTMLDivElement | null>(null);
   const [saveNonce, setSaveNonce] = useState(0);
   const [bottomTab, setBottomTab] = useState("activity");
-  const [simRps, setSimRps] = useState(100);
+  const [requestedRps, setSimRps] = useState(100);
   const [loadDraft, setLoadDraft] = useState<string | null>(null);
   const loadCancelRef = useRef(false);
   const [simDuration, setSimDuration] = useState(30);
@@ -206,7 +206,10 @@ export default function Workspace() {
     () => workloadProfile(workloadNodes, documentState.edges.map((e) => ({ from: e.source, to: e.target }))),
     [workloadNodes, documentState.edges],
   );
-  const workloadExtra = workload.extra && simMetrics ? readExtra(workload.extra, workloadNodes, simMetrics.nodes) : null;
+  const loadRange = workload.range;
+  // The load in force is the requested one held inside this workload's range,
+  // so a canvas that changes workload keeps its load whenever it still fits.
+  const simRps = clampLoad(loadRange, requestedRps);
   const [fitSignal, setFitSignal] = useState(0);
   const [liveSpeed, setLiveSpeed] = useState(1);
   const [canvasResetKey, setCanvasResetKey] = useState(0);
@@ -1023,7 +1026,7 @@ export default function Workspace() {
                             }
                             const parsed = Number(loadDraft.replace(/,/g, "").trim());
                             if (Number.isFinite(parsed) && parsed > 0) {
-                              setSimRps(Math.min(5000, Math.max(1, Math.round(parsed))));
+                              setSimRps(clampLoad(loadRange, parsed));
                             }
                             setLoadDraft(null);
                           }}
@@ -1056,19 +1059,18 @@ export default function Workspace() {
                         min={0}
                         max={1000}
                         step={1}
-                        value={Math.round((Math.log(Math.min(5000, Math.max(1, simRps))) / Math.log(5000)) * 1000)}
-                        style={{ "--load-pct": `${(Math.log(Math.min(5000, Math.max(1, simRps))) / Math.log(5000)) * 100}%` } as React.CSSProperties}
+                        value={Math.round(loadToPos(loadRange, simRps) * 1000)}
+                        style={{ "--load-pct": `${loadToPos(loadRange, simRps) * 100}%` } as React.CSSProperties}
                         onChange={(e) => {
-                          const pos = Number(e.currentTarget.value) / 1000;
-                          setSimRps(Math.max(1, Math.round(Math.exp(pos * Math.log(5000)))));
+                          setSimRps(posToLoad(loadRange, Number(e.currentTarget.value) / 1000));
                         }}
                       />
                       <div className="transport-ticks" aria-hidden="true">
-                        {([1, 10, 100, 1000, 5000] as const).map((tick) => (
+                        {loadRange.ticks.map((tick) => (
                           <span
                             key={tick}
                             className="transport-tick"
-                            style={{ left: `${(Math.log(tick) / Math.log(5000)) * 100}%` }}
+                            style={{ left: `${loadToPos(loadRange, tick) * 100}%` }}
                           >
                             {tick >= 1000 ? `${tick / 1000}k` : tick}
                           </span>
@@ -1078,28 +1080,15 @@ export default function Workspace() {
                     </div>
                     <span className="transport-divider" aria-hidden="true" />
                     <div className="transport-metrics" role="status" aria-live="off" aria-label="Live simulation metrics">
-                      <span className="transport-metric" title="p95 latency: 95% of requests finish within this time">
-                        <span className="transport-label">p95</span>
-                        <strong className="code-value">{simMetrics ? <>{Math.round(simMetrics.p95)}<span className="transport-unit">ms</span></> : "-"}</strong>
-                      </span>
-                      <span className="transport-metric" title={`Successful ${workload.noun} per second`}>
-                        <span className="transport-label">Goodput</span>
-                        <strong className="code-value">{simMetrics ? <>{Math.round(simMetrics.goodputRps)}<span className="transport-unit">/s</span></> : "-"}</strong>
-                      </span>
-                      <span className="transport-metric" title={`Share of ${workload.noun} failing or timing out right now. Amber over 1%, red over 5% - some designs run 1-2% errors by design.`}>
-                        <span className="transport-label">Failing</span>
-                        <strong className="code-value" data-alert={simMetrics ? (simMetrics.errorRate > 0.05 ? "true" : simMetrics.errorRate > 0.01 ? "warn" : undefined) : undefined}>{simMetrics ? `${(simMetrics.errorRate * 100).toFixed(1)}%` : "-"}</strong>
-                      </span>
-                      <span className="transport-metric" title={`${workload.noun[0].toUpperCase()}${workload.noun.slice(1)} failing per second right now (windowed offered rate x failing share - queued ones still in flight are not lost)`}>
-                        <span className="transport-label">Lost</span>
-                        <strong className="code-value" data-alert={simMetrics ? (simMetrics.errorRate > 0.05 ? "true" : simMetrics.errorRate > 0.01 ? "warn" : undefined) : undefined}>{simMetrics ? <>{Math.round(simMetrics.lostRps)}<span className="transport-unit">/s</span></> : "-"}</strong>
-                      </span>
-                      {workload.extra ? (
-                        <span className="transport-metric transport-metric--domain" title={workload.extra.title}>
-                          <span className="transport-label">{workload.extra.label}</span>
-                          <strong className="code-value">{workloadExtra !== null ? <>{formatRateBare(workloadExtra)}<span className="transport-unit">{workload.extra.unit}</span></> : "-"}</strong>
-                        </span>
-                      ) : null}
+                      {workload.metrics.map((metric) => {
+                        const reading = simMetrics ? metric.read({ system: simMetrics, nodes: workloadNodes, stats: simMetrics.nodes }) : null;
+                        return (
+                          <span key={metric.key} className="transport-metric" title={metric.title}>
+                            <span className="transport-label">{metric.label}</span>
+                            <strong className="code-value" data-alert={reading?.alert}>{reading ? <>{reading.value}{reading.unit ? <span className="transport-unit">{reading.unit}</span> : null}</> : "-"}</strong>
+                          </span>
+                        );
+                      })}
                       <span className="transport-metric" title="Simulation elapsed time">
                         <span className="transport-label">Time</span>
                         <strong className="code-value">{simMetrics ? formatElapsed(simMetrics.timeMs / 1000) : "-"}</strong>
@@ -1445,7 +1434,7 @@ export default function Workspace() {
                         <div className="sim-batch">
                           <SurfaceLabel>Batch run on server</SurfaceLabel>
                         <div className="sim-controls">
-                          <NumberField label="Traffic" suffix={workload.unit} value={simRps} min={1} max={100000} onChange={(e) => { const v = Number(e.currentTarget.value); if (Number.isFinite(v)) setSimRps(Math.max(0, Math.round(v))); }} />
+                          <NumberField label="Traffic" suffix={workload.unit} value={simRps} min={loadRange.min} max={loadRange.max} onChange={(e) => { const v = Number(e.currentTarget.value); if (Number.isFinite(v)) setSimRps(clampLoad(loadRange, v)); }} />
                           <NumberField label="Duration" suffix="s" value={simDuration} min={1} max={3600} onChange={(e) => { const v = Number(e.currentTarget.value); if (Number.isFinite(v)) setSimDuration(Math.max(0, Math.round(v))); }} />
                           <NumberField label="Seed" value={simSeed} min={0} max={2147483647} onChange={(e) => { const v = Number(e.currentTarget.value); if (Number.isFinite(v)) setSimSeed(Math.max(0, Math.round(v))); }} />
                           <NumberField label="Timeout" suffix="ms" value={simTimeoutMs} min={0} max={600000} hint="0 means no timeout." onChange={(e) => { const v = Number(e.currentTarget.value); if (Number.isFinite(v)) setSimTimeoutMs(Math.max(0, Math.round(v))); }} />

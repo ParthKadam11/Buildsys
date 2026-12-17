@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { NodeKind, NodeStats } from "../../vendor/sim/sim/types";
-import { readExtra, workloadProfile } from "./workload";
+import { clampLoad, loadToPos, posToLoad, workloadProfile, type MetricInput } from "./workload";
 
 type Spec = [id: string, kind: NodeKind];
 
@@ -11,72 +11,88 @@ function profile(nodes: Spec[], edges: [string, string][]) {
   );
 }
 
+const labels = (p: ReturnType<typeof profile>) => p.metrics.map((m) => m.label);
+
+const system = { p95: 23, goodputRps: 60, errorRate: 0, lostRps: 0 };
+
 describe("workloadProfile", () => {
-  it("keeps plain requests for a web design", () => {
+  it("keeps the web set for a web design", () => {
     const p = profile([["c", "client"], ["lb", "lb"], ["s", "service"], ["db", "db"]], [["c", "lb"], ["lb", "s"], ["s", "db"]]);
-    expect(p.id).toBe("requests");
     expect(p.unit).toBe("req/s");
-    expect(p.extra).toBeNull();
+    expect(labels(p)).toEqual(["p95", "Goodput", "Failing", "Lost"]);
+    expect(p.range.max).toBe(5000);
   });
 
-  it("counts environment steps when the client drives an agent", () => {
+  it("shows the LLM serving set when traffic reaches an inference node", () => {
+    const p = profile([["c", "client"], ["gw", "apigateway"], ["m", "inference"]], [["c", "gw"], ["gw", "m"]]);
+    expect(p.unit).toBe("req/s");
+    expect(labels(p)).toEqual(["TTFT", "TPOT", "Tokens", "Goodput", "Failing"]);
+    expect(p.range.max).toBe(1000);
+  });
+
+  it("shows steps, episodes, return and length for an RL loop", () => {
     const p = profile([["c", "client"], ["a", "agent"], ["e", "env"]], [["c", "a"], ["a", "e"]]);
     expect(p.unit).toBe("steps/s");
-    expect(p.extra?.label).toBe("Episodes");
+    expect(labels(p)).toEqual(["SPS", "Episodes", "Return", "Ep length", "Failing"]);
   });
 
-  it("names the unit after the nearest defining component, past gateways", () => {
-    const p = profile(
-      [["c", "client"], ["gw", "apigateway"], ["r", "retriever"], ["m", "inference"]],
-      [["c", "gw"], ["gw", "r"], ["r", "m"]],
-    );
-    expect(p.id).toBe("queries");
-    expect(p.extra?.label).toBe("Tokens");
-  });
-
-  it("measures RAG ingestion in documents with chunks beside it", () => {
-    const p = profile([["c", "client"], ["ch", "chunker"], ["em", "embedding"], ["v", "vectordb"]], [["c", "ch"], ["ch", "em"], ["em", "v"]]);
-    expect(p.unit).toBe("docs/s");
-    expect(p.extra?.label).toBe("Chunks");
-  });
-
-  it("keeps requests for LLM serving and adds output tokens", () => {
-    const p = profile([["c", "client"], ["m", "inference"]], [["c", "m"]]);
-    expect(p.unit).toBe("req/s");
-    expect(p.extra?.unit).toBe("tok/s");
+  it("names RAG retrieval in queries and ingestion in documents", () => {
+    const q = profile([["c", "client"], ["r", "retriever"], ["m", "inference"]], [["c", "r"], ["r", "m"]]);
+    expect(q.unit).toBe("queries/s");
+    expect(labels(q)).toContain("Tokens");
+    const d = profile([["c", "client"], ["ch", "chunker"], ["em", "embedding"]], [["c", "ch"], ["ch", "em"]]);
+    expect(d.unit).toBe("docs/s");
+    expect(labels(d)).toEqual(["Indexed", "Chunks", "Embed", "Failing", "Lost"]);
   });
 
   it("falls back to requests when clients feed different units", () => {
-    const p = profile(
-      [["in", "client"], ["q", "client"], ["ch", "chunker"], ["r", "retriever"]],
-      [["in", "ch"], ["q", "r"]],
-    );
+    const p = profile([["in", "client"], ["q", "client"], ["ch", "chunker"], ["r", "retriever"]], [["in", "ch"], ["q", "r"]]);
     expect(p.id).toBe("requests");
   });
 
-  it("uses each RL component's own unit when it is fed directly", () => {
-    expect(profile([["c", "client"], ["x", "replay"]], [["c", "x"]]).unit).toBe("trans/s");
-    expect(profile([["c", "client"], ["x", "selfplay"]], [["c", "x"]]).unit).toBe("matches/s");
-    expect(profile([["c", "client"], ["x", "curriculum"]], [["c", "x"]]).unit).toBe("eps/s");
-    expect(profile([["c", "client"], ["x", "finetune"]], [["c", "x"]]).unit).toBe("jobs/s");
+  it("gives training workloads their own figures and a smaller range", () => {
+    const j = profile([["c", "client"], ["f", "finetune"]], [["c", "f"]]);
+    expect(labels(j)).toEqual(["Running", "Done", "Cost", "Failing"]);
+    expect(j.range.max).toBe(100);
+    const m = profile([["c", "client"], ["sp", "selfplay"]], [["c", "sp"]]);
+    expect(labels(m)).toEqual(["Played", "Elo", "Win rate", "Failing"]);
   });
 });
 
-describe("readExtra", () => {
-  it("sums only the nodes that report the figure", () => {
-    const p = profile([["c", "client"], ["m1", "inference"], ["m2", "inference"], ["s", "service"]], [["c", "m1"], ["c", "m2"], ["m1", "s"]]);
-    const nodes = [
-      { id: "c", kind: "client" as NodeKind },
-      { id: "m1", kind: "inference" as NodeKind },
-      { id: "m2", kind: "inference" as NodeKind },
-      { id: "s", kind: "service" as NodeKind },
-    ];
-    const stats = {
-      m1: { outTokRate: 300 } as NodeStats,
-      m2: { outTokRate: 200 } as NodeStats,
-      s: { outTokRate: 999 } as NodeStats,
+describe("metric readings", () => {
+  it("sums tokens and weights TTFT by throughput across inference nodes", () => {
+    const p = profile([["c", "client"], ["m1", "inference"], ["m2", "inference"]], [["c", "m1"], ["c", "m2"]]);
+    const input: MetricInput = {
+      system,
+      nodes: [
+        { id: "c", kind: "client" },
+        { id: "m1", kind: "inference" },
+        { id: "m2", kind: "inference" },
+      ],
+      stats: {
+        m1: { outTokRate: 300, ttftMeanMs: 100, throughput: 3 } as NodeStats,
+        m2: { outTokRate: 200, ttftMeanMs: 400, throughput: 1 } as NodeStats,
+      },
     };
-    expect(readExtra(p.extra!, nodes, stats)).toBe(500);
-    expect(readExtra(p.extra!, nodes, {})).toBeNull();
+    const get = (key: string) => p.metrics.find((m) => m.key === key)!.read(input);
+    expect(get("tokens")).toEqual({ value: "500", unit: "tok/s" });
+    // (100 × 3 + 400 × 1) / 4 = 175
+    expect(get("ttft")).toEqual({ value: "175", unit: "ms" });
+  });
+
+  it("reads nothing before any node reports", () => {
+    const p = profile([["c", "client"], ["m", "inference"]], [["c", "m"]]);
+    const read = p.metrics.find((m) => m.key === "tokens")!.read({ system, nodes: [{ id: "m", kind: "inference" }], stats: {} });
+    expect(read).toBeNull();
+  });
+});
+
+describe("load range", () => {
+  it("maps the log slider both ways and clamps into range", () => {
+    const r = { min: 1, max: 100, ticks: [1, 10, 100] };
+    expect(loadToPos(r, 10)).toBeCloseTo(0.5, 6);
+    expect(posToLoad(r, 0.5)).toBe(10);
+    expect(clampLoad(r, 4000)).toBe(100);
+    expect(clampLoad(r, 0)).toBe(1);
   });
 });
