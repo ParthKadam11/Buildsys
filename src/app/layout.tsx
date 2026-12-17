@@ -166,7 +166,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           strategy="beforeInteractive"
           dangerouslySetInnerHTML={{
             __html:
-              "try{var t=localStorage.getItem('buildsys.theme.v1')||localStorage.getItem('archflow.theme.v1');if(t!=='light'&&t!=='dark'){t=window.matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';}document.documentElement.dataset.theme=t;}catch(e){document.documentElement.dataset.theme='dark';}",
+              "try{var w=location.hostname.indexOf('wishlist.')===0||location.pathname.indexOf('/wishlist')===0;var t=w?'light':localStorage.getItem('buildsys.theme.v1')||localStorage.getItem('archflow.theme.v1');if(t!=='light'&&t!=='dark'){t=window.matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';}document.documentElement.dataset.theme=t;}catch(e){document.documentElement.dataset.theme='dark';}",
           }}
         />
         {/* Answer engines: compact index and the full markdown corpus. */}

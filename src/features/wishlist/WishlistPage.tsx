@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { ArrowRight, CheckCircle2, Loader2 } from "lucide-react";
 
 type SubmitState =
@@ -12,6 +12,15 @@ type SubmitState =
 export default function WishlistPage() {
   const [email, setEmail] = useState("");
   const [state, setState] = useState<SubmitState>({ kind: "idle" });
+
+  useEffect(() => {
+    const root = document.documentElement;
+    const previous = root.dataset.theme;
+    root.dataset.theme = "light";
+    return () => {
+      if (previous) root.dataset.theme = previous;
+    };
+  }, []);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -70,7 +79,7 @@ export default function WishlistPage() {
               Join the Buildsys wishlist
             </h1>
             <p className="wishlist-lead">
-              Leave your email and we will send your access invite as soon as your spot opens up.
+              Leave your email and we will send you an access invite.
             </p>
           </div>
 

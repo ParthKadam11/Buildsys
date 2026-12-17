@@ -4,7 +4,7 @@ import { OG_IMAGE } from "../../lib/seo";
 import "../../features/wishlist/wishlist.css";
 
 const DESCRIPTION =
-  "Join the Buildsys wishlist to receive early access when your spot opens up.";
+  "Join the Buildsys wishlist to receive early access.";
 
 export const metadata: Metadata = {
   title: "Wishlist",
