@@ -1,0 +1,76 @@
+name: Deploy staging
+
+# Deploys the staging branch to the open beta stack on the VPS
+# (beta.buildsys.xyz). Production (main) is deployed by deploy.yml and is
+# never touched by this workflow: it only runs on the staging branch, uses
+# its own checkout path, and refuses to run in the production folder.
+#
+# Reuses the repo secrets VPS_HOST, VPS_USER, VPS_SSH_KEY and
+# VPS_SSH_KNOWN_HOSTS. Optional: VPS_STAGING_PATH (default
+# /home/deployer/apps/Archflow-staging). VPS_DEPLOY_PATH is deliberately
+# not used here.
+
+on:
+  push:
+    branches: [staging]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-staging
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    name: Deploy staging to VPS
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    permissions:
+      contents: read
+    steps:
+      - name: Validate SSH key secret
+        env:
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "${VPS_SSH_KEY:-}" ]; then
+            echo "::error::VPS_SSH_KEY secret is empty."
+            exit 1
+          fi
+          if ! printf '%s\n' "$VPS_SSH_KEY" | head -n1 | grep -qE 'BEGIN (OPENSSH |RSA |EC )?PRIVATE KEY'; then
+            echo "::error::VPS_SSH_KEY does not look like a private key."
+            exit 1
+          fi
+
+      - name: Deploy over SSH
+        uses: appleboy/ssh-action@v1.2.2
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          GH_SHA: ${{ github.sha }}
+          GH_REF_NAME: ${{ github.ref_name }}
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          command_timeout: 30m
+          envs: GH_TOKEN,GH_REPO,GH_SHA,GH_REF_NAME
+          script: |
+            set -euo pipefail
+            export PATH="/usr/bin:/bin:/usr/local/bin:$HOME/.local/bin:$PATH"
+            DEPLOY_PATH="${{ secrets.VPS_STAGING_PATH }}"
+            DEPLOY_PATH="${DEPLOY_PATH:-/home/deployer/apps/Archflow-staging}"
+            if [ ! -d "$DEPLOY_PATH/.git" ]; then
+              echo "::error::Staging checkout missing: $DEPLOY_PATH"
+              exit 1
+            fi
+            cd "$DEPLOY_PATH"
+
+            echo "==> bootstrap git -> ${GH_SHA}"
+            AUTH_URL="https://x-access-token:${GH_TOKEN}@github.com/${GH_REPO}.git"
+            git fetch --depth 1 "$AUTH_URL" "$GH_REF_NAME"
+            git checkout -B "$GH_REF_NAME" FETCH_HEAD
+            git reset --hard "$GH_SHA"
+            git rev-parse --short HEAD
+
+            chmod +x scripts/deploy-staging.sh
+            SKIP_GIT=1 STAGING_BRANCH="$GH_REF_NAME" bash scripts/deploy-staging.sh

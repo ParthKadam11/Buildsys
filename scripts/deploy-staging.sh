@@ -1,9 +1,13 @@
 #!/usr/bin/env bash
-# Rebuild Buildsys staging from a branch, in its own checkout.
+# Rebuild Buildsys staging (beta) from the staging branch, in its own checkout.
 # Never touches the production folder, container or ports.
 #
-#   bash scripts/deploy-staging.sh                    # branch "staging"
+#   bash scripts/deploy-staging.sh                    # fetch + rebuild "staging"
+#   SKIP_GIT=1 bash scripts/deploy-staging.sh         # rebuild only (CI already checked out)
 #   STAGING_BRANCH=my-branch bash scripts/deploy-staging.sh
+#
+# The GitHub workflow (.github/workflows/deploy-staging.yml) does the git
+# fetch itself with the workflow token, then runs this with SKIP_GIT=1.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -19,11 +23,13 @@ BRANCH="${STAGING_BRANCH:-staging}"
 STAGING_PORT="${STAGING_PORT:-3040}"
 export STAGING_PORT
 
-echo "==> fetch origin/${BRANCH}"
-git fetch origin "$BRANCH"
-git checkout -B "$BRANCH" "origin/${BRANCH}"
-git reset --hard "origin/${BRANCH}"
-echo "==> at $(git rev-parse --short HEAD)"
+if [[ "${SKIP_GIT:-0}" != "1" ]]; then
+  echo "==> fetch origin/${BRANCH}"
+  git fetch origin "$BRANCH"
+  git checkout -B "$BRANCH" "origin/${BRANCH}"
+  git reset --hard "origin/${BRANCH}"
+fi
+echo "==> staging at $(git rev-parse --short HEAD)"
 
 docker compose -f docker-compose.staging.yml up -d --build
 
