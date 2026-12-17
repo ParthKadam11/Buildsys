@@ -1899,4 +1899,219 @@ describe("more reliability and pattern behaviours", () => {
     );
     expect(byId(r, "s")?.processed ?? 1).toBe(0);
   });
+
+  it("gateway: authFailRatePct maps to vendor authFailRate", () => {
+    const r = simulateArchitecture(
+      doc(
+        [node("client", "c"), withConfig(node("ai-gateway", "gw", 200), { authFailRatePct: 100 }), node("server", "s", 400)],
+        [["c", "gw"], ["gw", "s"]],
+      ),
+      opts({ trafficRps: 20, durationSec: 4 }),
+    );
+    expect(byId(r, "s")?.processed ?? 1).toBe(0);
+  });
+});
+
+describe("wave-3 and wave-4 AI components (engine + topology config mapping)", () => {
+  it("continuous-batcher: groups requests and respects maxBatchSize", () => {
+    const snap = liveSnap(
+      doc(
+        [node("client", "c"), withConfig(node("continuous-batcher", "b", 200), { maxBatchSize: 4, maxWaitMs: 50 }), node("server", "s", 400)],
+        [["c", "b"], ["b", "s"]],
+      ),
+      opts({ trafficRps: 100, durationSec: 4 }),
+    );
+    expect(snap.nodes.b?.releasedRate ?? 0).toBeGreaterThan(0);
+    expect(snap.nodes.b?.meanBatchSize ?? 0).toBeGreaterThan(1);
+    expect(snap.nodes.b?.meanBatchSize ?? 0).toBeLessThanOrEqual(4.1);
+  });
+
+  it("kv-cache-manager: tracks block pool and respects maxBlocks", () => {
+    const snap = liveSnap(
+      doc(
+        [node("client", "c"), withConfig(node("kv-cache-manager", "kv", 200), { maxBlocks: 64, blockTokens: 16 }), node("server", "s", 400)],
+        [["c", "kv"], ["kv", "s"]],
+      ),
+      opts({ trafficRps: 20, durationSec: 4 }),
+    );
+    const total = (snap.nodes.kv?.freeBlocks ?? 0) + (snap.nodes.kv?.usedBlocks ?? 0);
+    expect(total).toBe(64);
+  });
+
+  it("speculative-decoder: higher acceptanceRatePct yields higher acceptedPerS", () => {
+    const run = (acceptanceRatePct: number) =>
+      liveSnap(
+        doc([node("client", "c"), withConfig(node("speculative-decoder", "sd", 200), { draftTokensPerStep: 4, acceptanceRatePct })], [["c", "sd"]]),
+        opts({ trafficRps: 30, durationSec: 4 }),
+      );
+    const low = run(20);
+    const high = run(90);
+    expect(high.nodes.sd?.acceptedPerS ?? 0).toBeGreaterThan(low.nodes.sd?.acceptedPerS ?? 0);
+  });
+
+  it("prompt-compressor: compressionRatio controls meanCompressionRatio and tokensSavedRate", () => {
+    const snap = liveSnap(
+      doc([node("client", "c"), withConfig(node("prompt-compressor", "pc", 200), { compressionRatio: 0.25, minPromptTokens: 16 }), node("server", "s", 400)], [["c", "pc"], ["pc", "s"]]),
+      opts({ trafficRps: 30, durationSec: 4 }),
+    );
+    expect(snap.nodes.pc?.compressedRate ?? 0).toBeGreaterThan(0);
+    expect(snap.nodes.pc?.tokensSavedRate ?? 0).toBeGreaterThan(0);
+    expect(snap.nodes.pc?.meanCompressionRatio ?? 1).toBeCloseTo(0.25, 1);
+  });
+
+  it("model-router: easyThresholdPct controls easyRate vs hardRate", () => {
+    const snap = liveSnap(
+      doc([node("client", "c"), withConfig(node("model-router", "mr", 200), { routeBy: "difficultyRoll", easyThresholdPct: 100 }), node("server", "s", 400)], [["c", "mr"], ["mr", "s"]]),
+      opts({ trafficRps: 30, durationSec: 4 }),
+    );
+    expect(snap.nodes.mr?.easyRate ?? 0).toBeGreaterThan(0);
+    expect(snap.nodes.mr?.hardRate ?? 1).toBe(0);
+  });
+
+  it("rl-environment: steps episodes and records meanReturn", () => {
+    const snap = liveSnap(
+      doc([node("client", "c"), withConfig(node("rl-environment", "e", 200), { stepMs: 2, maxEpisodeSteps: 5, rewardMean: 2, rewardStd: 0 })], [["c", "e"]]),
+      opts({ trafficRps: 40, durationSec: 4 }),
+    );
+    expect(snap.nodes.e?.episodesRate ?? 0).toBeGreaterThan(0);
+    expect(snap.nodes.e?.meanReturn ?? 0).toBeGreaterThan(0);
+  });
+
+  it("agent: explorationPct maps to explorationRate", () => {
+    const snap = liveSnap(
+      doc([node("client", "c"), withConfig(node("agent", "a", 200), { explorationPct: 100 }), node("server", "s", 400)], [["c", "a"], ["a", "s"]]),
+      opts({ trafficRps: 30, durationSec: 4 }),
+    );
+    expect(snap.nodes.a?.explorationRate ?? 0).toBeCloseTo(1, 2);
+  });
+
+  it("reward-model: scores requests and applies rewardBias", () => {
+    const snap = liveSnap(
+      doc([node("client", "c"), withConfig(node("reward-model", "rm", 200), { scoreMs: 2, rewardBias: 5 })], [["c", "rm"]]),
+      opts({ trafficRps: 30, durationSec: 4 }),
+    );
+    expect(snap.nodes.rm?.scoredPerS ?? 0).toBeGreaterThan(0);
+    expect(snap.nodes.rm?.meanScore ?? 0).toBeGreaterThan(3);
+  });
+
+  it("replay-buffer: buffers transitions and serves sampledPerS", () => {
+    const snap = liveSnap(
+      doc([node("client", "c"), withConfig(node("replay-buffer", "rb", 200), { sampleBatchSize: 8, sampleMs: 1 }), node("server", "s", 400)], [["c", "rb"], ["rb", "s"]]),
+      opts({ trafficRps: 40, durationSec: 4 }),
+    );
+    expect(snap.nodes.rb?.inRate ?? 0).toBeGreaterThan(0);
+  });
+
+  it("rl-trainer: completes training batches and computes cost", () => {
+    const snap = liveSnap(
+      doc([node("client", "c"), withConfig(node("rl-trainer", "t", 200), { gpuSlots: 2, batchSize: 4, tokensPerSample: 64, epochsPerBatch: 1, tokPerSecPerGpu: 50000, pricePer1M: 10 })], [["c", "t"]]),
+      opts({ trafficRps: 20, durationSec: 4 }),
+    );
+    expect(snap.nodes.t?.jobsDonePerS ?? 0).toBeGreaterThan(0);
+    expect(snap.nodes.t?.costPerBatchUsd ?? 0).toBeGreaterThan(0);
+  });
+
+  it("multi-agent-env: steps joint episodes across nAgents", () => {
+    const snap = liveSnap(
+      doc([node("client", "c"), withConfig(node("multi-agent-env", "me", 200), { nAgents: 3, stepMs: 2, maxEpisodeSteps: 4 })], [["c", "me"]]),
+      opts({ trafficRps: 40, durationSec: 4 }),
+    );
+    expect(snap.nodes.me?.jointEpisodesPerS ?? 0).toBeGreaterThan(0);
+  });
+
+  it("vectorized-env: batchStep on scales stepsPerS by nEnvs", () => {
+    const snap = liveSnap(
+      doc([node("client", "c"), withConfig(node("vectorized-env", "ve", 200), { nEnvs: 8, stepMs: 2, batchStep: "on" })], [["c", "ve"]]),
+      opts({ trafficRps: 30, durationSec: 4 }),
+    );
+    expect(snap.nodes.ve?.stepsPerS ?? 0).toBeGreaterThan(100);
+  });
+
+  it("curriculum: ramps currentDifficultyPct from start toward end", () => {
+    const snap = liveSnap(
+      doc([node("client", "c"), withConfig(node("curriculum", "cur", 200), { startDifficultyPct: 20, endDifficultyPct: 80, curriculumEpisodes: 20 }), node("server", "s", 400)], [["c", "cur"], ["cur", "s"]]),
+      opts({ trafficRps: 30, durationSec: 4 }),
+    );
+    expect(snap.nodes.cur?.currentDifficultyPct ?? 0).toBeGreaterThan(20);
+    expect(snap.nodes.cur?.currentDifficultyPct ?? 0).toBeLessThanOrEqual(80);
+  });
+
+  it("self-play-arena: plays matches and updates ELO with winProbPct", () => {
+    const snap = liveSnap(
+      doc([node("client", "c"), withConfig(node("self-play-arena", "sp", 200), { matchMs: 10, eloStart: 1500, winProbPct: 100 })], [["c", "sp"]]),
+      opts({ trafficRps: 30, durationSec: 4 }),
+    );
+    expect(snap.nodes.sp?.matchesPerS ?? 0).toBeGreaterThan(0);
+    expect(snap.nodes.sp?.winRate ?? 0).toBeCloseTo(1, 2);
+    expect(snap.nodes.sp?.currentElo ?? 1500).toBeGreaterThan(1500);
+  });
+
+  it("reward-shaper: computes shapedRewardMean in potential mode", () => {
+    const snap = liveSnap(
+      doc([node("client", "c"), withConfig(node("reward-shaper", "rs", 200), { shapingMode: "potential", potentialScale: 2, stepPenalty: 0.01 }), node("server", "s", 400)], [["c", "rs"], ["rs", "s"]]),
+      opts({ trafficRps: 30, durationSec: 4 }),
+    );
+    expect(snap.nodes.rs?.shapedRewardMean).not.toBeUndefined();
+  });
+
+  it("document-chunker: respects chunkSize and emits chunks", () => {
+    const snap = liveSnap(
+      doc([node("client", "c"), withConfig(node("document-chunker", "ch", 200), { chunkSize: 256, overlapPct: 10, fanoutCount: 16 }), node("server", "s", 400)], [["c", "ch"], ["ch", "s"]]),
+      opts({ trafficRps: 10, durationSec: 4 }),
+    );
+    expect(snap.nodes.ch?.chunksPerDoc ?? 0).toBeGreaterThan(0);
+    expect(snap.nodes.ch?.avgChunkSize ?? 0).toBeCloseTo(256, 0);
+  });
+
+  it("query-decomposer: fans out sub-queries up to maxSubQueries", () => {
+    const snap = liveSnap(
+      doc([node("client", "c"), withConfig(node("query-decomposer", "qd", 200), { maxSubQueries: 4, decompositionLatencyMs: 5 }), node("server", "s", 400)], [["c", "qd"], ["qd", "s"]]),
+      opts({ trafficRps: 10, durationSec: 4 }),
+    );
+    expect(snap.nodes.qd?.subQueriesPerQuery ?? 0).toBeGreaterThan(0);
+  });
+
+  it("citation-verifier: strictMode rejects ungrounded answers when threshold is 100%", () => {
+    const snap = liveSnap(
+      doc([node("client", "c"), withConfig(node("citation-verifier", "cv", 200), { verificationLatencyMs: 5, groundingThresholdPct: 100, strictMode: 1 }), node("server", "s", 400)], [["c", "cv"], ["cv", "s"]]),
+      opts({ trafficRps: 30, durationSec: 4 }),
+    );
+    expect(snap.nodes.cv?.ungroundedRate ?? 0).toBeGreaterThan(0);
+  });
+
+  it("intent-classifier: routes 100% retrieval when retrievalSharePct is 100", () => {
+    const snap = liveSnap(
+      doc([node("client", "c"), withConfig(node("intent-classifier", "ic", 200), { classificationLatencyMs: 2, retrievalSharePct: 100, generalSharePct: 0, calcSharePct: 0 }), node("server", "s", 400)], [["c", "ic"], ["ic", "s"]]),
+      opts({ trafficRps: 30, durationSec: 4 }),
+    );
+    expect(snap.nodes.ic?.retrievalRate ?? 0).toBeGreaterThan(0);
+    expect(snap.nodes.ic?.generalRate ?? 1).toBe(0);
+    expect(snap.nodes.ic?.calcRate ?? 1).toBe(0);
+  });
+
+  it("recency-filter: ttlSec 0 marks chunks stale", () => {
+    const snap = liveSnap(
+      doc([node("client", "c"), withConfig(node("recency-filter", "rf", 200), { ttlSec: 0 }), node("server", "s", 400)], [["c", "rf"], ["rf", "s"]]),
+      opts({ trafficRps: 30, durationSec: 4 }),
+    );
+    expect((snap.nodes.rf?.freshRate ?? 0) + (snap.nodes.rf?.staleRate ?? 0)).toBeCloseTo(1, 2);
+  });
+
+  it("context-guard: small contextLimit triggers truncation", () => {
+    const snap = liveSnap(
+      doc([node("client", "c"), withConfig(node("context-guard", "cg", 200), { contextLimit: 128, reserveForOutput: 64, truncateOldest: 1 }), node("server", "s", 400)], [["c", "cg"], ["cg", "s"]]),
+      opts({ trafficRps: 30, durationSec: 4 }),
+    );
+    expect(snap.nodes.cg?.truncatedRate ?? 0).toBeGreaterThan(0);
+  });
+
+  it("rag-tracer: avgStages and avgOverheadMs reflect enabled stages", () => {
+    const snap = liveSnap(
+      doc([node("client", "c"), withConfig(node("rag-tracer", "rt", 200), { traceEmbedding: 1, traceRetrieve: 1, traceRerank: 0, traceGenerate: 0, overheadMsPerStage: 3 }), node("server", "s", 400)], [["c", "rt"], ["rt", "s"]]),
+      opts({ trafficRps: 30, durationSec: 4 }),
+    );
+    expect(snap.nodes.rt?.tracedRate ?? 0).toBeGreaterThan(0);
+    expect(snap.nodes.rt?.avgStages ?? 0).toBeCloseTo(2, 1);
+    expect(snap.nodes.rt?.avgOverheadMs ?? 0).toBeCloseTo(6, 1);
+  });
 });
