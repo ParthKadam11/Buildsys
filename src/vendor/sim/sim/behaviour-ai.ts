@@ -1288,6 +1288,7 @@ const env: ComponentBehaviour = {
     if (ep.steps >= maxSteps) {
       ep.done = true;
       ext.epCount += 1;
+      ctx.countCustom(state, 'episodes', 1);
     }
     return 'passthru';
   },
@@ -1634,6 +1635,7 @@ const menv: ComponentBehaviour = {
     if (ep.steps >= maxSteps) {
       ep.done = true;
       ext.epCount += 1;
+      ctx.countCustom(state, 'episodes', 1);
     }
     return 'passthru';
   },
@@ -1713,6 +1715,7 @@ const venv: ComponentBehaviour = {
           epDone += 1;
         }
       }
+      ctx.countCustom(state, 'steps', nEnvs);
       if (stepMs > 0) ctx.addServiceDelay(req, stepMs);
     } else {
       // Single env step
@@ -1735,6 +1738,7 @@ const venv: ComponentBehaviour = {
       if (ep.steps >= maxSteps) {
         ep.done = true;
       }
+      ctx.countCustom(state, 'steps', 1);
       if (stepMs > 0) ctx.addServiceDelay(req, stepMs);
     }
     return 'passthru';
@@ -2004,7 +2008,7 @@ const citation: ComponentBehaviour = {
     const threshold = clamp01(num(state.config.groundingThresholdPct, 70) / 100);
     const strict = state.config.strictMode === true;
     const roll = ctx.roll();
-    const grounded = roll < threshold;
+    const grounded = roll >= threshold;
     if (latency > 0) ctx.addServiceDelay(req, latency);
     ctx.countCustom(state, grounded ? 'grounded' : 'ungrounded', 1);
     if (strict && !grounded) {
