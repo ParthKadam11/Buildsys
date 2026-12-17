@@ -11,6 +11,7 @@ import {
   BrainCircuit,
   Cable,
   ChartLine,
+  Check,
   CheckCircle2,
   Clock,
   Cloud,
@@ -84,6 +85,8 @@ import LearnSection from "./LearnSection";
 import FaqSection from "./FaqSection";
 import Footer from "./Footer";
 import Navbar from "./Navbar";
+
+const MCP_LINK = "https://mcp.buildsys.xyz";
 
 const useIsomorphicLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
@@ -554,6 +557,38 @@ function ProductShot() {
 }
 
 export default function Landing() {
+  const [copied, setCopied] = useState(false);
+  const copiedTimer = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copiedTimer.current) window.clearTimeout(copiedTimer.current);
+    };
+  }, []);
+
+  const copyMcpLink = async () => {
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error("Clipboard unavailable");
+      await navigator.clipboard.writeText(MCP_LINK);
+    } catch {
+      const textarea = document.createElement("textarea");
+      textarea.value = MCP_LINK;
+      textarea.style.position = "fixed";
+      textarea.style.opacity = "0";
+      document.body.appendChild(textarea);
+      textarea.select();
+      try {
+        document.execCommand("copy");
+      } catch {
+        /* clipboard unavailable: nothing to copy with */
+      }
+      textarea.remove();
+    }
+    setCopied(true);
+    if (copiedTimer.current) window.clearTimeout(copiedTimer.current);
+    copiedTimer.current = window.setTimeout(() => setCopied(false), 1600);
+  };
+
   return (
     <div className="landing" id="top">
       <a className="landing-skip" href="#main-content">
@@ -575,9 +610,22 @@ export default function Landing() {
             </p>
             <div className="landing-hero-actions">
               <Link href="/workspace" className="ui-button ui-button--primary landing-hero-button">
-                Open workspace
+                Get started
                 <Rocket size={16} aria-hidden="true" />
               </Link>
+              <button
+                type="button"
+                className="ui-button ui-button--secondary landing-hero-button"
+                aria-label="Copy MCP link"
+                title="Copy MCP link"
+                onClick={copyMcpLink}
+              >
+                {copied ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}
+                {copied ? "Copied" : "MCP"}
+              </button>
+              <span className="landing-sr-only" role="status">
+                {copied ? "MCP link copied" : ""}
+              </span>
             </div>
             <div className="landing-shot-wrap" role="region" aria-label="Interactive workspace preview">
               <ProductShot />

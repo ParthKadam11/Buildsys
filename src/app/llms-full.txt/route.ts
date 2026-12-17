@@ -62,7 +62,7 @@ export function GET() {
     "",
     "Buildsys ships an MCP (Model Context Protocol) server so AI hosts such as Claude Code, Cursor, and OpenCode can list components, compose designs, validate them, and simulate them with the same engine as the web app.",
     "",
-    "- Endpoint: the hosted endpoint opens at launch",
+    "- Endpoint: https://mcp.buildsys.xyz",
     "- Tools: `list_components`, `get_component`, `create_design`, `validate_design`, `simulate_design`",
     "",
     "## Frequently asked questions",

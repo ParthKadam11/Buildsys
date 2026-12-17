@@ -4,7 +4,7 @@ import { AI_COMPONENTS, FOUNDATION_COMPONENTS } from "../../features/landing/com
 import { OG_IMAGE } from "../../lib/seo";
 
 const DOCS_DESCRIPTION =
-  "Buildsys documentation: learn the workspace, connect your AI agent over MCP, and explore every component from foundations to applied AI.";
+  "Buildsys documentation: open the hosted workspace, connect your AI agent over MCP, and explore every component from foundations to applied AI.";
 
 export const metadata: Metadata = {
   title: "Docs",

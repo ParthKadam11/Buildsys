@@ -14,7 +14,7 @@ Full documentation, with every component guide in complete text: https://buildsy
 
 ## MCP server
 
-Buildsys ships an MCP (Model Context Protocol) server so AI hosts such as Claude Code, Cursor, and OpenCode can list components, compose designs, validate them, and simulate them with the same engine as the web app. The hosted endpoint opens at launch.
+Buildsys ships an MCP (Model Context Protocol) server so AI hosts such as Claude Code, Cursor, and OpenCode can list components, compose designs, validate them, and simulate them with the same engine as the web app. Hosted endpoint: https://mcp.buildsys.xyz
 
 Tools: `list_components`, `get_component`, `create_design`, `validate_design`, `simulate_design`.
 
@@ -31,10 +31,10 @@ A canvas-first workspace for learning system design by building. Drag components
 Yes. Buildsys is completely free with no paywall. Every component, lesson, and simulation is available without an account.
 
 ### Do I need a big screen?
-For the workspace, yes. The canvas is built for desktop and laptop screens and shows a notice on smaller ones. This page and the wishlist work on any screen.
+For the workspace, yes. The canvas is built for desktop and laptop screens and shows a notice on smaller ones. This page and the docs work on any screen.
 
 ### Can my AI agent use Buildsys?
-Yes. The MCP server lets hosts such as Claude Code, Cursor, and OpenCode list components, compose designs, validate them, and run simulations with the same engine. Hosted MCP access opens at launch.
+Yes. The MCP server lets hosts such as Claude Code, Cursor, and OpenCode list components, compose designs, validate them, and run simulations with the same engine. Connect your host to mcp.buildsys.xyz.
 
 ### What does the simulation measure?
 Latency percentiles, queueing, throughput, and failures from the actual topology you built, not estimates from a textbook diagram.

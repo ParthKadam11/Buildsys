@@ -4,12 +4,15 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ArrowUp,
   Check,
+  Copy,
   Database,
   Monitor,
   Plus,
   Server,
   Terminal,
 } from "lucide-react";
+import { SwapText } from "../../components/ui/swap-text";
+const MCP_URL = "https://mcp.buildsys.xyz";
 
 // Coding-agent avatar images from icons.lobehub.com (@lobehub/icons-static-avatar),
 // self-hosted under /lobe-icons.
@@ -66,6 +69,8 @@ export default function McpSection() {
   const sectionRef = useRef<HTMLElement>(null);
   const agentRailRef = useRef<HTMLDivElement>(null);
   const [inView, setInView] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const copiedTimer = useRef<number | null>(null);
 
   const setAgentShifts = useCallback((activeIdx: number | null, phase: "in" | "out") => {
     const root = agentRailRef.current;
@@ -97,6 +102,35 @@ export default function McpSection() {
       el.style.setProperty("--scale-active", i === activeIdx ? String(scale) : "1");
     });
   }, []);
+
+  useEffect(() => {
+    return () => {
+      if (copiedTimer.current) window.clearTimeout(copiedTimer.current);
+    };
+  }, []);
+
+  const copyMcpLink = async () => {
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error("Clipboard unavailable");
+      await navigator.clipboard.writeText(MCP_URL);
+    } catch {
+      const textarea = document.createElement("textarea");
+      textarea.value = MCP_URL;
+      textarea.style.position = "fixed";
+      textarea.style.opacity = "0";
+      document.body.appendChild(textarea);
+      textarea.select();
+      try {
+        document.execCommand("copy");
+      } catch {
+        /* clipboard unavailable: nothing to copy with */
+      }
+      textarea.remove();
+    }
+    setCopied(true);
+    if (copiedTimer.current) window.clearTimeout(copiedTimer.current);
+    copiedTimer.current = window.setTimeout(() => setCopied(false), 1600);
+  };
 
   useEffect(() => {
     const el = sectionRef.current;
@@ -157,7 +191,28 @@ export default function McpSection() {
               </span>
             </div>
             <p className="landing-mcp-linkpill">
-              <span>Hosted MCP opens at launch</span>
+              <span>{MCP_URL}</span>
+              <button
+                type="button"
+                className="landing-mcp-copybtn"
+                onClick={copyMcpLink}
+                aria-label="Copy MCP link"
+                title="Copy MCP link"
+                data-copied={copied || undefined}
+              >
+                <span className="t-icon-swap landing-mcp-copyicon" data-state={copied ? "b" : "a"} aria-hidden="true">
+                  <span className="t-icon" data-icon="a">
+                    <Copy size={14} />
+                  </span>
+                  <span className="t-icon" data-icon="b">
+                    <Check size={14} />
+                  </span>
+                </span>
+                <SwapText text={copied ? "Copied" : "Copy"} />
+              </button>
+              <span className="landing-sr-only" role="status">
+                {copied ? "MCP link copied" : ""}
+              </span>
             </p>
           </article>
 

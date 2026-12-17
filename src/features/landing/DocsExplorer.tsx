@@ -71,7 +71,7 @@ export default function DocsExplorer() {
           <div className="landing-docs-head">
             <span className="landing-eyebrow">Documentation</span>
             <h1 className="landing-docs-title">Docs</h1>
-            <p className="landing-docs-sub">Learn the workspace, connect your agent over MCP, or pick a component to learn from.</p>
+            <p className="landing-docs-sub">Open the hosted workspace, connect your agent over MCP, or pick a component to learn from.</p>
           </div>
 
           <div className="landing-docs-layout">
@@ -92,7 +92,7 @@ export default function DocsExplorer() {
                 <section className="landing-docs-section">
                   <h2>MCP server</h2>
                   <p>Connect an MCP host once, then describe the system you want in plain words. Use the hosted endpoint in your host configuration.</p>
-                  <CodeBlock code="Hosted MCP endpoint opens at launch" label="MCP endpoint" />
+                  <CodeBlock code="https://mcp.buildsys.xyz" label="MCP endpoint" />
                   <ol className="landing-docs-tools">
                     {MCP_TOOLS.map((tool) => (
                       <li key={tool.name} className="landing-docs-toolrow">

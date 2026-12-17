@@ -164,7 +164,7 @@ export default function ComponentBlogPage({ params }: { params: Promise<{ slug: 
           <div className="landing-docs-head" aria-hidden="true">
             <span className="landing-eyebrow">Documentation</span>
             <p className="landing-docs-title">Docs</p>
-            <p className="landing-docs-sub">Learn the workspace, connect your agent over MCP, or pick a component to learn from.</p>
+            <p className="landing-docs-sub">Open the hosted workspace, connect your agent over MCP, or pick a component to learn from.</p>
           </div>
           <div className="landing-blog-layout">
             <Suspense fallback={null}>
