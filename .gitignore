@@ -36,6 +36,9 @@ yarn-error.log*
 # deploy lock (flock file on the VPS)
 .deploy.lock
 
+# runtime data
+/data
+
 # vercel
 .vercel
 

@@ -7,6 +7,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
   return [
     { url: `${SITE_URL}/`, lastModified, changeFrequency: "monthly", priority: 1 },
     { url: `${SITE_URL}/workspace`, lastModified, changeFrequency: "monthly", priority: 0.8 },
+    { url: `${SITE_URL}/wishlist`, lastModified, changeFrequency: "monthly", priority: 0.7 },
     { url: `${SITE_URL}/docs`, lastModified, changeFrequency: "monthly", priority: 0.8 },
     ...componentRegistry.map((entry) => ({
       url: `${SITE_URL}/docs/components/${entry.type}`,

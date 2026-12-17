@@ -13,7 +13,10 @@ const COLUMNS = [
   },
   {
     title: "Product",
-    links: [{ label: "Workspace", href: "/workspace" }],
+    links: [
+      { label: "Workspace", href: "/workspace" },
+      { label: "Wishlist", href: "/wishlist" },
+    ],
   },
 ] as const;
 
