@@ -2159,7 +2159,7 @@ function ConfigFields({ schemaKey, config, onChange, kind }: { schemaKey: string
         {numField("easyThresholdPct", "Easy share", "%", 0, 100, 60, "Share of requests routed to the fast/cheap model.")}
         {numField("easyModelLatencyMs", "Easy model", "ms", 0, 60000, 200, "Assumption - small model latency.")}
         {numField("hardModelLatencyMs", "Hard model", "ms", 0, 60000, 900, "Assumption - frontier model latency.")}
-        <SelectField label="Route by" value={str("routeBy", "weight")} options={[{ label: "Weight", value: "weight" }, { label: "Difficulty roll", value: "difficultyRoll" }]} onValueChange={(v) => onChange("routeBy", v)} />
+        <SelectField label="Route by" value={str("routeBy", "weight")} options={[{ label: "Weight", value: "weight" }, { label: "Difficulty roll", value: "difficultyRoll" }]} onValueChange={(v) => onChange("routeBy", v)} hint="Weight routes by edge weights (downstream nodes own latency; no easy/hard split). Difficulty roll classifies per request and adds easy/hard model latency." />
         {capacityFields(true)}
         {queueField()}
       </div>

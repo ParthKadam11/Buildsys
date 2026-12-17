@@ -2026,15 +2026,17 @@ export function readoutFor(
     case 'modelrouter': {
       const easy = s.easyRate ?? 0;
       const hard = s.hardRate ?? 0;
+      const splitTotal = easy + hard;
+      const routed = splitTotal > 0 ? splitTotal : (s.throughput ?? 0);
       const mean = s.meanRouteMs ?? 0;
       return {
-        primary: { value: formatRate(easy + hard), label: 'routed' },
-        a: { value: formatPct(easy / Math.max(1, easy + hard)), label: 'easy' },
-        b: { value: formatPct(hard / Math.max(1, easy + hard)), label: 'hard' },
-        chips: [{ label: 'ms/route', value: formatMs(mean) }],
+        primary: { value: formatRate(routed), label: 'routed' },
+        a: { value: splitTotal > 0 ? formatPct(easy / splitTotal) : '-', label: 'easy' },
+        b: { value: splitTotal > 0 ? formatPct(hard / splitTotal) : '-', label: 'hard' },
+        chips: mean > 0 ? [{ label: 'ms/route', value: formatMs(mean) }] : [],
         load: util,
         health: healthOfLoad(util),
-        spark: easy + hard,
+        spark: routed,
         sparkUnit: false,
         losing,
       };

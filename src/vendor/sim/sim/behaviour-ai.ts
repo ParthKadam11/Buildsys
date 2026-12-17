@@ -1183,30 +1183,21 @@ const modelrouter: ComponentBehaviour = {
     return ctx.pickWeightedOrLeastLoaded(out);
   },
 
+  // Buildsys patch: weight mode routes by edge weights without name-guessing
+  // or latency surcharge; easy/hard split is only modelled in difficultyRoll.
   onAdmit(ctx, state, req): AdmitAction {
     const roll = ctx.roll();
     const easyPct = clamp01(num(state.config.easyThresholdPct, 60) / 100);
     const easyLat = Math.max(0, num(state.config.easyModelLatencyMs, 200));
     const hardLat = Math.max(0, num(state.config.hardModelLatencyMs, 900));
     const routeBy = state.config.routeBy ?? 'weight';
-    let chosenLat = 0;
     if (routeBy === 'difficultyRoll') {
       const easy = roll < easyPct;
-      chosenLat = easy ? easyLat : hardLat;
+      const chosenLat = easy ? easyLat : hardLat;
       ctx.countCustom(state, easy ? 'easy' : 'hard', 1);
-    } else {
-      // weight-based: the edge weight ratio determines the split.
-      // We can't know which edge will be picked here, so book the mean.
-      const nEasy = outEdgesByWeight(state, 'easy');
-      const nHard = outEdgesByWeight(state, 'hard');
-      const total = nEasy + nHard;
-      const easyShare = total > 0 ? nEasy / total : easyPct;
-      chosenLat = easyShare * easyLat + (1 - easyShare) * hardLat;
-      ctx.countCustom(state, 'easy', easyShare);
-      ctx.countCustom(state, 'hard', 1 - easyShare);
+      if (chosenLat > 0) ctx.addServiceDelay(req, chosenLat);
+      ctx.countCustom(state, 'routeMs', chosenLat);
     }
-    if (chosenLat > 0) ctx.addServiceDelay(req, chosenLat);
-    ctx.countCustom(state, 'routeMs', chosenLat);
     ctx.countCustom(state, 'routed', 1);
     return 'serve';
   },
@@ -1218,17 +1209,6 @@ const modelrouter: ComponentBehaviour = {
     stats.meanRouteMs = routed > 0 ? ctx.counterRate(state, 'routeMs') / routed : 0;
   },
 };
-
-function outEdgesByWeight(state: NodeStateLike, label: 'easy' | 'hard'): number {
-  let sum = 0;
-  for (const e of state.out) {
-    // Heuristic: edges to nodes whose label contains "small"/"easy" count as easy.
-    const name = (e.to ?? '').toLowerCase();
-    const isEasy = name.includes('small') || name.includes('easy') || name.includes('8b');
-    if ((label === 'easy') === isEasy) sum += e.weight ?? 1;
-  }
-  return sum;
-}
 
 /* ===================================================================== *
  * Wave 3: RL environment kinds
@@ -1420,8 +1400,7 @@ const rewardmodel: ComponentBehaviour = {
  * ------------------------------------------------------------------ */
 
 interface ReplayExt {
-  buffer: Array<ReqLike | null>;
-  head: number;
+  buffer: ReqLike[];
   inSum: number;
   outSum: number;
 }
@@ -1429,7 +1408,7 @@ interface ReplayExt {
 function replayExt(state: NodeStateLike): ReplayExt {
   const e = state.ext as ReplayExt | undefined;
   if (e) return e;
-  const fresh: ReplayExt = { buffer: [], head: 0, inSum: 0, outSum: 0 };
+  const fresh: ReplayExt = { buffer: [], inSum: 0, outSum: 0 };
   state.ext = fresh;
   return fresh;
 }
@@ -1444,66 +1423,48 @@ const replay: ComponentBehaviour = {
   pump: 'none',
   creditsJoinCompletion: true,
 
+  // Buildsys patch: sample a random minibatch every sampleBatchSize buffered
+  // transitions and emit a detached batch downstream via fanoutDetached.
   onAdmit(ctx, state, req): AdmitAction {
     const ext = replayExt(state);
     const cap = Math.max(1, Math.floor(num(state.config.queueLimit, 100000)));
-    if (ext.buffer.length - ext.head >= cap) return 'shed';
-    // ~1ms ack cost
+    if (ext.buffer.length >= cap) return 'shed';
     const ackMs = Math.max(0, num(state.config.serviceMs, 1));
     if (ackMs > 0) ctx.addServiceDelay(req, ackMs);
     ext.buffer.push(req);
     ext.inSum += 1;
     ctx.countCustom(state, 'in', 1);
-    return 'handled';
-  },
 
-  onWake(_ctx, _state, _req) {
-    // No timer-driven work; sampling is driven by the trainer pulling.
+    const batchSize = Math.max(1, Math.floor(num(state.config.sampleBatchSize, 32)));
+    if (ext.buffer.length >= batchSize) {
+      const sampleMs = Math.max(0, num(state.config.sampleMs, 1));
+      if (sampleMs > 0) ctx.addServiceDelay(req, sampleMs);
+      for (let i = 0; i < batchSize; i++) {
+        const idx = Math.floor(ctx.roll() * ext.buffer.length);
+        const last = ext.buffer.length - 1;
+        if (idx !== last) {
+          const tmp = ext.buffer[idx];
+          ext.buffer[idx] = ext.buffer[last];
+          ext.buffer[last] = tmp;
+        }
+        ext.buffer.pop();
+      }
+      ext.outSum += batchSize;
+      ctx.countCustom(state, 'out', batchSize);
+      ctx.countCustom(state, 'sampled', batchSize);
+      fanoutDetached(ctx, state, req, 1);
+    }
+    return 'handled';
   },
 
   decorateStats(ctx, state, stats: NodeStats): void {
     const ext = replayExt(state);
-    stats.bufferedDepth = ext.buffer.length - ext.head;
+    stats.bufferedDepth = ext.buffer.length;
     stats.inRate = ctx.counterRate(state, 'in');
     stats.outRate = ctx.counterRate(state, 'out');
     stats.sampledPerS = ctx.counterRate(state, 'sampled');
   },
 };
-
-/** Pull `batchSize` random transitions from the buffer and hand them to
- * the downstream consumer (the trainer). Called by the trainer's pull
- * path via resumeAdmission on each sampled transition. */
-function sampleReplay(
-  ctx: BehaviourCtx,
-  state: NodeStateLike,
-  batchSize: number,
-): number {
-  const ext = replayExt(state);
-  const available = ext.buffer.length - ext.head;
-  const n = Math.min(batchSize, available);
-  if (n <= 0) return 0;
-  const indices: number[] = [];
-  while (indices.length < n) {
-    const idx = Math.floor(ctx.roll() * available);
-    if (!indices.includes(idx)) indices.push(idx);
-  }
-  for (const idx of indices) {
-    const realIdx = ext.head + idx;
-    const r = ext.buffer[realIdx];
-    if (!r) continue;
-    ext.buffer[realIdx] = null;
-    ext.outSum += 1;
-    ctx.countCustom(state, 'out', 1);
-    ctx.countCustom(state, 'sampled', 1);
-    ctx.resumeAdmission(state, r);
-  }
-  // Compact periodically
-  if (ext.head > 64 && ext.head * 2 >= ext.buffer.length) {
-    ext.buffer.splice(0, ext.head);
-    ext.head = 0;
-  }
-  return n;
-}
 
 /* ---- RL Trainer / PPO --------------------------------------------- *
  * Pulls minibatches from the replay buffer and runs one training step.
@@ -1763,16 +1724,17 @@ const venv: ComponentBehaviour = {
       ctx.countCustom(state, 'steps', 1);
       if (stepMs > 0) ctx.addServiceDelay(req, stepMs);
     }
+    // Buildsys patch: count admitted requests so throughputVsSingle is steps/req.
+    ctx.countCustom(state, 'reqs', 1);
     return 'passthru';
   },
 
   decorateStats(ctx, state, stats: NodeStats): void {
-    const ext = venvExt(state);
     const nEnvs = Math.max(1, Math.floor(num(state.config.nEnvs, 8)));
-    const stepMs = Math.max(0.001, num(state.config.stepMs, 5));
-    stats.stepsPerS = ctx.counterRate(state, 'steps');
-    const single = 1000 / stepMs;
-    stats.throughputVsSingle = single > 0 ? stats.stepsPerS! / single : nEnvs;
+    const steps = ctx.counterRate(state, 'steps');
+    const reqs = ctx.counterRate(state, 'reqs');
+    stats.stepsPerS = steps;
+    stats.throughputVsSingle = reqs > 0 ? steps / reqs : (state.config.batchStep === 'off' ? 1 : nEnvs);
   },
 };
 

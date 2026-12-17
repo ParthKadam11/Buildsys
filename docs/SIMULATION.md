@@ -16,7 +16,13 @@ rewardshaper) and Wave 4 RAG pipeline kinds (chunker, decomposer, citation,
 intent, decay, guard, ragtrace).
 Snapshot stats added there include `ttftMeanMs`, `tpotMeanMs`, `kvOccupancy`,
 `fitsOnGpus`, `budgetRejectRate`, `abuseBlockRate`, `spentUsd`, `leakRate`,
-`scoredRate`, `costPerRunUsd`, and `driftScore`. No F21 engine patch shipped. There is no second, home-grown engine:
+`scoredRate`, `costPerRunUsd`, and `driftScore`. Honest-readout patches in
+`sim/behaviour-ai.ts` (and `components/Canvas.tsx`): `modelrouter` `weight` mode
+books only `routed` counts with no name-guessing or latency surcharge (easy/hard
+split is `difficultyRoll`-only); `replay` samples random minibatches every
+`sampleBatchSize` transitions and emits detached batches downstream via
+`fanoutDetached`; `venv` computes `throughputVsSingle` from engine counters as
+`steps / reqs`. No F21 engine patch shipped. There is no second, home-grown engine:
 an earlier Buildsys implementation was deleted when batch moved onto the vendor
 engine so live and batch numbers cannot drift apart.
 

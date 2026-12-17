@@ -1968,6 +1968,25 @@ describe("wave-3 and wave-4 AI components (engine + topology config mapping)", (
     expect(snap.nodes.mr?.hardRate ?? 1).toBe(0);
   });
 
+  it("model-router: weight mode routes without name-guessing or easy/hard latency surcharge", () => {
+    const snap = liveSnap(
+      doc(
+        [
+          node("client", "c"),
+          withConfig(node("model-router", "mr", 200), { routeBy: "weight", easyModelLatencyMs: 200, hardModelLatencyMs: 900 }),
+          node("server", "small_model", 400),
+          node("server", "large_model", 400),
+        ],
+        [["c", "mr"], ["mr", "small_model"], ["mr", "large_model"]],
+      ),
+      opts({ trafficRps: 30, durationSec: 4 }),
+    );
+    expect(snap.nodes.mr?.easyRate ?? 0).toBe(0);
+    expect(snap.nodes.mr?.hardRate ?? 0).toBe(0);
+    expect(snap.nodes.mr?.meanRouteMs ?? 0).toBe(0);
+    expect(snap.nodes.mr?.throughput ?? 0).toBeGreaterThan(0);
+  });
+
   it("rl-environment: steps episodes and records meanReturn", () => {
     const snap = liveSnap(
       doc([node("client", "c"), withConfig(node("rl-environment", "e", 200), { stepMs: 2, maxEpisodeSteps: 5, rewardMean: 2, rewardStd: 0 })], [["c", "e"]]),
@@ -2000,6 +2019,9 @@ describe("wave-3 and wave-4 AI components (engine + topology config mapping)", (
       opts({ trafficRps: 40, durationSec: 4 }),
     );
     expect(snap.nodes.rb?.inRate ?? 0).toBeGreaterThan(0);
+    expect(snap.nodes.rb?.outRate ?? 0).toBeGreaterThan(0);
+    expect(snap.nodes.rb?.sampledPerS ?? 0).toBeGreaterThan(0);
+    expect(snap.nodes.s?.throughput ?? 0).toBeGreaterThan(0);
   });
 
   it("rl-trainer: completes training batches and computes cost", () => {
@@ -2019,12 +2041,19 @@ describe("wave-3 and wave-4 AI components (engine + topology config mapping)", (
     expect(snap.nodes.me?.jointEpisodesPerS ?? 0).toBeGreaterThan(0);
   });
 
-  it("vectorized-env: batchStep on scales stepsPerS by nEnvs", () => {
-    const snap = liveSnap(
+  it("vectorized-env: batchStep on scales stepsPerS by nEnvs and reports honest speedup", () => {
+    const snapOn = liveSnap(
       doc([node("client", "c"), withConfig(node("vectorized-env", "ve", 200), { nEnvs: 8, stepMs: 2, batchStep: "on" })], [["c", "ve"]]),
       opts({ trafficRps: 30, durationSec: 4 }),
     );
-    expect(snap.nodes.ve?.stepsPerS ?? 0).toBeGreaterThan(100);
+    expect(snapOn.nodes.ve?.stepsPerS ?? 0).toBeGreaterThan(100);
+    expect(snapOn.nodes.ve?.throughputVsSingle ?? 0).toBeCloseTo(8, 2);
+
+    const snapOff = liveSnap(
+      doc([node("client", "c"), withConfig(node("vectorized-env", "ve", 200), { nEnvs: 8, stepMs: 2, batchStep: "off" })], [["c", "ve"]]),
+      opts({ trafficRps: 30, durationSec: 4 }),
+    );
+    expect(snapOff.nodes.ve?.throughputVsSingle ?? 0).toBeCloseTo(1, 2);
   });
 
   it("curriculum: ramps currentDifficultyPct from start toward end", () => {
