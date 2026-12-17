@@ -3430,6 +3430,7 @@ kbd,
    the dialog card 14px; workspace controls are 6px, dialogs popover 10px. */
 .ex-card.lp-card { border-radius: var(--radius-popover); }
 .lp-card .lp-step,
+.lp-card .lsn-list,
 .lp-card .btn { border-radius: var(--radius-control); }
 
 /* De-blue the lesson: the vendor accent (#6f9bf0) carries picked choices,
