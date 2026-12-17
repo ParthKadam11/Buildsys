@@ -574,8 +574,8 @@ export default function Landing() {
               A working architecture canvas in your browser.
             </p>
             <div className="landing-hero-actions">
-              <Link href="/wishlist" className="ui-button ui-button--primary landing-hero-button">
-                Get early access
+              <Link href="/workspace" className="ui-button ui-button--primary landing-hero-button">
+                Open workspace
                 <Rocket size={16} aria-hidden="true" />
               </Link>
             </div>

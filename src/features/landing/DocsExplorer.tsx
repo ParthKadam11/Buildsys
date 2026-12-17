@@ -82,8 +82,8 @@ export default function DocsExplorer() {
                 <section className="landing-docs-section">
                   <h2>Workspace</h2>
                   <p>No installation and no account. The canvas is the product: drag components from the library, wire them together, tune typed configuration in the inspector, and watch the simulation engine answer with measured numbers. Your layout is saved in your browser.</p>
-                  <Link href="/wishlist" className="ui-button ui-button--primary landing-docs-cta">
-                    Join the wishlist
+                  <Link href="/workspace" className="ui-button ui-button--primary landing-docs-cta">
+                    Open workspace
                   </Link>
                 </section>
               )}
