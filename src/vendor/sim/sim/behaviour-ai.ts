@@ -1620,7 +1620,9 @@ const menv: ComponentBehaviour = {
       ext.epCount += 1;
       ctx.countCustom(state, 'episodes', 1);
     }
-    return 'passthru';
+    // Buildsys patch: return 'serve' so addServiceDelay(costMs) is honoured
+    // by the engine instead of bypassed by passthru.
+    return 'serve';
   },
 
   decorateStats(ctx, state, stats: NodeStats): void {

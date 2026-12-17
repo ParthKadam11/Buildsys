@@ -2220,4 +2220,16 @@ describe("applied-ai authenticity audit fixes", () => {
     );
     expect(snap.nodes.qd?.subQueriesPerQuery ?? 0).toBeCloseTo(1, 1);
   });
+
+  it("multi-agent-env: roundRobin multiplies step latency by nAgents", () => {
+    const simSnap = liveSnap(
+      doc([node("client", "c"), withConfig(node("multi-agent-env", "me", 200), { nAgents: 4, stepMs: 10, stepOrder: "simultaneous", capacity: 100 }), node("server", "s", 400)], [["c", "me"], ["me", "s"]]),
+      opts({ trafficRps: 20, durationSec: 4 }),
+    );
+    const rrSnap = liveSnap(
+      doc([node("client", "c"), withConfig(node("multi-agent-env", "me", 200), { nAgents: 4, stepMs: 10, stepOrder: "roundRobin", capacity: 100 }), node("server", "s", 400)], [["c", "me"], ["me", "s"]]),
+      opts({ trafficRps: 20, durationSec: 4 }),
+    );
+    expect(rrSnap.nodes.me?.p99 ?? 0).toBeGreaterThan((simSnap.nodes.me?.p99 ?? 0) + 20);
+  });
 });

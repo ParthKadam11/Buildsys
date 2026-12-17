@@ -118,3 +118,9 @@ Same document + seed + options ⇒ identical numbers, live and batch. A test in
 `src/lib/sim/engine.test.ts` compares batch output against a direct vendor
 `Engine` run (including with edge outcomes enabled, as live uses) and asserts
 exact equality of offered/completed/failed and p95.
+
+## Vendor patches inventory
+
+- `src/vendor/sim/sim/behaviour-ai.ts` (`menv.onAdmit`): Buildsys patch — return `'serve'` instead of `'passthru'` so `addServiceDelay(costMs)` (including `roundRobin` `stepMs * nAgents`) is honoured by the engine.
+- `src/vendor/sim/learn/exampleTask.ts` (`StatField`): Buildsys patch — expose wave-3 inference, wave-3 RL, and wave-4 RAG stat fields for per-component lesson probes.
+- `src/vendor/sim/learn/interview/LearnPicker.tsx` & `questions.ts`: Buildsys patch — surface `AI_COMPONENT_QUESTIONS` under the **Component lessons** chapter.
