@@ -50,7 +50,7 @@ export default function LibrarySection() {
               return (
                 <Link
                   key={component.type}
-                  href="/workspace"
+                  href="/wishlist"
                   className="landing-library-item"
                   style={{ animationDelay: `${Math.min(i * 35, 240)}ms` }}
                 >

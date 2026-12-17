@@ -984,7 +984,7 @@ export default function Workspace() {
                         <span className="brand-mark" aria-hidden="true"><BrandMark size={26} /></span>
                         <span className="brand-name">Buildsys</span>
                       </Link>
-                      <Link href="/#docs" className="ui-button ui-button--ghost topbar-docs-link">Docs</Link>
+                      <Link href="/docs" className="ui-button ui-button--ghost topbar-docs-link">Docs</Link>
                       {saveStatus === "error" ? (
                         <span className="save-error-text">
                           {saveError} <button type="button" className="save-retry" onClick={() => setSaveNonce((n) => n + 1)}>Retry</button>

@@ -46,8 +46,8 @@ export default function Navbar() {
             <SwapText text={theme === "light" ? "Dark" : "Light"} />
           </button>
         </nav>
-        <Link href="/workspace" className="ui-button ui-button--primary landing-nav-cta">
-          Launch
+        <Link href="/wishlist" className="ui-button ui-button--primary landing-nav-cta">
+          Get access
           <span className="learn-chevron" aria-hidden="true">
             <svg
               width="14"

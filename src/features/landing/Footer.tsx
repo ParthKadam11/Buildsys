@@ -5,18 +5,15 @@ const COLUMNS = [
   {
     title: "Explore",
     links: [
-      { label: "Library", href: "#library" },
-      { label: "MCP", href: "#mcp" },
-      { label: "Learn", href: "#learn" },
-      { label: "FAQ", href: "#faq" },
+      { label: "Library", href: "/#library" },
+      { label: "MCP", href: "/#mcp" },
+      { label: "Learn", href: "/#learn" },
+      { label: "FAQ", href: "/#faq" },
     ],
   },
   {
     title: "Product",
-    links: [
-      { label: "Workspace", href: "/workspace" },
-      { label: "Wishlist", href: "/wishlist" },
-    ],
+    links: [{ label: "Wishlist", href: "/wishlist" }],
   },
 ] as const;
 
