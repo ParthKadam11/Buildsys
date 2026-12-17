@@ -2232,11 +2232,54 @@ html.theme-switching .landing .t-text-swap {
 
 /* ---------- Big-screen notice (small viewports) ---------- */
 
-/* Mobile access is enabled for now: the public site renders on every
-   viewport and this notice stays hidden. Only the workspace keeps its
-   small-screen notice (globals.css). */
 .landing-bigscreen {
   display: none;
+}
+
+@media (max-width: 47.99rem) {
+  .landing main,
+  .landing .landing-footer,
+  .landing-nav-cta {
+    display: none;
+  }
+
+  .landing-bigscreen {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.75rem;
+    min-height: calc(100dvh - 4rem);
+    padding: 2rem 1.5rem;
+    text-align: center;
+  }
+
+  .landing-bigscreen-chip {
+    display: grid;
+    width: 3rem;
+    height: 3rem;
+    place-items: center;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-panel);
+    background: var(--color-bg-panel);
+    color: var(--color-text-secondary);
+  }
+
+  .landing-bigscreen-title {
+    margin: 0.5rem 0 0;
+    font-size: 1.25rem;
+    font-weight: 600;
+    line-height: 1.3;
+    letter-spacing: -0.01em;
+  }
+
+  .landing-bigscreen-text {
+    max-width: 22rem;
+    margin: 0;
+    color: var(--color-text-secondary);
+    font-size: 0.9375rem;
+    line-height: 1.55;
+  }
 }
 
 /* ---------- FAQ section ---------- */
