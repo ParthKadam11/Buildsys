@@ -646,3 +646,183 @@
     font-size: var(--fs-md, var(--fs-base));
   }
 }
+
+/* --------------------------------------------------------------------------
+   Buildsys patch: the lesson panel's own look (lc-*). A head with the
+   lesson's name, a segmented progress bar, a labelled guess with keyed
+   choices, and a verdict rule coloured by the result.
+   -------------------------------------------------------------------------- */
+
+.learn-card .lc-top {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.lc-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+.lc-lesson {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-med);
+  line-height: var(--lh-sm);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--text-dim);
+}
+
+.learn-card .lc-leave {
+  flex: none;
+  gap: var(--sp-1);
+}
+
+.lc-progress {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+}
+
+.lc-segs {
+  display: flex;
+  flex: 1 1 auto;
+  gap: 3px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lc-seg {
+  flex: 1 1 0;
+  height: 4px;
+  border-radius: var(--r-mark);
+  background: var(--line);
+  transition: background-color var(--dur-base) var(--ease-out);
+}
+
+.lc-seg[data-at='done'] {
+  background: var(--ok-mark);
+}
+
+.lc-seg[data-at='now'] {
+  background: var(--text);
+}
+
+.lc-stat {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+  font-family: var(--mono);
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-dim);
+}
+
+.lc-score {
+  color: var(--ok);
+}
+
+.lc-label {
+  display: block;
+  margin-bottom: var(--sp-1);
+  font-size: var(--fs-label);
+  font-weight: 600;
+  line-height: var(--lh-label);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+
+.lc-predict {
+  padding: var(--sp-3);
+  background: var(--surface-2);
+  border: var(--bw) solid var(--border);
+  border-radius: var(--r-btn);
+}
+
+.lc-predict .learn-ask {
+  float: left;
+  width: 100%;
+  margin-bottom: var(--sp-2);
+}
+
+.lc-predict .learn-choices {
+  clear: both;
+}
+
+.learn-card .learn-choice {
+  gap: var(--sp-2);
+  align-items: flex-start;
+  background: var(--surface);
+}
+
+.lc-key {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  margin-top: 1px;
+  font-family: var(--mono);
+  font-size: var(--fs-label);
+  font-weight: 600;
+  color: var(--text-dim);
+  border: var(--bw) solid var(--border-strong);
+  border-radius: var(--r-sm);
+}
+
+.lc-choice-text {
+  min-width: 0;
+  padding-top: 1px;
+}
+
+.learn-choice[data-picked] .lc-key {
+  color: var(--surface);
+  background: var(--text);
+  border-color: var(--text);
+}
+
+.learn-choice[data-answer='right'] .lc-key {
+  color: var(--surface);
+  background: var(--ok-mark);
+  border-color: var(--ok-mark);
+}
+
+.learn-card .learn-verdict {
+  padding: var(--sp-1) 0 var(--sp-1) var(--sp-3);
+  border-inline-start: 2px solid var(--danger);
+}
+
+.learn-card .learn-verdict[data-right='true'] {
+  border-inline-start-color: var(--ok-mark);
+}
+
+.learn-card .learn-nav .btn {
+  gap: var(--sp-1);
+}
+
+.lc-next-text {
+  min-width: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lc-seg {
+    transition: none;
+  }
+}
+
+/* The card takes focus only so a screen reader starts at the step's title;
+   it is not a control, so it draws no ring. Controls inside keep theirs. */
+.learn-card[tabindex='-1']:focus,
+.learn-card[tabindex='-1']:focus-visible {
+  outline: none;
+}

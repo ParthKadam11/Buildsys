@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { X } from 'lucide-react';
 import { Disclosure } from './Disclosure';
 import { ExtLink } from './ExtLink';
 import type { Intro } from './types';
@@ -44,10 +45,19 @@ export function QuestionScreen({
         aria-labelledby="learn-title"
         tabIndex={-1}
       >
-        <header className="card-float-head">
-          <p className="task-count">{name}</p>
-          <button type="button" className="btn btn-sm btn-ghost" onClick={learn.exit}>
-            Leave lesson
+        {/* Buildsys patch: the same head as the lesson's steps (LearnCard). */}
+        <header className="lc-head">
+          <p className="lc-lesson" title={name}>
+            {name}
+          </p>
+          <button
+            type="button"
+            className="btn btn-sm btn-ghost lc-leave"
+            aria-label="Leave lesson"
+            onClick={learn.exit}
+          >
+            <X size={14} strokeWidth={2} aria-hidden="true" />
+            Leave
           </button>
         </header>
         <h2 id="learn-title" className="card-float-title">

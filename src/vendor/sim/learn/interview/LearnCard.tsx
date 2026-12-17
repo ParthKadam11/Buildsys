@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
-import { Check } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import type { SimSnapshot, Topology } from '../../sim/types';
 import { toneClass } from '../../components/format';
 import { figViews } from '../exampleTask';
@@ -120,47 +120,56 @@ export function LearnCard({
         aria-labelledby="learn-title"
         tabIndex={-1}
       >
-        <div className="learn-top">
-          <header className="card-float-head">
-            <p className="task-count learn-head-title">
-              <span className="task-count-n learn-head-step">
-                step {n + 1} of {total}
-              </span>
+        {/* Buildsys patch: the lesson panel's own head - the lesson's name,
+            a segmented progress bar with the step count and first-try score. */}
+        <div className="learn-top lc-top">
+          <header className="lc-head">
+            <p className="lc-lesson" title={question.name}>
+              {question.name}
             </p>
-            {score.made > 0 ? (
-              <p
-                className="learn-score num"
-                aria-label={`${score.right} of ${score.made} right on the first try`}
-              >
-                {score.right}/{score.made} first try
-              </p>
-            ) : null}
-            <button type="button" className="btn btn-sm btn-ghost" onClick={learn.exit}>
-              Leave lesson
+            <button
+              type="button"
+              className="btn btn-sm btn-ghost lc-leave"
+              aria-label="Leave lesson"
+              onClick={learn.exit}
+            >
+              <X size={14} strokeWidth={2} aria-hidden="true" />
+              Leave
             </button>
           </header>
 
-          <ol className="learn-strip" aria-label="Steps">
-            {question.steps.map((s, i) => {
-              const at = i < n ? 'done' : i === n ? 'now' : 'next';
-              return (
-                <li
-                  key={s.id}
-                  className="learn-strip-item"
-                  data-at={at}
-                  aria-current={at === 'now' ? 'step' : undefined}
-                >
-                  <span className="task-mark" aria-hidden="true">
-                    {at === 'done' ? <Check size={14} strokeWidth={2} /> : i + 1}
-                  </span>
-                  <span className="sr-only">
-                    {s.name}
-                    {at === 'done' ? ', done' : ''}
-                  </span>
-                </li>
-              );
-            })}
-          </ol>
+          <div className="lc-progress">
+            <ol className="lc-segs" aria-label="Steps">
+              {question.steps.map((s, i) => {
+                const at = i < n ? 'done' : i === n ? 'now' : 'next';
+                return (
+                  <li
+                    key={s.id}
+                    className="lc-seg"
+                    data-at={at}
+                    aria-current={at === 'now' ? 'step' : undefined}
+                  >
+                    <span className="sr-only">
+                      {s.name}
+                      {at === 'done' ? ', done' : ''}
+                    </span>
+                  </li>
+                );
+              })}
+            </ol>
+            <span className="lc-stat num">
+              Step {n + 1}/{total}
+            </span>
+            {score.made > 0 ? (
+              <span
+                className="lc-stat lc-score num"
+                aria-label={`${score.right} of ${score.made} right on the first try`}
+              >
+                <Check size={12} strokeWidth={2.5} aria-hidden="true" />
+                {score.right}/{score.made}
+              </span>
+            ) : null}
+          </div>
         </div>
 
         <h2 id="learn-title" className="card-float-title">
@@ -170,10 +179,13 @@ export function LearnCard({
 
         {predict ? (
           <fieldset
-            className="learn-predict"
+            className="learn-predict lc-predict"
             disabled={phase !== 'predict' && phase !== 'do'}
           >
-            <legend className="learn-ask">{predict.ask}</legend>
+            <legend className="learn-ask">
+              <span className="lc-label">Your guess</span>
+              {predict.ask}
+            </legend>
             <div className="learn-choices">
               {predict.choices.map((c, i) => (
                 <button
@@ -189,7 +201,10 @@ export function LearnCard({
                   }
                   onClick={() => learn.choose(i)}
                 >
-                  {c}
+                  <span className="lc-key" aria-hidden="true">
+                    {String.fromCharCode(65 + i)}
+                  </span>
+                  <span className="lc-choice-text">{c}</span>
                   {revealed && i === predict.answer ? (
                     <span className="sr-only"> (the answer)</span>
                   ) : null}
@@ -365,7 +380,7 @@ export function LearnCard({
               className="btn btn-sm btn-ghost"
               onClick={press(onOpenPicker)}
             >
-              All questions
+              All lessons
             </button>
           </div>
         ) : null}
@@ -377,6 +392,7 @@ export function LearnCard({
             disabled={n === 0}
             onClick={press(learn.back)}
           >
+            <ChevronLeft size={14} strokeWidth={2} aria-hidden="true" />
             Back
           </button>
           {phase !== 'predict' && phase !== 'do' && !lastStep ? (
@@ -395,7 +411,8 @@ export function LearnCard({
             aria-describedby={revealed ? undefined : 'learn-next-hint'}
             onClick={press(learn.next)}
           >
-            {nextName ? `Next: ${nextName}` : 'Finish'}
+            <span className="lc-next-text">{nextName ? `Next: ${nextName}` : 'Finish'}</span>
+            <ChevronRight size={14} strokeWidth={2} aria-hidden="true" />
           </button>
           {!revealed ? (
             <span id="learn-next-hint" className="sr-only">
