@@ -94,11 +94,23 @@ fault sanitizer.
 ## Putting an MCP design on your canvas
 
 The server does not reach into a running browser. `create_design` returns
-a standard Buildsys workspace document; to open it in the app, save that
-JSON to the browser's local storage under the key
-`buildsys.workspace.v1` (the same document `pnpm dev` loads on startup)
-and reload the page. You can also keep iterating over MCP alone -
-`simulate_design` accepts the returned document directly.
+a standard Buildsys workspace document; open it in `/workspace` any of
+these ways:
+
+- Drop a `.json` file onto the canvas.
+- Copy the JSON and paste it on the canvas (Ctrl/Cmd+V, outside a text field).
+- Use **More actions → Import workspace JSON** to pick a file.
+
+The importer (`src/lib/workspace-import.ts`) accepts the whole
+`create_design` result (`{ document, warnings }`), a bare workspace
+document (what **Export workspace JSON** writes), or a vendor topology
+(`{ nodes: [{ id, kind }], edges: [{ from, to }] }`). JSON wrapped in a
+markdown code fence or surrounded by chat prose is found automatically.
+The import replaces the canvas as one undoable step; invalid designs are
+rejected with a named reason. While a lesson is running, close it first.
+
+You can also keep iterating over MCP alone - `simulate_design` accepts
+the returned document directly.
 
 ## Notes and limits
 

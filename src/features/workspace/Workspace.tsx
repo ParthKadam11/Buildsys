@@ -9,13 +9,14 @@ import {
   Workflow, X, Zap, Scaling, Earth, Grid3x3, Share2, Snowflake, Sparkles, Radio, Cable, Container,
   Clock, Columns3, RotateCw, Film, Cloud, PenLine, TrendingDown, Fingerprint, BrainCircuit, Binary, ListOrdered, Route, UserCheck, type LucideIcon,
   Layers, HardDrive, Minimize, Router, Gamepad, Cpu, Award, Medal, Inbox, Flame, Users, Table, TrendingUp, Sword, Settings,
-  Scissors, GitBranch, CheckCircle2, Target, History, ShieldCheck, PlayCircle,
+  Scissors, GitBranch, CheckCircle2, Target, History, ShieldCheck, PlayCircle, Upload,
 } from "lucide-react";
 import type { BuildsysEdge, BuildsysNode, ComponentDefinition, WorkspaceDocument } from "../../lib/domain";
 import { componentCategories } from "../../lib/domain";
 import { componentRegistry, getComponentDefinition } from "../../lib/registry";
 import { createBrowserWorkspaceStorage, type WorkspaceStorageAdapter } from "../../lib/storage";
 import { createBuildsysEdge, createNodeFromRegistry, duplicateSelectedNodes, isValidConnection } from "../../lib/workspace-actions";
+import { parseWorkspaceImport } from "../../lib/workspace-import";
 import { useWorkspaceStore } from "../../store/workspace";
 import { SimAdapter, ourTypeForTheirKind, theirKindFor, type SimHandle, type SimMetrics } from "../canvas/SimAdapter";
 import { defaultConfig } from "../../vendor/sim/sim/presets";
@@ -796,6 +797,60 @@ export default function Workspace() {
     useWorkspaceStore.getState().addActivity({ kind: "saved", message: "Workspace exported as JSON." });
   }, [documentState]);
 
+  const importDesign = useCallback((text: string, origin: string) => {
+    if (lessonActive) {
+      notify({ title: "Close the lesson to open a design", tone: "error" });
+      return;
+    }
+    const result = parseWorkspaceImport(text);
+    if (!result.ok) {
+      notify({ title: `Could not open ${origin}`, description: result.message, tone: "error" });
+      return;
+    }
+    const s = useWorkspaceStore.getState();
+    s.setDocument(result.document);
+    setSelectedIds([]);
+    setSelectedEdgeIds([]);
+    setFitSignal((n) => n + 1);
+    s.addActivity({ kind: "loaded", message: `Opened "${result.document.name}" from ${origin}.` });
+    notify({
+      title: `Opened ${result.document.name}`,
+      description: `${result.document.nodes.length} components, ${result.document.edges.length} connections.`,
+      tone: "success",
+      action: { label: "Undo", onClick: () => useWorkspaceStore.getState().undo() },
+    });
+  }, [lessonActive]);
+
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const fileDragDepth = useRef(0);
+  const [fileDragActive, setFileDragActive] = useState(false);
+
+  const importFile = useCallback((file: File | undefined) => {
+    if (!file) return;
+    if (file.size > 4 * 1024 * 1024) {
+      notify({ title: `Could not open ${file.name}`, description: "Design files are limited to 4 MB.", tone: "error" });
+      return;
+    }
+    void file.text().then((text) => importDesign(text, file.name));
+  }, [importDesign]);
+
+  const isFileDrag = (e: DragEvent<HTMLElement>) => e.dataTransfer.types.includes("Files");
+
+  useEffect(() => {
+    const onPaste = (e: ClipboardEvent) => {
+      if (e.defaultPrevented) return;
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) return;
+      const text = e.clipboardData?.getData("text/plain");
+      if (!text || !text.includes("{")) return;
+      if (!parseWorkspaceImport(text).ok) return;
+      e.preventDefault();
+      importDesign(text, "the clipboard");
+    };
+    document.addEventListener("paste", onPaste);
+    return () => document.removeEventListener("paste", onPaste);
+  }, [importDesign]);
+
   const updateSelectedNode = useCallback((updater: (node: BuildsysNode) => BuildsysNode) => {
     if (!selectedNode) return;
     useWorkspaceStore.getState().updateNode(selectedNode.id, updater);
@@ -846,7 +901,33 @@ export default function Workspace() {
 
 
         {/* ---------- full-bleed canvas with floating panels ---------- */}
-<main id="canvas-region" className="canvas-region canvas-region-full" aria-label="Architecture canvas">
+<main
+          id="canvas-region"
+          className="canvas-region canvas-region-full"
+          aria-label="Architecture canvas"
+          onDragEnter={(e) => {
+            if (!isFileDrag(e)) return;
+            fileDragDepth.current += 1;
+            setFileDragActive(true);
+          }}
+          onDragOver={(e) => {
+            if (!isFileDrag(e)) return;
+            e.preventDefault();
+            e.dataTransfer.dropEffect = "copy";
+          }}
+          onDragLeave={(e) => {
+            if (!isFileDrag(e)) return;
+            fileDragDepth.current = Math.max(0, fileDragDepth.current - 1);
+            if (fileDragDepth.current === 0) setFileDragActive(false);
+          }}
+          onDrop={(e) => {
+            if (!isFileDrag(e)) return;
+            e.preventDefault();
+            fileDragDepth.current = 0;
+            setFileDragActive(false);
+            importFile(e.dataTransfer.files[0]);
+          }}
+        >
                   <h1 className="sr-only">Architecture canvas</h1>
                   <div ref={canvasSafeRef} className="canvas-safe-sentinel" aria-hidden="true" />
                   <CanvasErrorBoundary resetKey={canvasResetKey} onReset={() => setCanvasResetKey((k) => k + 1)}>
@@ -1035,6 +1116,7 @@ export default function Workspace() {
                     <MenuItem onClick={() => duplicateSelection()} disabled={selectedIds.length === 0}><Copy size={16} aria-hidden="true" /> Duplicate selected</MenuItem>
                     <MenuItem data-sound="delete" onClick={() => deleteSelected()} disabled={selectedIds.length === 0 && selectedEdgeIds.length === 0}><Trash2 size={16} aria-hidden="true" /> Delete selected</MenuItem>
                     <MenuSeparator />
+                    <MenuItem onClick={() => fileInputRef.current?.click()}><Upload size={16} aria-hidden="true" /> Import workspace JSON</MenuItem>
                     <MenuItem onClick={() => exportJson()}><Download size={16} aria-hidden="true" /> Export workspace JSON</MenuItem>
                     <MenuItem onClick={() => void runSimulation()} disabled={simLoading}><Play size={16} aria-hidden="true" /> Run batch simulation</MenuItem>
                     <MenuItem onClick={() => setConfirm({ kind: "clear" })} disabled={documentState.nodes.length === 0}><Trash2 size={16} aria-hidden="true" /> Clear canvas</MenuItem>
@@ -1067,13 +1149,31 @@ export default function Workspace() {
                     <div className="canvas-onboarding">
                       <span className="onboarding-icon" aria-hidden="true"><Workflow size={18} /></span>
                       <h2>Start with a component</h2>
-                      <p>Drag a component from the library, or use its Add button. Drag from a handle to connect two.</p>
+                      <p>Drag a component from the library, or use its Add button. Drag from a handle to connect two. To open a saved or MCP design, drop or paste its JSON here.</p>
                       <div className="onboarding-actions">
                         <Button variant="ghost" onClick={() => useWorkspaceStore.getState().setOnboardingDismissed(true)}>Dismiss</Button>
                       </div>
                       <p className="onboarding-keys">Press <kbd>Ctrl</kbd>+<kbd>/</kbd> for shortcuts. <kbd>F</kbd> fits the view.</p>
                     </div>
                   ) : null}
+                  {fileDragActive ? (
+                    <div className="canvas-file-drop" aria-hidden="true">
+                      <Upload size={18} />
+                      <p>Drop a design JSON to open it</p>
+                    </div>
+                  ) : null}
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="application/json,.json"
+                    className="sr-only"
+                    tabIndex={-1}
+                    aria-hidden="true"
+                    onChange={(e) => {
+                      importFile(e.currentTarget.files?.[0]);
+                      e.currentTarget.value = "";
+                    }}
+                  />
                 </main>
 
         {/* Phone sheet dismiss: tapping the dimmed canvas closes library/inspector. Hidden on desktop via CSS. */}
