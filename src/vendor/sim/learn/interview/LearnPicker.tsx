@@ -4,9 +4,12 @@ import { Check } from 'lucide-react';
 import { usePresence } from '../../components/presence';
 import { CloseButton } from '../../components/CloseButton';
 import { trapTab } from '../../components/trapTab';
+import { ExtLink } from './ExtLink';
 import { hasStarted, isFinished, reachedStep } from './progress';
 import { QUESTIONS } from './questions';
-import type { Question } from './types';
+import type { Question, Ref } from './types';
+
+const BREAKSCALE: Ref = { text: 'BreakScale', href: 'https://github.com/workersio/breakscale' };
 import '../../components/Examples.css';
 import '../LearningPath.css';
 
@@ -135,9 +138,13 @@ export function LearnPicker({ open, onClose, onOpenQuestion }: LearnPickerProps)
               return (
                 <Fragment key={q.id}>
                   {i === 0 && (
-                    <li className="lp-chapter" aria-hidden="true">
-                      <span className="lp-chapter-title">Foundations</span>
-                      <span className="lp-chapter-sub">How systems behave under load - slots, queues, caches, failures.</span>
+                    <li className="lp-chapter">
+                      <span className="lp-chapter-title" aria-hidden="true">Foundations</span>
+                      <span className="lp-chapter-sub" aria-hidden="true">How systems behave under load - slots, queues, caches, failures.</span>
+                      {/* Buildsys patch: these lessons are BreakScale's, unchanged; credit them. */}
+                      <span className="lp-chapter-sub">
+                        These lessons come from <ExtLink to={BREAKSCALE} />, the open-source simulator this canvas is built on.
+                      </span>
                     </li>
                   )}
                   {i === firstComponent && firstComponent > 0 && (
