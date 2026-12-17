@@ -22,6 +22,8 @@ services:
     # queue up (the API is CPU-bound per request, stateless across replicas).
     ports:
       - "127.0.0.1:${APP_PORT:-3000}:3000"
+    volumes:
+      - ./data:/app/data
     # Shared VPS: idle ~130MB; raise if concurrent heavy /api/simulate queues up.
     mem_limit: 512m
     cpus: "1.0"

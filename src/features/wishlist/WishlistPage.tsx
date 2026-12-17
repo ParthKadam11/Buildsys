@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import Link from "next/link";
 import { ArrowRight, CheckCircle2, Loader2 } from "lucide-react";
 
 type SubmitState =
@@ -90,10 +89,6 @@ export default function WishlistPage() {
                 reach out when your access is ready.
               </p>
               <div className="wishlist-success-actions">
-                <Link href="/workspace" className="ui-button ui-button--primary">
-                  Open workspace
-                  <ArrowRight size={14} aria-hidden="true" />
-                </Link>
                 <button
                   type="button"
                   className="ui-button ui-button--ghost"
