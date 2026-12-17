@@ -307,15 +307,6 @@ export function LearnCard({
           </div>
         ) : null}
 
-        {step.interviewers && revealed && phase !== 'ask' ? (
-          <Disclosure key={step.id} summary="Interview tip" look="chip">
-            <p className="learn-interviewers">
-              {step.interviewers.ask}{' '}
-              <span className="learn-hintline">{step.interviewers.hint}</span>
-            </p>
-          </Disclosure>
-        ) : null}
-
         {lastStep && revealed ? (
           <div className="learn-done">
             <span className="learn-burst" aria-hidden="true">
