@@ -9,7 +9,11 @@ shared seam for both the live canvas and the server batch API. The vendored
 score), and the Buildsys-added `sim/behaviour-ai.ts` module
 (registered in `behaviour.ts`) for applied-AI kinds: observability, evals,
 guardrail, redactor, inference (step scheduler, fan-out, Self-RAG, tensor fit,
-vision/speech), embedding, retriever, reranker, reviewqueue, and finetune.
+vision/speech), embedding, retriever, reranker, reviewqueue, finetune, plus
+Wave 3 inference/RL kinds (batch, kvcache, specdecode, compress, modelrouter,
+env, agent, rewardmodel, replay, rltrainer, menv, venv, curriculum, selfplay,
+rewardshaper) and Wave 4 RAG pipeline kinds (chunker, decomposer, citation,
+intent, decay, guard, ragtrace).
 Snapshot stats added there include `ttftMeanMs`, `tpotMeanMs`, `kvOccupancy`,
 `fitsOnGpus`, `budgetRejectRate`, `abuseBlockRate`, `spentUsd`, `leakRate`,
 `scoredRate`, `costPerRunUsd`, and `driftScore`. No F21 engine patch shipped. There is no second, home-grown engine:

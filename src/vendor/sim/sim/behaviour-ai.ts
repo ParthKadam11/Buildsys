@@ -857,9 +857,11 @@ const finetune: ComponentBehaviour = {
 
 interface BatchExt {
   buffer: Array<ReqLike | null>;
+  arrivedAt: number[];
   head: number;
   ticking: boolean;
   releasedSum: number;
+  waitSum: number;
   batchCount: number;
 }
 
@@ -878,13 +880,16 @@ const batch: ComponentBehaviour = {
   creditsJoinCompletion: true,
 
   initState(): BatchExt {
-    return { buffer: [], head: 0, ticking: false, releasedSum: 0, batchCount: 0 };
+    return { buffer: [], arrivedAt: [], head: 0, ticking: false, releasedSum: 0, waitSum: 0, batchCount: 0 };
   },
 
   onAdmit(ctx, state, req): AdmitAction {
     const ext = batchExt(state);
     const maxBatch = Math.max(1, Math.floor(num(state.config.maxBatchSize, 16)));
+    const qLimit = ctx.effectiveQueueLimit(state);
+    if (qLimit > 0 && ext.buffer.length - ext.head >= qLimit) return 'shed';
     ext.buffer.push(req);
+    ext.arrivedAt.push(ctx.now);
     if (ext.buffer.length - ext.head >= maxBatch) {
       releaseBatch(ctx, state, ext);
       return 'handled';
@@ -914,6 +919,7 @@ const batch: ComponentBehaviour = {
       if (r) ctx.fail(r, 'no-route', 0);
     }
     ext.buffer = [];
+    ext.arrivedAt = [];
     ext.head = 0;
     ext.ticking = false;
   },
@@ -928,7 +934,7 @@ const batch: ComponentBehaviour = {
     const ext = batchExt(state);
     const started = Math.max(ext.batchCount, 0);
     stats.meanBatchSize = started > 0 ? ext.releasedSum / started : 0;
-    stats.waitBeforeReleaseMs = 0; // measured from queuedAt in a fuller build
+    stats.waitBeforeReleaseMs = ext.releasedSum > 0 ? ext.waitSum / ext.releasedSum : 0;
     stats.releasedRate = ctx.counterRate(state, 'released');
   },
 };
@@ -949,11 +955,14 @@ function releaseBatch(
   for (let i = ext.head; i < ext.buffer.length; i++) {
     const r = ext.buffer[i];
     if (!r) continue;
+    const arrived = ext.arrivedAt[i] ?? ctx.now;
+    ext.waitSum += Math.max(0, ctx.now - arrived);
     ext.buffer[i] = null;
     ctx.resumeAdmission(state, r);
   }
   ext.head = 0;
   ext.buffer = [];
+  ext.arrivedAt = [];
   ext.ticking = false;
 }
 
@@ -969,6 +978,7 @@ interface KVCacheExt {
   evictions: number;
   prefixHits: number;
   prefixLookups: number;
+  prefixLastSeen: Map<number, number>;
 }
 
 function kvCacheExt(state: NodeStateLike): KVCacheExt {
@@ -1003,6 +1013,7 @@ const kvcache: ComponentBehaviour = {
       evictions: 0,
       prefixHits: 0,
       prefixLookups: 0,
+      prefixLastSeen: new Map(),
     };
   },
 
@@ -1012,6 +1023,13 @@ const kvcache: ComponentBehaviour = {
     const prompt = Math.max(0, num(state.config.promptTokens, 1000));
     const out = Math.max(0, num(state.config.outputTokens, 500));
     const blocksNeed = Math.ceil((prompt + out) / blockTok);
+    const ttlMs = Math.max(0, num(state.config.prefixResidencyTtlSec, 300)) * 1000;
+    const prevSeen = ext.prefixLastSeen.get(req.key);
+    ext.prefixLookups += 1;
+    if (prevSeen !== undefined && (ttlMs === 0 || ctx.now - prevSeen <= ttlMs)) {
+      ext.prefixHits += 1;
+    }
+    ext.prefixLastSeen.set(req.key, ctx.now);
     if (ext.totalBlocks === 0) {
       ext.totalBlocks = kvCacheMaxBlocks(state);
       ext.freeBlocks = ext.totalBlocks;
@@ -1021,13 +1039,13 @@ const kvcache: ComponentBehaviour = {
       ctx.countCustom(state, 'blocksUsed', blocksNeed);
       return 'serve';
     }
-    // Evict coldest (LRU approximated by FIFO here until per-block timestamps
-    // are tracked) until we fit or shed.
+    // Evict coldest blocks (1 block per eviction) until we fit or shed.
     let evicted = 0;
     while (ext.freeBlocks < blocksNeed && evicted < blocksNeed) {
-      ext.freeBlocks = Math.min(ext.totalBlocks, ext.freeBlocks + blockTok);
+      ext.freeBlocks = Math.min(ext.totalBlocks, ext.freeBlocks + 1);
       evicted += 1;
       ext.evictions += 1;
+      ctx.countCustom(state, 'evictions', 1);
     }
     if (ext.freeBlocks >= blocksNeed) {
       ext.freeBlocks -= blocksNeed;
@@ -1081,6 +1099,8 @@ const specdecode: ComponentBehaviour = {
     ctx.countCustom(state, 'accepted', accepted);
     ctx.countCustom(state, 'rejected', rejected);
     ctx.countCustom(state, 'tokensOut', tokensPerStep);
+    ctx.countCustom(state, 'stepMs', stepMs);
+    ctx.countCustom(state, 'steps', 1);
     return 'serve';
   },
 
@@ -1088,14 +1108,16 @@ const specdecode: ComponentBehaviour = {
     const accepted = ctx.counterRate(state, 'accepted');
     const rejected = ctx.counterRate(state, 'rejected');
     const tokensOut = ctx.counterRate(state, 'tokensOut');
-    const stepRate = accepted + rejected > 0 ? 1 : 0;
+    const steps = ctx.counterRate(state, 'steps');
+    const stepMsRate = ctx.counterRate(state, 'stepMs');
     stats.acceptedPerS = accepted;
     stats.rejectedPerS = rejected;
     stats.effectiveTokPerS = tokensOut;
-    const baseTokPerS =
-      1000 / Math.max(1, num(state.config.targetLatencyMs, 20));
+    const targetMs = Math.max(1, num(state.config.targetLatencyMs, 20));
+    const meanStepMs = steps > 0 ? stepMsRate / steps : 0;
+    const meanTokPerStep = steps > 0 ? tokensOut / steps : 0;
     stats.speedupVsNoDraft =
-      baseTokPerS > 0 ? tokensOut / baseTokPerS : 1;
+      meanStepMs > 0 ? (meanTokPerStep * targetMs) / meanStepMs : 1;
   },
 };
 
@@ -1122,7 +1144,7 @@ const compress: ComponentBehaviour = {
     const minTok = Math.max(0, Math.floor(num(state.config.minPromptTokens, 64)));
     const prompt = Math.max(0, num(state.config.promptTokens, 1000));
     const compressed = Math.max(minTok, Math.floor(prompt * ratio));
-    const saved = prompt - compressed;
+    const saved = Math.max(0, prompt - compressed);
     const costMs = prompt * msPerTok;
     if (costMs > 0) ctx.addServiceDelay(req, costMs);
     ctx.countCustom(state, 'tokensSaved', saved);
@@ -1162,13 +1184,13 @@ const modelrouter: ComponentBehaviour = {
   },
 
   onAdmit(ctx, state, req): AdmitAction {
+    const roll = ctx.roll();
     const easyPct = clamp01(num(state.config.easyThresholdPct, 60) / 100);
     const easyLat = Math.max(0, num(state.config.easyModelLatencyMs, 200));
     const hardLat = Math.max(0, num(state.config.hardModelLatencyMs, 900));
     const routeBy = state.config.routeBy ?? 'weight';
     let chosenLat = 0;
     if (routeBy === 'difficultyRoll') {
-      const roll = ctx.roll();
       const easy = roll < easyPct;
       chosenLat = easy ? easyLat : hardLat;
       ctx.countCustom(state, easy ? 'easy' : 'hard', 1);
@@ -1184,6 +1206,7 @@ const modelrouter: ComponentBehaviour = {
       ctx.countCustom(state, 'hard', 1 - easyShare);
     }
     if (chosenLat > 0) ctx.addServiceDelay(req, chosenLat);
+    ctx.countCustom(state, 'routeMs', chosenLat);
     ctx.countCustom(state, 'routed', 1);
     return 'serve';
   },
@@ -1191,7 +1214,8 @@ const modelrouter: ComponentBehaviour = {
   decorateStats(ctx, state, stats: NodeStats): void {
     stats.easyRate = ctx.counterRate(state, 'easy');
     stats.hardRate = ctx.counterRate(state, 'hard');
-    stats.meanRouteMs = 0; // computed per-request above, not aggregated here
+    const routed = ctx.counterRate(state, 'routed');
+    stats.meanRouteMs = routed > 0 ? ctx.counterRate(state, 'routeMs') / routed : 0;
   },
 };
 
@@ -1271,22 +1295,22 @@ const env: ComponentBehaviour = {
     const mean = num(state.config.rewardMean, 1);
     const std = Math.max(0, num(state.config.rewardStd, 0.5));
     const roll = ctx.roll();
+    const u2 = ctx.roll();
     let reward: number;
     if (sparse) {
       reward = ep.steps + 1 >= maxSteps ? (roll < 0.5 ? 1 : -1) : 0;
     } else {
-      // Box-Muller for a normal draw from a uniform roll
-      const u2 = ctx.roll();
+      // Box-Muller for a normal draw from uniform rolls
       const z = Math.sqrt(-2 * Math.log(Math.max(1e-9, roll))) * Math.cos(2 * Math.PI * u2);
       reward = mean + z * std;
     }
     ctx.addServiceDelay(req, stepMs);
     ep.steps += 1;
     ep.ret += reward;
-    ext.returnsSum += reward;
-    ext.stepsSum += 1;
     if (ep.steps >= maxSteps) {
       ep.done = true;
+      ext.returnsSum += ep.ret;
+      ext.stepsSum += ep.steps;
       ext.epCount += 1;
       ctx.countCustom(state, 'episodes', 1);
     }
@@ -1366,12 +1390,12 @@ const rewardmodel: ComponentBehaviour = {
     const bias = num(state.config.rewardBias, 0);
     const roll = ctx.roll();
     const u2 = ctx.roll();
+    const roll2 = ctx.roll();
+    const u2b = ctx.roll();
     const z = Math.sqrt(-2 * Math.log(Math.max(1e-9, roll))) * Math.cos(2 * Math.PI * u2);
     let score = bias + z;
     if (pair === 'on') {
-      // Score two candidates, keep the higher: draw a second noise sample.
-      const roll2 = ctx.roll();
-      const u2b = ctx.roll();
+      // Score two candidates, keep the higher.
       const z2 = Math.sqrt(-2 * Math.log(Math.max(1e-9, roll2))) * Math.cos(2 * Math.PI * u2b);
       score = Math.max(score, bias + z2);
     }
@@ -1518,15 +1542,12 @@ const rltrainer: ComponentBehaviour = {
 
   onServiceComplete(ctx, state, req): CompleteAction {
     const ext = trainerExt(state);
-    const batch = Math.max(1, Math.floor(num(state.config.sampleBatchSize, 32)));
+    const batch = Math.max(1, Math.floor(num(state.config.batchSize ?? state.config.sampleBatchSize, 32)));
     const tokPerSample = Math.max(1, Math.floor(num(state.config.tokensPerSample, 512)));
     const epochs = Math.max(1, Math.floor(num(state.config.epochsPerBatch, 4)));
-    const tokPerSec = Math.max(1, num(state.config.tokPerSecPerGpu, 20000));
-    const gpuSlots = Math.max(1, Math.floor(num(state.config.gpuSlots, 2)));
     const price = Math.max(0, num(state.config.pricePer1M, 0));
 
     const tokens = batch * tokPerSample * epochs;
-    const jobMs = (tokens / (tokPerSec * gpuSlots)) * 1000;
     const cost = (tokens * price) / 1e6;
 
     ext.jobs += 1;
@@ -1545,8 +1566,9 @@ const rltrainer: ComponentBehaviour = {
 
   decorateStats(ctx, state, stats: NodeStats): void {
     const ext = trainerExt(state);
-    stats.jobsDonePerS = ctx.counterRate(state, 'jobsDone');
-    stats.costPerBatchUsd = ctx.counterRate(state, 'costUsd') / Math.max(1, ctx.counterRate(state, 'jobsDone'));
+    const jobsRate = ctx.counterRate(state, 'jobsDone');
+    stats.jobsDonePerS = jobsRate;
+    stats.costPerBatchUsd = jobsRate > 0 ? ctx.counterRate(state, 'costUsd') / jobsRate : 0;
     stats.inFlight = ext.inFlight;
   },
 };
@@ -1630,10 +1652,10 @@ const menv: ComponentBehaviour = {
 
     ep.steps += 1;
     ep.ret += reward;
-    ext.returnsSum += reward;
-    ext.stepsSum += 1;
     if (ep.steps >= maxSteps) {
       ep.done = true;
+      ext.returnsSum += ep.ret;
+      ext.stepsSum += ep.steps;
       ext.epCount += 1;
       ctx.countCustom(state, 'episodes', 1);
     }
@@ -1769,15 +1791,21 @@ const curriculum: ComponentBehaviour = {
   pump: 'none',
   creditsJoinCompletion: true,
 
+  initState(): { epSeen: number } {
+    return { epSeen: 0 };
+  },
+
   onAdmit(ctx, state, req): AdmitAction {
     const start = Math.max(0, num(state.config.startDifficultyPct, 0));
     const end = Math.max(0, num(state.config.endDifficultyPct, 100));
     const totalEp = Math.max(1, Math.floor(num(state.config.curriculumEpisodes, 1000)));
-    // Track episodes per key using a simple counter in ext
-    const ext = state.ext as { epSeen?: number } | undefined;
-    const seen = (ext?.epSeen ?? 0) + 1;
-    if (ext) ext.epSeen = seen;
-    const progress = Math.min(1, seen / totalEp);
+    let ext = state.ext as { epSeen: number } | undefined;
+    if (!ext) {
+      ext = { epSeen: 0 };
+      state.ext = ext;
+    }
+    ext.epSeen += 1;
+    const progress = Math.min(1, ext.epSeen / totalEp);
     const difficulty = start + (end - start) * progress;
     ctx.countCustom(state, 'episodes', 1);
     ctx.countCustom(state, 'difficultySum', difficulty);
@@ -1913,10 +1941,10 @@ const rewardshaper: ComponentBehaviour = {
 
   decorateStats(ctx, state, stats: NodeStats): void {
     const n = ctx.counterRate(state, 'shaped');
-    stats.shapedRewardMean = n > 0 ? ctx.counterRate(state, 'shapedSum') / n : 0;
-    const rawN = ctx.counterRate(state, 'shaped');
-    stats.sparseToShapedRatio =
-      rawN > 0 ? ctx.counterRate(state, 'rawSum') / rawN : 0;
+    const shapedSum = ctx.counterRate(state, 'shapedSum');
+    const rawSum = ctx.counterRate(state, 'rawSum');
+    stats.shapedRewardMean = n > 0 ? shapedSum / n : 0;
+    stats.sparseToShapedRatio = Math.abs(shapedSum) > 1e-9 ? rawSum / shapedSum : 0;
   },
 };
 
@@ -1944,6 +1972,7 @@ const chunker: ComponentBehaviour = {
     const docTokens = Math.max(1, num(state.config.promptTokens, 1000));
     const effectiveStep = Math.max(1, Math.floor(chunkSize * (1 - overlap)));
     const nChunks = Math.min(maxFanout, Math.ceil(docTokens / effectiveStep));
+    ctx.countCustom(state, 'docs', 1);
     ctx.countCustom(state, 'chunks', nChunks);
     ctx.countCustom(state, 'chunkSizeSum', chunkSize * nChunks);
     fanoutDetached(ctx, state, req, nChunks);
@@ -1952,7 +1981,8 @@ const chunker: ComponentBehaviour = {
 
   decorateStats(ctx, state, stats: NodeStats): void {
     const n = ctx.counterRate(state, 'chunks');
-    stats.chunksPerDoc = n;
+    const docs = ctx.counterRate(state, 'docs');
+    stats.chunksPerDoc = docs > 0 ? n / docs : 0;
     stats.avgChunkSize = n > 0 ? ctx.counterRate(state, 'chunkSizeSum') / n : 0;
   },
 };
@@ -1977,13 +2007,15 @@ const decomposer: ComponentBehaviour = {
     const promptTokens = Math.max(1, num(state.config.promptTokens, 100));
     const nSub = Math.min(maxSub, Math.ceil(promptTokens / 100));
     if (latency > 0) ctx.addServiceDelay(req, latency);
+    ctx.countCustom(state, 'queries', 1);
     ctx.countCustom(state, 'subQueries', nSub);
     fanoutDetached(ctx, state, req, nSub);
     return 'handled';
   },
 
   decorateStats(ctx, state, stats: NodeStats): void {
-    stats.subQueriesPerQuery = ctx.counterRate(state, 'subQueries');
+    const queries = ctx.counterRate(state, 'queries');
+    stats.subQueriesPerQuery = queries > 0 ? ctx.counterRate(state, 'subQueries') / queries : 0;
   },
 };
 
@@ -2100,9 +2132,8 @@ const decay: ComponentBehaviour = {
     const ext = decayExt(state);
     const ttlMs = Math.max(0, num(state.config.ttlSec, 3600)) * 1000;
     const now = ctx.now;
-    const last = ext.lastSeen.get(req.key) ?? 0;
-    const ageMs = now - last;
-    const stale = ttlMs > 0 && ageMs > ttlMs;
+    const last = ext.lastSeen.get(req.key);
+    const stale = last !== undefined && ttlMs > 0 && now - last > ttlMs;
     ext.lastSeen.set(req.key, now);
     ctx.countCustom(state, stale ? 'stale' : 'fresh', 1);
     if (stale) {

@@ -2306,7 +2306,7 @@ function ConfigFields({ schemaKey, config, onChange, kind }: { schemaKey: string
       <div className="inspector-fields">
         {numField("verificationLatencyMs", "Verify time", "ms", 0, 10000, 100, "Assumption - no sourced latency.")}
         {numField("groundingThresholdPct", "Grounding threshold", "%", 0, 100, 70, "Min citation coverage to pass.")}
-        {numField("strictMode", "Strict mode", undefined, 0, 1, 0, "1 = reject ungrounded answers, 0 = flag only.")}
+        <SelectField label="Strict mode" value={boolOf("strictMode") === true ? "on" : "off"} options={[{ label: "Off (flag only)", value: "off" }, { label: "On (reject ungrounded)", value: "on" }]} onValueChange={(v) => onChange("strictMode", v === "on")} />
       </div>
     );
   }
@@ -2333,17 +2333,17 @@ function ConfigFields({ schemaKey, config, onChange, kind }: { schemaKey: string
       <div className="inspector-fields">
         {numField("contextLimit", "Context limit", "tok", 1, 200000, 4096, "Model context window.")}
         {numField("reserveForOutput", "Reserve for output", "tok", 0, 100000, 512, "Tokens reserved for generation.")}
-        {numField("truncateOldest", "Truncate oldest", undefined, 0, 1, 1, "1 = truncate, 0 = reject when over limit.")}
+        <SelectField label="Truncate oldest" value={boolOf("truncateOldest") === false ? "off" : "on"} options={[{ label: "On (truncate)", value: "on" }, { label: "Off (reject)", value: "off" }]} onValueChange={(v) => onChange("truncateOldest", v === "on")} />
       </div>
     );
   }
   if (kind === "ragtrace") {
     return (
       <div className="inspector-fields">
-        {numField("traceEmbedding", "Trace embedding", undefined, 0, 1, 1, "1 = trace embedding stage.")}
-        {numField("traceRetrieve", "Trace retrieve", undefined, 0, 1, 1, "1 = trace retrieval stage.")}
-        {numField("traceRerank", "Trace rerank", undefined, 0, 1, 1, "1 = trace rerank stage.")}
-        {numField("traceGenerate", "Trace generate", undefined, 0, 1, 1, "1 = trace generation stage.")}
+        <SelectField label="Trace embedding" value={boolOf("traceEmbedding") === false ? "off" : "on"} options={[{ label: "On", value: "on" }, { label: "Off", value: "off" }]} onValueChange={(v) => onChange("traceEmbedding", v === "on")} />
+        <SelectField label="Trace retrieve" value={boolOf("traceRetrieve") === false ? "off" : "on"} options={[{ label: "On", value: "on" }, { label: "Off", value: "off" }]} onValueChange={(v) => onChange("traceRetrieve", v === "on")} />
+        <SelectField label="Trace rerank" value={boolOf("traceRerank") === false ? "off" : "on"} options={[{ label: "On", value: "on" }, { label: "Off", value: "off" }]} onValueChange={(v) => onChange("traceRerank", v === "on")} />
+        <SelectField label="Trace generate" value={boolOf("traceGenerate") === false ? "off" : "on"} options={[{ label: "On", value: "on" }, { label: "Off", value: "off" }]} onValueChange={(v) => onChange("traceGenerate", v === "on")} />
         {numField("overheadMsPerStage", "Overhead per stage", "ms", 0, 1000, 1, "Assumption - no sourced overhead.")}
       </div>
     );

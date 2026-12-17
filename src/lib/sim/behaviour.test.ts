@@ -2115,3 +2115,80 @@ describe("wave-3 and wave-4 AI components (engine + topology config mapping)", (
     expect(snap.nodes.rt?.avgOverheadMs ?? 0).toBeCloseTo(6, 1);
   });
 });
+
+describe("applied-ai authenticity audit fixes", () => {
+  it("continuous-batcher: measures waitBeforeReleaseMs instead of hard-coding 0", () => {
+    const snap = liveSnap(
+      doc([node("client", "c"), withConfig(node("continuous-batcher", "b", 200), { maxBatchSize: 16, maxWaitMs: 50 }), node("server", "s", 400)], [["c", "b"], ["b", "s"]]),
+      opts({ trafficRps: 10, durationSec: 4 }),
+    );
+    expect(snap.nodes.b?.waitBeforeReleaseMs ?? 0).toBeGreaterThan(0);
+  });
+
+  it("kv-cache-manager: reports non-zero evictionsPerS under pressure", () => {
+    const snap = liveSnap(
+      doc([node("client", "c"), withConfig(node("kv-cache-manager", "kv", 200), { maxBlocks: 100, blockTokens: 16 }), node("server", "s", 400)], [["c", "kv"], ["kv", "s"]]),
+      opts({ trafficRps: 20, durationSec: 4 }),
+    );
+    expect(snap.nodes.kv?.evictionsPerS ?? 0).toBeGreaterThan(0);
+  });
+
+  it("speculative-decoder: speedupVsNoDraft is per-step and independent of RPS", () => {
+    const low = liveSnap(
+      doc([node("client", "c"), withConfig(node("speculative-decoder", "sd", 200), { draftTokensPerStep: 4, acceptanceRatePct: 75, draftLatencyMs: 5, targetLatencyMs: 20, rollbackCostMs: 2 }), node("server", "s", 400)], [["c", "sd"], ["sd", "s"]]),
+      opts({ trafficRps: 10, durationSec: 4 }),
+    );
+    const high = liveSnap(
+      doc([node("client", "c"), withConfig(node("speculative-decoder", "sd", 200), { draftTokensPerStep: 4, acceptanceRatePct: 75, draftLatencyMs: 5, targetLatencyMs: 20, rollbackCostMs: 2 }), node("server", "s", 400)], [["c", "sd"], ["sd", "s"]]),
+      opts({ trafficRps: 50, durationSec: 4 }),
+    );
+    // (4*0.75 + 1) * 20 / (20 + 1*2) = 80 / 22 ≈ 3.636
+    expect(low.nodes.sd?.speedupVsNoDraft ?? 0).toBeCloseTo(80 / 22, 1);
+    expect(high.nodes.sd?.speedupVsNoDraft ?? 0).toBeCloseTo(80 / 22, 1);
+  });
+
+  it("model-router: reports real meanRouteMs instead of 0", () => {
+    const snap = liveSnap(
+      doc([node("client", "c"), withConfig(node("model-router", "mr", 200), { easyThresholdPct: 60, easyModelLatencyMs: 200, hardModelLatencyMs: 900, routeBy: "difficultyRoll" }), node("server", "s", 400)], [["c", "mr"], ["mr", "s"]]),
+      opts({ trafficRps: 30, durationSec: 4 }),
+    );
+    // ~0.6 * 200 + 0.4 * 900 = 480ms (stochastic roll)
+    expect(snap.nodes.mr?.meanRouteMs ?? 0).toBeGreaterThan(300);
+    expect(snap.nodes.mr?.meanRouteMs ?? 0).toBeLessThan(700);
+  });
+
+  it("curriculum: ramps all the way to endDifficultyPct once curriculumEpisodes elapse", () => {
+    const snap = liveSnap(
+      doc([node("client", "c"), withConfig(node("curriculum", "cur", 200), { startDifficultyPct: 20, endDifficultyPct: 80, curriculumEpisodes: 20 }), node("server", "s", 400)], [["c", "cur"], ["cur", "s"]]),
+      opts({ trafficRps: 30, durationSec: 4 }),
+    );
+    expect(snap.nodes.cur?.currentDifficultyPct ?? 0).toBeCloseTo(80, 0);
+  });
+
+  it("reward-shaper: sparseToShapedRatio equals raw / shaped", () => {
+    const snap = liveSnap(
+      doc([node("client", "c"), withConfig(node("reward-shaper", "rs", 200), { shapingMode: "potential", potentialScale: 2, stepPenalty: 0.01, sparseReward: 1 }), node("server", "s", 400)], [["c", "rs"], ["rs", "s"]]),
+      opts({ trafficRps: 30, durationSec: 4 }),
+    );
+    // shaped = 1 + 2 * 0.1 - 0.01 = 1.19; raw / shaped = 1 / 1.19 ≈ 0.8403
+    expect(snap.nodes.rs?.shapedRewardMean ?? 0).toBeCloseTo(1.19, 2);
+    expect(snap.nodes.rs?.sparseToShapedRatio ?? 0).toBeCloseTo(1 / 1.19, 2);
+  });
+
+  it("document-chunker: chunksPerDoc is per-document, not chunks/sec", () => {
+    const snap = liveSnap(
+      doc([node("client", "c"), withConfig(node("document-chunker", "ch", 200), { chunkSize: 256, overlapPct: 10, fanoutCount: 16 }), node("server", "s", 400)], [["c", "ch"], ["ch", "s"]]),
+      opts({ trafficRps: 10, durationSec: 4 }),
+    );
+    // ceil(1000 / floor(256 * 0.9)) = ceil(1000 / 230) = 5
+    expect(snap.nodes.ch?.chunksPerDoc ?? 0).toBeCloseTo(5, 1);
+  });
+
+  it("query-decomposer: subQueriesPerQuery is per-query, not subQueries/sec", () => {
+    const snap = liveSnap(
+      doc([node("client", "c"), withConfig(node("query-decomposer", "qd", 200), { maxSubQueries: 4, decompositionLatencyMs: 5 }), node("server", "s", 400)], [["c", "qd"], ["qd", "s"]]),
+      opts({ trafficRps: 10, durationSec: 4 }),
+    );
+    expect(snap.nodes.qd?.subQueriesPerQuery ?? 0).toBeCloseTo(1, 1);
+  });
+});

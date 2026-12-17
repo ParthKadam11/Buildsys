@@ -2059,17 +2059,15 @@ export function readoutFor(
     }
 
     case 'agent': {
-      const ret = s.meanReturn ?? 0;
-      const eps = s.episodesRate ?? 0;
       const expl = s.explorationRate ?? 0;
       return {
-        primary: { value: ret.toFixed(2), label: 'return' },
-        a: { value: formatRate(eps), label: 'eps/s' },
-        b: { value: formatPct(expl), label: 'explore' },
+        primary: { value: formatPct(expl), label: 'explore' },
+        a: { value: formatRate(s.throughput), label: 'actions' },
+        b: { value: formatCount(s.inFlight), label: 'in-flight' },
         load: util,
         health: healthOfLoad(util),
-        spark: ret,
-        sparkUnit: false,
+        spark: expl,
+        sparkUnit: true,
         losing,
       };
     }
@@ -2154,7 +2152,7 @@ export function readoutFor(
     }
 
     case 'curriculum': {
-      const diff = s.currentDifficultyPct ?? 0;
+      const diff = (s.currentDifficultyPct ?? 0) / 100;
       const eps = s.episodesScheduled ?? 0;
       return {
         primary: { value: formatPct(diff), label: 'difficulty' },
