@@ -162,14 +162,15 @@ function ProductShot() {
   const p95 = Math.round(77 + serverUtil * 0.7);
   const failing = serverUtil > 95 ? (serverUtil - 95) / 3 + 0.3 : 0.3;
   const selectedDef = componentRegistry.find((entry) => entry.type === selected);
-  const [canvasSize, setCanvasSize] = useState({ width: 0, height: 0 });
+  const [canvasSize, setCanvasSize] = useState({ width: 0, height: 0, nodeWidth: 0 });
 
   useIsomorphicLayoutEffect(() => {
     const el = canvasRef.current;
     if (!el) return;
     const update = () => {
       const rect = el.getBoundingClientRect();
-      setCanvasSize({ width: rect.width, height: rect.height });
+      const node = el.querySelector<HTMLElement>(".landing-shot-node");
+      setCanvasSize({ width: rect.width, height: rect.height, nodeWidth: node?.offsetWidth ?? 0 });
     };
     update();
     const observer = new ResizeObserver(update);
@@ -389,7 +390,7 @@ function ProductShot() {
               const b = positions[node.id] ?? { x: node.cx, y: node.cy };
               const w = canvasSize.width;
               const h = canvasSize.height;
-              const nodeW = Math.min(140, Math.max(88, w * 0.18));
+              const nodeW = canvasSize.nodeWidth || Math.min(140, Math.max(88, w * 0.18));
               const sx = (a.x / 100) * w + nodeW / 2;
               const sy = (a.y / 100) * h;
               const tx = (b.x / 100) * w - nodeW / 2 - 2;
@@ -511,16 +512,6 @@ export default function Landing() {
       </a>
 
       <Navbar />
-
-      <div className="landing-bigscreen" role="note">
-        <span className="landing-bigscreen-chip" aria-hidden="true">
-          <Monitor size={20} />
-        </span>
-        <p className="landing-bigscreen-title">Built for big screens</p>
-        <p className="landing-bigscreen-text">
-          The Buildsys workspace needs a desktop or laptop screen. Open this page on a larger display to use it.
-        </p>
-      </div>
 
       <main id="main-content">
         <section className="landing-hero" aria-label="Hero">

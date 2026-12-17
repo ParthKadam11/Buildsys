@@ -9,7 +9,7 @@ export const FAQS = [
   },
   {
     q: "Do I need a big screen?",
-    a: "Yes. The workspace is built for desktop and laptop screens. On smaller screens this page shows a notice instead of the app.",
+    a: "For the workspace, yes. The canvas is built for desktop and laptop screens and shows a notice on smaller ones. This page and the wishlist work on any screen.",
   },
   {
     q: "Can my AI agent use Buildsys?",
