@@ -71,7 +71,7 @@ export default function DocsExplorer() {
           <div className="landing-docs-head">
             <span className="landing-eyebrow">Documentation</span>
             <h1 className="landing-docs-title">Docs</h1>
-            <p className="landing-docs-sub">Open the hosted workspace, connect your agent over MCP, or pick a component to learn from.</p>
+            <p className="landing-docs-sub">Learn the workspace, connect your agent over MCP, or pick a component to learn from.</p>
           </div>
 
           <div className="landing-docs-layout">

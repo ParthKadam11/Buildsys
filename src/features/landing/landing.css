@@ -696,12 +696,14 @@
 }
 
 .landing-nav nav a:focus-visible,
-.landing-nav nav button:focus-visible {
+.landing-nav nav button:focus-visible,
+.landing-nav nav a[aria-current="page"] {
   color: var(--color-text-primary);
 }
 
 .landing-nav nav a:focus-visible::after,
-.landing-nav nav button:focus-visible::after {
+.landing-nav nav button:focus-visible::after,
+.landing-nav nav a[aria-current="page"]::after {
   transform: scaleX(1);
 }
 

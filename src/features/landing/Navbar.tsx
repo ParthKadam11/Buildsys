@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { BrandMark } from "../../components/brand/BrandMark";
 import { SwapText } from "../../components/ui/swap-text";
@@ -8,6 +9,8 @@ import { applyTheme, getServerThemeSnapshot, getThemeSnapshot, subscribeTheme } 
 
 export default function Navbar() {
   const [scrolled, setScrolled] = useState(false);
+  const pathname = usePathname();
+  const onDocs = pathname === "/docs" || pathname.startsWith("/docs/");
   const theme = useSyncExternalStore(subscribeTheme, getThemeSnapshot, getServerThemeSnapshot);
 
   useEffect(() => {
@@ -35,7 +38,7 @@ export default function Navbar() {
         <nav aria-label="Page sections">
           <Link href="/#library">Library</Link>
           <Link href="/#mcp">MCP</Link>
-          <Link href="/docs">Docs</Link>
+          <Link href="/docs" aria-current={onDocs ? "page" : undefined}>Docs</Link>
           <button
             type="button"
             aria-pressed={theme === "light"}
