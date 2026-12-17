@@ -1,6 +1,6 @@
 # Applied AI learning path - draft for review
 
-> **Status: REVISED and implemented (10 applied-AI lessons).** The
+> **Status: REVISED and implemented (25 applied-AI lessons).** The
 > 29-lesson draft below was first cut to 15 interactive mechanics
 > lessons, then 10 whole-product exercises were added (doc Q&A
 > copilot, coding assistant, moderation pipeline, search index,
@@ -8,10 +8,12 @@
 > public API, job-processing platform, data platform) - the applied-AI
 > counterparts of the ten Foundations product builds, collectively
 > placing every component kind in the library. The 15 mechanics
-> lessons were then removed from the course: read as quizzes next to
-> the products, they are retained in `appliedAi.ts` only as the step
-> library the product exercises compose from (still harness-tested).
-> Course order is Foundations (10), then Applied AI products (10).
+> lessons (the `AI_QUESTIONS` export in `appliedAi.ts`) are now
+> surfaced in the Learn picker ahead of the products, in the same
+> guided format as Foundations; the earlier AI-00..AI-29 drafts
+> remain only as the step library the products compose from.
+> Course order is Foundations (10), then Applied AI mechanics (15),
+> then Applied AI products (10).
 > Lessons live in the single unified Learn list - no separate tab.
 > This document remains the design record; `appliedAi.ts` is canonical.
 

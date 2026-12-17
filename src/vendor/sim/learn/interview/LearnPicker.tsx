@@ -50,9 +50,10 @@ export function LearnPicker({ open, onClose, onOpenQuestion }: LearnPickerProps)
   const cardRef = useRef<HTMLDivElement | null>(null);
   const firstRef = useRef<HTMLButtonElement | null>(null);
   // Buildsys patch: ONE ordered path (foundations, then the applied-AI
-  // chapter marked by `ai-` ids) - no tabs to choose between. A beginner
-  // reads top to bottom; anyone can still open any row directly.
-  const firstProduct = QUESTIONS.findIndex((q) => q.id.startsWith('ai-p'));
+  // chapter marked by `ai-` ids: mechanics first, then products) - no tabs
+  // to choose between. A beginner reads top to bottom; anyone can still
+  // open any row directly.
+  const firstProduct = QUESTIONS.findIndex((q) => q.id.startsWith('ai-'));
 
   useEffect(() => {
     if (!open) return;
@@ -144,7 +145,7 @@ export function LearnPicker({ open, onClose, onOpenQuestion }: LearnPickerProps)
                   {i === firstProduct && firstProduct > 0 && (
                     <li className="lp-chapter" aria-hidden="true">
                       <span className="lp-chapter-title">Applied AI</span>
-                      <span className="lp-chapter-sub">Whole products assembled from the pieces: doc Q&amp;A, coding assistants, moderation, search, agents, photo sharing, chat, public APIs, data platforms.</span>
+                      <span className="lp-chapter-sub">Mechanics first - tokens, inference physics, gateways, retrieval, caching, measurement, agents - then whole products: doc Q&amp;A, coding assistants, moderation, search, support agents, photo sharing, chat, public APIs, data platforms.</span>
                     </li>
                   )}
                 <li
