@@ -83,6 +83,10 @@ The adapter owns one engine instance and drives it exactly like upstream’s App
   units, 1k/s for LLM requests, documents, responses, episodes and matches,
   100/s for minibatches and training jobs; each covers its lessons' loads.
   The engine is unchanged: the client still emits one item per unit of load.
+  The load is always the total across clients. A lesson client's carried rate
+  is its share of that total, so moving the load scales every client and keeps
+  the lesson's mix; until the learner moves it (or a lesson step sets a client
+  rate), the lesson runs at exactly its own rates, fractional ones included.
 - Config-only edits (load slider, inspector knobs) go through
   `engine.updateNodeConfig(...)`; structural edits hot-swap via
   `engine.setTopology(...)`. Both preserve runtime state.

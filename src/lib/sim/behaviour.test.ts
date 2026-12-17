@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { Engine } from "../../vendor/sim/sim/engine";
 import { createNodeFromRegistry } from "../workspace-actions";
 import { simulateArchitecture, type SimulateOptions } from "./engine";
-import { buildTopology, documentFromTopology } from "./topology";
+import { buildTopology, carriedClientLoad, documentFromTopology } from "./topology";
 import type { WorkspaceDocument } from "../domain";
 
 /**
@@ -678,6 +678,26 @@ describe("upstream defaults and config mapping", () => {
     expect(lessonNode({})).toMatchObject({ precision: "fp8", promptTokens: 2000, outputTokens: 150 });
     // An inspector edit lands on top instead of being stomped by bsConfig.
     expect(lessonNode({ precision: "int4", promptTokens: 4000 })).toMatchObject({ precision: "int4", promptTokens: 4000 });
+  });
+
+  it("the load control scales lesson clients, keeping their mix", () => {
+    const client = (id: string, rps?: number) => {
+      const n = node("client", id);
+      if (rps !== undefined) n.data.config = { bsConfig: { rps } };
+      return n;
+    };
+    const rates = (document: WorkspaceDocument, trafficRps: number) =>
+      Object.fromEntries(buildTopology(document, { trafficRps }).nodes.filter((n) => n.kind === "client").map((n) => [n.id, n.config.rps]));
+    const lesson = doc([client("a", 0.05), client("b", 0.15), node("server", "s", 200)], [["a", "s"], ["b", "s"]]);
+    expect(carriedClientLoad(lesson)).toBeCloseTo(0.2);
+    // At the lesson's own total each client runs exactly at its carried rate.
+    expect(rates(lesson, 0.05 + 0.15)).toEqual({ a: 0.05, b: 0.15 });
+    const scaled = rates(lesson, 100);
+    expect(scaled.a).toBeCloseTo(25);
+    expect(scaled.b).toBeCloseTo(75);
+    // Plain canvases still split the load evenly.
+    const plain = doc([client("a"), client("b"), node("server", "s", 200)], [["a", "s"], ["b", "s"]]);
+    expect(rates(plain, 100)).toEqual({ a: 50, b: 50 });
   });
 
   it("lesson topology round-trips its fault schedule and canonical kinds", () => {

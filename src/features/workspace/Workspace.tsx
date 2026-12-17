@@ -23,7 +23,7 @@ import { defaultConfig } from "../../vendor/sim/sim/presets";
 import { formatElapsed } from "../../vendor/sim/components/format";
 import { clampLoad, loadToPos, posToLoad, workloadProfile } from "../../lib/sim/workload";
 import type { LearnHost } from "../../vendor/sim/learn/interview/useLearn";
-import { LATENCY_KINDS, documentFromTopology } from "../../lib/sim/topology";
+import { LATENCY_KINDS, carriedClientLoad, documentFromTopology } from "../../lib/sim/topology";
 import { LessonLayer } from "../learn/LessonLayer";
 import { FindProblem } from "../learn/FindProblem";
 import { WhatHappenedPanel, WhatHappenedStatus } from "../learn/WhatHappened";
@@ -165,6 +165,7 @@ export default function Workspace() {
   const [saveNonce, setSaveNonce] = useState(0);
   const [bottomTab, setBottomTab] = useState("activity");
   const [requestedRps, setSimRps] = useState(100);
+  const [followLessonLoad, setFollowLessonLoad] = useState(false);
   const [loadDraft, setLoadDraft] = useState<string | null>(null);
   const loadCancelRef = useRef(false);
   const [simDuration, setSimDuration] = useState(30);
@@ -207,9 +208,15 @@ export default function Workspace() {
     [workloadNodes, documentState.edges],
   );
   const loadRange = workload.range;
-  // The load in force is the requested one held inside this workload's range,
-  // so a canvas that changes workload keeps its load whenever it still fits.
-  const simRps = clampLoad(loadRange, requestedRps);
+  // A lesson runs at its own clients' total until the learner moves the load;
+  // otherwise the requested load is held inside this workload's range, so a
+  // canvas that changes workload keeps its load whenever it still fits.
+  const lessonLoad = useMemo(() => carriedClientLoad(documentState), [documentState]);
+  const simRps = followLessonLoad && lessonLoad > 0 ? lessonLoad : clampLoad(loadRange, requestedRps);
+  const chooseLoad = useCallback((value: number) => {
+    setFollowLessonLoad(false);
+    setSimRps(value);
+  }, []);
   const [fitSignal, setFitSignal] = useState(0);
   const [liveSpeed, setLiveSpeed] = useState(1);
   const [canvasResetKey, setCanvasResetKey] = useState(0);
@@ -570,13 +577,7 @@ export default function Workspace() {
       if (lessonSeedStash.current === null) lessonSeedStash.current = simSeedRef.current;
       if (simSeedRef.current !== 42) setSimSeed(42);
       store.replaceDocument(documentFromTopology(t, "Lesson design"));
-      // Keep the transport slider honest with the lesson's own offered load
-      // (bsConfig still wins per-node in buildTopology; this only makes the
-      // displayed LOAD value match what the lesson is actually running).
-      const lessonRps = t.nodes
-        .filter((n) => n.kind === "client")
-        .reduce((sum, n) => sum + (typeof n.config.rps === "number" ? n.config.rps : 0), 0);
-      if (lessonRps > 0) setSimRps(Math.min(5000, Math.max(1, Math.round(lessonRps))));
+      setFollowLessonLoad(true);
       setSelectedIds([]);
       setSelectedEdgeIds([]);
       setRunKey((k) => k + 1);
@@ -584,6 +585,7 @@ export default function Workspace() {
       setFitSignal((n) => n + 1);
     },
     config: (nodeId, patch) => {
+      if ("rps" in patch) setFollowLessonLoad(true);
       useWorkspaceStore.getState().updateNode(nodeId, (n) => ({
         ...n,
         data: {
@@ -1026,7 +1028,7 @@ export default function Workspace() {
                             }
                             const parsed = Number(loadDraft.replace(/,/g, "").trim());
                             if (Number.isFinite(parsed) && parsed > 0) {
-                              setSimRps(clampLoad(loadRange, parsed));
+                              chooseLoad(clampLoad(loadRange, parsed));
                             }
                             setLoadDraft(null);
                           }}
@@ -1062,7 +1064,7 @@ export default function Workspace() {
                         value={Math.round(loadToPos(loadRange, simRps) * 1000)}
                         style={{ "--load-pct": `${loadToPos(loadRange, simRps) * 100}%` } as React.CSSProperties}
                         onChange={(e) => {
-                          setSimRps(posToLoad(loadRange, Number(e.currentTarget.value) / 1000));
+                          chooseLoad(posToLoad(loadRange, Number(e.currentTarget.value) / 1000));
                         }}
                       />
                       <div className="transport-ticks" aria-hidden="true">
@@ -1434,7 +1436,7 @@ export default function Workspace() {
                         <div className="sim-batch">
                           <SurfaceLabel>Batch run on server</SurfaceLabel>
                         <div className="sim-controls">
-                          <NumberField label="Traffic" suffix={workload.unit} value={simRps} min={loadRange.min} max={loadRange.max} onChange={(e) => { const v = Number(e.currentTarget.value); if (Number.isFinite(v)) setSimRps(clampLoad(loadRange, v)); }} />
+                          <NumberField label="Traffic" suffix={workload.unit} value={simRps} min={loadRange.min} max={loadRange.max} onChange={(e) => { const v = Number(e.currentTarget.value); if (Number.isFinite(v)) chooseLoad(clampLoad(loadRange, v)); }} />
                           <NumberField label="Duration" suffix="s" value={simDuration} min={1} max={3600} onChange={(e) => { const v = Number(e.currentTarget.value); if (Number.isFinite(v)) setSimDuration(Math.max(0, Math.round(v))); }} />
                           <NumberField label="Seed" value={simSeed} min={0} max={2147483647} onChange={(e) => { const v = Number(e.currentTarget.value); if (Number.isFinite(v)) setSimSeed(Math.max(0, Math.round(v))); }} />
                           <NumberField label="Timeout" suffix="ms" value={simTimeoutMs} min={0} max={600000} hint="0 means no timeout." onChange={(e) => { const v = Number(e.currentTarget.value); if (Number.isFinite(v)) setSimTimeoutMs(Math.max(0, Math.round(v))); }} />

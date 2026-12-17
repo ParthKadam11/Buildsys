@@ -195,10 +195,48 @@ function faultEvents(faults: SimFault[]): FaultEvent[] {
   return events;
 }
 
+function carriedRps(node: WorkspaceDocument["nodes"][number]): number | undefined {
+  const bs = node.data.config.bsConfig as Record<string, unknown> | undefined;
+  const rps = bs?.rps;
+  return typeof rps === "number" && Number.isFinite(rps) && rps >= 0 ? rps : undefined;
+}
+
+/** Sum of the rates lesson-installed clients carry; 0 when none carries one. */
+export function carriedClientLoad(document: WorkspaceDocument): number {
+  return document.nodes
+    .filter((n) => n.data.registryType === "client")
+    .reduce((sum, n) => sum + (carriedRps(n) ?? 0), 0);
+}
+
+/**
+ * The offered load is a total across clients. A carried lesson rate is the
+ * client's share of it (its traffic mix), so the load control scales every
+ * client; clients without one take the mean carried share, or an equal split
+ * when none carries a rate. At the carried total each client runs exactly at
+ * its carried rate.
+ */
+function splitClientLoad(clients: WorkspaceDocument["nodes"], trafficRps: number): Map<string, number> {
+  const out = new Map<string, number>();
+  if (clients.length === 0) return out;
+  const carried = clients.map(carriedRps);
+  const known = carried.filter((r): r is number => r !== undefined);
+  const fallback = known.length > 0 ? known.reduce((a, b) => a + b, 0) / known.length : 1;
+  const weights = carried.map((r) => r ?? fallback);
+  const total = weights.reduce((a, b) => a + b, 0);
+  clients.forEach((c, i) => {
+    let rps: number;
+    if (known.length === clients.length && trafficRps === total) rps = weights[i];
+    else if (total > 0) rps = (trafficRps * weights[i]) / total;
+    else rps = trafficRps / clients.length;
+    out.set(c.id, rps);
+  });
+  return out;
+}
+
 export function buildTopology(document: WorkspaceDocument, options: TopologyOptions): Topology {
   const { trafficRps, timeoutMs = 0, retries = 0, faults, seed } = options;
   const clients = document.nodes.filter((n) => n.data.registryType === "client");
-  const perClientRps = clients.length > 0 ? trafficRps / clients.length : 0;
+  const clientRps = splitClientLoad(clients, trafficRps);
   const nodeIds = new Set(document.nodes.map((n) => n.id));
 
   const nodes: SimNode[] = document.nodes.map((node) => {
@@ -574,7 +612,7 @@ export function buildTopology(document: WorkspaceDocument, options: TopologyOpti
     }
 
     if (kind === "client") {
-      if (typeof bs.rps !== "number") config.rps = perClientRps;
+      config.rps = clientRps.get(node.id) ?? 0;
       // Inspector traffic fields win; carried lesson config (bs) is the
       // fallback so a lesson's pattern survives the document round-trip
       // instead of silently reverting to the preset steady pattern.
