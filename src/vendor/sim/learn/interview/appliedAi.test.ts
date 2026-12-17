@@ -96,9 +96,10 @@ function playQuestion(q: Question, seed: number): void {
 
 describe('applied AI learning path', () => {
   it('has unique ids and at least one step each', () => {
-    const ids = AI_QUESTIONS.map((q) => q.id);
+    const all = [...AI_QUESTIONS, ...PRODUCT_QUESTIONS];
+    const ids = all.map((q) => q.id);
     expect(new Set(ids).size).toBe(ids.length);
-    for (const q of AI_QUESTIONS) {
+    for (const q of all) {
       expect(q.steps.length, q.id).toBeGreaterThan(0);
       for (const s of q.steps) {
         if (s.predict) {

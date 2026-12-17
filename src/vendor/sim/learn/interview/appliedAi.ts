@@ -170,7 +170,7 @@ const AI01: Question = {
       banner: 'Answers are priced 5× input here ($15 vs $3 per 1M) because they are generated one token at a time.',
       predict: {
         ask: 'Answers 500 → 2,000 tokens: total cost rate becomes about…',
-        choices: ['$0.60/s', '$1.65/s', '$6.00/s'],
+        choices: ['$0.60/s', '$2.10/s', '$6.00/s'],
         answer: 1,
       },
       act: patchAct('Answers = 2,000 tokens', 'inf', { outputTokens: 2000 }),
@@ -459,7 +459,7 @@ const AI07: Question = {
     }),
     step({
       id: 'auth-share',
-      name: 'The 1% tax',
+      name: 'The 5% tax',
       banner: 'Raise bad credentials to 5% of admitted traffic — watch who pays for them.',
       act: patchAct('Bad auth = 5%', 'gw', { authFailRate: 0.05 }),
       watch: [{ when: [at(stat('gw', 'authRejectRate'), 10)], holdMs: 1500 }],
@@ -732,7 +732,7 @@ const AI12: Question = {
     step({
       id: 'add-workers',
       name: 'More workers',
-      banner: 'Four more slots per worker (16 total ≈ 40/s) outruns arrivals again.',
+      banner: 'Four times the slots (16 total ≈ 40/s) outruns arrivals again.',
       act: patchAct('16 worker slots', 'w', { capacity: 16 }),
       watch: [{ when: [below({ of: 'waiting', node: 'q' }, 5)], holdMs: 1500 }],
       figs: [fig({ of: 'waiting', node: 'q' }, 'documents waiting', 'count')],
@@ -1089,7 +1089,7 @@ const AI19: Question = {
         scored: { probe: stat('ev', 'scoredRate'), as: 'rate' },
         cost: { probe: stat('ev', 'costRateUsd'), as: 'rate' },
       },
-      why: '{scored} judged/s costing {cost}/s. Scale that sampling to 100k traces a day and the same arithmetic is about $50/day at 1% - and the margin of error at that sample is ±9.8 points. Confidence is bought by the thousand judged examples, not by turning the sample to 100%.',
+      why: '{scored} judged/s costing {cost}/s. Scale that sampling to 100k traces a day at $0.05/eval and the same arithmetic is about $50/day at 1% (1,000 evals, margin of error ±3.1 points — versus ±9.8 points at n=100). Confidence is bought by the thousand judged examples, not by turning the sample to 100%.',
     }),
     step({
       id: 'sample-all',
@@ -1528,7 +1528,7 @@ const AI28: Question = {
       predict: {
         ask: 'How long until the 10% arm fills its 14,700 samples?',
         choices: ['About 25 minutes', 'About 4 hours', 'About 17 hours'],
-        answer: 1,
+        answer: 0,
       },
       watch: [{ when: [at({ of: 'served', node: 'infb' }, 5)], holdMs: 1000 }],
       figs: [
@@ -1539,7 +1539,7 @@ const AI28: Question = {
         a: { probe: { of: 'served', node: 'infa' }, as: 'rate' },
         b: { probe: { of: 'served', node: 'infb' }, as: 'rate' },
       },
-      why: 'B is getting {b}/s against A’s {a}/s. At a 1% canary the same arithmetic is ~87× slower - ≈1.7 days to fill the small arm at 10 calls/s offered. Canaries feel inconclusive because they are: the sample size is the schedule, and no dashboard fixes binomial variance.',
+      why: 'B is getting {b}/s against A’s {a}/s. At a 1% canary and 10 calls/s offered, the same arithmetic is 100× slower - ≈1.7 days to fill the small arm. Canaries feel inconclusive because they are: the sample size is the schedule, and no dashboard fixes binomial variance.',
     }),
     step({
       id: 'canary-half',
