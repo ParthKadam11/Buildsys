@@ -302,6 +302,8 @@ and traffic-dot outcomes.
   shortcuts, F fits, Ctrl+Z/Y/D/S behave conventionally.
 - Icon-only controls carry action names; focus is a 2px accent outline
   (`:focus-visible`) everywhere.
+- Icons use `lucide-react`: `Copy` (with `Check` on success) for
+  copy-to-clipboard, `CopyPlus` for duplicate, and `ClipboardPaste` for paste.
 
 ## Toasts and sound
 

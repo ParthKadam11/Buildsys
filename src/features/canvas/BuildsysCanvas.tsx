@@ -39,6 +39,7 @@ import {
   Columns3,
   Container,
   Copy,
+  CopyPlus,
   Cpu,
   Database,
   Earth,
@@ -519,7 +520,7 @@ function CanvasInner(props: CanvasProps) {
               data-danger={item.danger || undefined}
               onClick={() => runMenuAction(item.id)}
             >
-              {item.danger ? <Trash2 size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}
+              {item.danger ? <Trash2 size={16} aria-hidden="true" /> : <CopyPlus size={16} aria-hidden="true" />}
               {item.label}
             </button>
           ))}

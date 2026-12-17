@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import Link from "next/link";
 import {
-  Activity, Box, ChartLine, Cog, Copy, Database, Download, Gauge, GaugeCircle, Globe2, Keyboard,
+  Activity, Box, ChartLine, Cog, Copy, CopyPlus, Database, Download, Gauge, GaugeCircle, Globe2, Keyboard,
   Ellipsis, GraduationCap, ListEnd, Loader2, Monitor, Moon, Network, PackageOpen, PanelBottom,
   PanelLeft, PanelRight, Pause, Play, Plus, Redo2, RotateCcw, Search, Server, ShieldAlert, Sun, Trash2, Undo2, Volume2, VolumeX, Waypoints,
   Workflow, X, Zap, Scaling, Earth, Grid3x3, Share2, Snowflake, Sparkles, Radio, Cable, Container,
@@ -1113,7 +1113,7 @@ export default function Workspace() {
               <MenuPortal>
                 <MenuPositioner sideOffset={6} align="end">
                   <MenuPopup>
-                    <MenuItem onClick={() => duplicateSelection()} disabled={selectedIds.length === 0}><Copy size={16} aria-hidden="true" /> Duplicate selected</MenuItem>
+                    <MenuItem onClick={() => duplicateSelection()} disabled={selectedIds.length === 0}><CopyPlus size={16} aria-hidden="true" /> Duplicate selected</MenuItem>
                     <MenuItem data-sound="delete" onClick={() => deleteSelected()} disabled={selectedIds.length === 0 && selectedEdgeIds.length === 0}><Trash2 size={16} aria-hidden="true" /> Delete selected</MenuItem>
                     <MenuSeparator />
                     <MenuItem onClick={() => fileInputRef.current?.click()}><Upload size={16} aria-hidden="true" /> Import workspace JSON</MenuItem>
@@ -1602,7 +1602,7 @@ function Inspector(props: {
           <h2>{props.multipleCount} components selected</h2>
           <p>Select a single component to edit its name, configuration, resources, and learning notes.</p>
           <div className="inspector-actions">
-            <Button variant="secondary" onClick={props.onDuplicate}><Copy size={16} aria-hidden="true" /> Duplicate selected</Button>
+            <Button variant="secondary" onClick={props.onDuplicate}><CopyPlus size={16} aria-hidden="true" /> Duplicate selected</Button>
             <Button variant="ghost" onClick={props.onClearSelection}>Clear selection</Button>
           </div>
         </div>
@@ -1658,7 +1658,7 @@ function Inspector(props: {
       <div className="panel-heading">
         <SurfaceLabel>Inspector</SurfaceLabel>
         <span className="inspector-heading-actions">
-          <IconButton aria-label={`Duplicate ${node.data.label}`} onClick={props.onDuplicate}><Copy size={16} aria-hidden="true" /></IconButton>
+          <IconButton aria-label={`Duplicate ${node.data.label}`} onClick={props.onDuplicate}><CopyPlus size={16} aria-hidden="true" /></IconButton>
           <IconButton data-sound="delete" aria-label={`Delete ${node.data.label}`} onClick={props.onDelete}><Trash2 size={16} aria-hidden="true" /></IconButton>
         </span>
       </div>
