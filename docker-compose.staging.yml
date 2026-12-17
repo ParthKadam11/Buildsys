@@ -1,0 +1,36 @@
+# Buildsys staging: the workspace open (no pre-launch gate), for friends
+# testing before launch. Runs beside production on the same VPS without
+# sharing anything with it: own compose project, container, image and port.
+#
+# Run from a separate checkout (never the production folder):
+#   bash scripts/deploy-staging.sh
+# Front it with deploy/nginx/buildsys-staging.conf.example (password-protected).
+
+name: buildsys-staging
+
+services:
+  buildsys-staging:
+    build: .
+    image: buildsys-staging:latest
+    container_name: buildsys-staging
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      # BUILDSYS_PRELAUNCH deliberately unset: /workspace is reachable here.
+    ports:
+      - "127.0.0.1:${STAGING_PORT:-3040}:3000"
+    volumes:
+      - ./data:/app/data
+    mem_limit: 512m
+    cpus: "1.0"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s

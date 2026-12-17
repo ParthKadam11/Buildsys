@@ -132,6 +132,35 @@ git remote set-url origin git@github.com-archflow:ParthKadam11/Archflow.git
 (`~/.ssh/config` already has a `github.com-archflow` host using
 `~/.ssh/archflow_deploy`.)
 
+## Staging (pre-launch testing)
+
+Production redirects `/workspace` to `/wishlist` while
+`BUILDSYS_PRELAUNCH=1`. Staging is a separate stack without that gate,
+open to anyone with the link (no login), for testers. It shares nothing with production:
+own checkout folder, compose project (`buildsys-staging`), container,
+image and port (`3040`). Production auto-deploys only from `main`, so
+pushing a `staging` branch never touches it.
+
+One-time setup on the VPS (add a DNS A record for `beta.buildsys.xyz`
+pointing at the VPS first):
+
+```bash
+git clone <your-repo-url> /home/deployer/apps/Archflow-staging
+cd /home/deployer/apps/Archflow-staging
+bash scripts/deploy-staging.sh
+DOMAIN=beta.buildsys.xyz bash deploy/nginx/enable-buildsys-staging.sh
+```
+
+Updating it: push work to the `staging` branch, then run
+`bash scripts/deploy-staging.sh` in the staging folder
+(`STAGING_BRANCH=other-branch` to test another branch). Testers open
+`https://beta.buildsys.xyz/workspace` directly. Anyone with the link can
+use it, so do not put anything sensitive on it. The site sends
+`X-Robots-Tag: noindex`, which asks search engines to skip it, but that
+is not access control. Building needs about 1.3 GB of RAM, so build it when
+production is quiet on a small VPS. Tear down with
+`docker compose -f docker-compose.staging.yml down`.
+
 ## Option B: Bare metal with systemd
 
 Prerequisites: Node.js 22+, pnpm 12 (`corepack enable`).
