@@ -134,9 +134,14 @@ export default function DocsSidebar({
   onSelect?: (view: DocsView) => void;
   activeSlug?: string;
 }) {
-  const [openGroup, setOpenGroup] = useState<GroupId | null>(() =>
-    activeSlug && AI_COMPONENTS.some((entry) => entry.slug === activeSlug) ? "ai" : "foundation",
-  );
+  const [openGroup, setOpenGroup] = useState<GroupId | null>(() => {
+    if (activeSlug) {
+      if (AI_COMPONENTS.some((entry) => entry.slug === activeSlug)) return "ai";
+      if (FOUNDATION_COMPONENTS.some((entry) => entry.slug === activeSlug)) return "foundation";
+    }
+    if (view === "foundation" || view === "ai") return view;
+    return null;
+  });
 
   const toggle = (group: GroupId) => {
     setOpenGroup((prev) => (prev === group ? null : group));
