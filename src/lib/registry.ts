@@ -78,7 +78,7 @@ export const componentRegistry: readonly ComponentDefinition[] = [
     learning: { what: "Finds records by text and filters.", why: "Fast search the main database can't do well.", behavior: "Builds an index from your data and queries it.", useCases: ["Product search", "Log search", "Autocomplete"], pros: ["Fast relevance queries", "Rich filtering"], cons: ["Index lag behind the source", "Heavy memory use"], performance: "New data shows up after a short indexing delay.", failureScenarios: ["Stale index", "Expensive queries saturating nodes"], realExamples: ["Elasticsearch behind a catalog search page"] },
   },
   {
-    type: "time-series-database", name: "Time-Series Database", category: "Observability", icon: "Activity", description: "Stores timestamped metrics and events.", configSchema: "generic", defaultConfig: {},
+    type: "time-series-database", name: "Time-Series Database", category: "Observability", icon: "ChartLine", description: "Stores timestamped metrics and events.", configSchema: "generic", defaultConfig: {},
     learning: { what: "Stores values over time, like metrics.", why: "Fast writes and time-range queries.", behavior: "Appends timestamped points and rolls them up.", useCases: ["Metrics", "IoT telemetry", "Monitoring dashboards"], pros: ["High write rates", "Efficient range queries"], cons: ["Poor fit for relational data", "High-cardinality cost"], performance: "Too many unique labels slow it down.", failureScenarios: ["Cardinality explosion", "Ingest backlog"], realExamples: ["Prometheus storing service metrics"] },
   },
   {
