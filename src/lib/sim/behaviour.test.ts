@@ -2232,4 +2232,47 @@ describe("applied-ai authenticity audit fixes", () => {
     );
     expect(rrSnap.nodes.me?.p99 ?? 0).toBeGreaterThan((simSnap.nodes.me?.p99 ?? 0) + 20);
   });
+
+  it("multi-agent-env: agents reads the configured agent count, not keys seen", () => {
+    const snap = liveSnap(
+      doc([node("client", "c"), withConfig(node("multi-agent-env", "me", 200), { nAgents: 3, stepMs: 2, capacity: 100 })], [["c", "me"]]),
+      opts({ trafficRps: 200, durationSec: 4 }),
+    );
+    expect(snap.nodes.me?.agentsActive).toBe(3);
+    expect(snap.nodes.me?.activeEpisodes ?? 0).toBeGreaterThan(0);
+  });
+
+  it("fan-out kinds ack their caller instead of failing every request", () => {
+    for (const type of ["document-chunker", "query-decomposer", "replay-buffer"]) {
+      const snap = liveSnap(
+        doc([node("client", "c"), node(type, "m", 200), node("server", "s", 400)], [["c", "m"], ["m", "s"]]),
+        opts({ trafficRps: 20, durationSec: 12, timeoutMs: 5000 }),
+      );
+      expect(snap.system.errorRate, type).toBe(0);
+      expect(snap.system.goodputRps, type).toBeGreaterThan(18);
+    }
+  });
+
+  it("chunker, decomposer and checkers publish their own rates", () => {
+    const chunk = liveSnap(
+      doc([node("client", "c"), withConfig(node("document-chunker", "ch", 200), { chunkSize: 256, overlapPct: 10, fanoutCount: 16 }), node("server", "s", 400)], [["c", "ch"], ["ch", "s"]]),
+      opts({ trafficRps: 10, durationSec: 4 }),
+    );
+    expect(chunk.nodes.ch?.docsPerS ?? 0).toBeGreaterThan(5);
+    // 5 chunks per doc (see the chunksPerDoc test above).
+    expect((chunk.nodes.ch?.chunksPerS ?? 0) / (chunk.nodes.ch?.docsPerS ?? 1)).toBeCloseTo(5, 1);
+
+    const decomp = liveSnap(
+      doc([node("client", "c"), withConfig(node("query-decomposer", "qd", 200), { maxSubQueries: 4, decompositionLatencyMs: 5 }), node("server", "s", 400)], [["c", "qd"], ["qd", "s"]]),
+      opts({ trafficRps: 10, durationSec: 4 }),
+    );
+    expect(decomp.nodes.qd?.queriesPerS ?? 0).toBeGreaterThan(5);
+    expect(decomp.nodes.qd?.subQueriesPerS ?? 0).toBeCloseTo(decomp.nodes.qd?.queriesPerS ?? 0, 1);
+
+    const guarded = liveSnap(
+      doc([node("client", "c"), withConfig(node("context-guard", "cg", 200), { contextLimit: 128, reserveForOutput: 64, truncateOldest: 1 }), node("server", "s", 400)], [["c", "cg"], ["cg", "s"]]),
+      opts({ trafficRps: 10, durationSec: 4 }),
+    );
+    expect(guarded.nodes.cg?.checkedPerS ?? 0).toBeGreaterThan(5);
+  });
 });

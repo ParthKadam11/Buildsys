@@ -1226,6 +1226,12 @@ interface EnvExt {
   epCount: number;
 }
 
+function runningEpisodes(episodes: Map<number, { done: boolean }>): number {
+  let n = 0;
+  for (const ep of episodes.values()) if (!ep.done) n += 1;
+  return n;
+}
+
 function envExt(state: NodeStateLike): EnvExt {
   const e = state.ext as EnvExt | undefined;
   if (e) return e;
@@ -1302,7 +1308,9 @@ const env: ComponentBehaviour = {
     stats.meanReturn = ext.epCount > 0 ? ext.returnsSum / ext.epCount : 0;
     stats.meanSteps = ext.epCount > 0 ? ext.stepsSum / ext.epCount : 0;
     stats.episodesRate = ctx.counterRate(state, 'episodes');
-    stats.activeEpisodes = ext.episodes.size;
+    // Buildsys patch: finished episodes stay in the map until their key
+    // returns, so the map size overcounted; count only the running ones.
+    stats.activeEpisodes = runningEpisodes(ext.episodes);
   },
 };
 
@@ -1403,15 +1411,20 @@ interface ReplayExt {
   buffer: ReqLike[];
   inSum: number;
   outSum: number;
+  /** Minibatches sampled at admission, emitted when that write is acked. */
+  pendingBatches: number;
 }
 
 function replayExt(state: NodeStateLike): ReplayExt {
   const e = state.ext as ReplayExt | undefined;
   if (e) return e;
-  const fresh: ReplayExt = { buffer: [], inSum: 0, outSum: 0 };
+  const fresh: ReplayExt = { buffer: [], inSum: 0, outSum: 0, pendingBatches: 0 };
   state.ext = fresh;
   return fresh;
 }
+
+/** Ends a self-served request at this node; the behaviour owns no slots. */
+const noDrain = (): void => {};
 
 const replay: ComponentBehaviour = {
   kind: 'replay',
@@ -1421,16 +1434,18 @@ const replay: ComponentBehaviour = {
   pullsFromQueues: false,
   buffersForConsumers: false,
   pump: 'none',
-  creditsJoinCompletion: true,
+  // Buildsys patch: false, as for the transcoder - the write is booked by
+  // the 'complete' path below, and detached minibatches must not count again.
+  creditsJoinCompletion: false,
 
   // Buildsys patch: sample a random minibatch every sampleBatchSize buffered
   // transitions and emit a detached batch downstream via fanoutDetached.
+  // The write itself is served here and acked: returning 'handled' without
+  // resolving it failed every caller (measured 100% errors at 20 rps).
   onAdmit(ctx, state, req): AdmitAction {
     const ext = replayExt(state);
     const cap = Math.max(1, Math.floor(num(state.config.queueLimit, 100000)));
     if (ext.buffer.length >= cap) return 'shed';
-    const ackMs = Math.max(0, num(state.config.serviceMs, 1));
-    if (ackMs > 0) ctx.addServiceDelay(req, ackMs);
     ext.buffer.push(req);
     ext.inSum += 1;
     ctx.countCustom(state, 'in', 1);
@@ -1452,9 +1467,19 @@ const replay: ComponentBehaviour = {
       ext.outSum += batchSize;
       ctx.countCustom(state, 'out', batchSize);
       ctx.countCustom(state, 'sampled', batchSize);
+      ext.pendingBatches = (ext.pendingBatches ?? 0) + 1;
+    }
+    ctx.serveWithin(state, req, noDrain);
+    return 'handled';
+  },
+
+  onServiceComplete(ctx, state, req): CompleteAction {
+    const ext = replayExt(state);
+    if (ext.pendingBatches > 0) {
+      ext.pendingBatches -= 1;
       fanoutDetached(ctx, state, req, 1);
     }
-    return 'handled';
+    return 'complete';
   },
 
   decorateStats(ctx, state, stats: NodeStats): void {
@@ -1627,7 +1652,10 @@ const menv: ComponentBehaviour = {
 
   decorateStats(ctx, state, stats: NodeStats): void {
     const ext = menvExt(state);
-    stats.agentsActive = ext.episodes.size;
+    // Buildsys patch: the episode map is keyed per client key, not per
+    // agent, so its size grew with traffic and read as thousands of agents.
+    stats.agentsActive = Math.max(1, Math.floor(num(state.config.nAgents, 2)));
+    stats.activeEpisodes = runningEpisodes(ext.episodes);
     stats.meanReturn = ext.epCount > 0 ? ext.returnsSum / ext.epCount : 0;
     stats.jointEpisodesPerS = ctx.counterRate(state, 'episodes');
   },
@@ -1907,6 +1935,7 @@ const rewardshaper: ComponentBehaviour = {
     const n = ctx.counterRate(state, 'shaped');
     const shapedSum = ctx.counterRate(state, 'shapedSum');
     const rawSum = ctx.counterRate(state, 'rawSum');
+    stats.shapedPerS = n; // Buildsys patch: rate for the readout
     stats.shapedRewardMean = n > 0 ? shapedSum / n : 0;
     stats.sparseToShapedRatio = Math.abs(shapedSum) > 1e-9 ? rawSum / shapedSum : 0;
   },
@@ -1919,6 +1948,15 @@ const rewardshaper: ComponentBehaviour = {
 
 interface ChunkerExt {} // stateless
 
+function chunkCount(state: NodeStateLike): number {
+  const chunkSize = Math.max(1, Math.floor(num(state.config.chunkSize, 512)));
+  const overlap = clamp01(num(state.config.overlapPct, 10) / 100);
+  const maxFanout = Math.max(1, Math.floor(num(state.config.fanoutCount, 32)));
+  const docTokens = Math.max(1, num(state.config.promptTokens, 1000));
+  const effectiveStep = Math.max(1, Math.floor(chunkSize * (1 - overlap)));
+  return Math.min(maxFanout, Math.ceil(docTokens / effectiveStep));
+}
+
 const chunker: ComponentBehaviour = {
   kind: 'chunker',
   blocksOnDownstream: false,
@@ -1927,25 +1965,33 @@ const chunker: ComponentBehaviour = {
   pullsFromQueues: false,
   buffersForConsumers: false,
   pump: 'none',
-  creditsJoinCompletion: true,
+  // Buildsys patch: false - the document is booked by 'complete' below.
+  creditsJoinCompletion: false,
 
+  // Buildsys patch: the document is served and acked here, then its chunks
+  // go downstream detached (ingestion acks the upload, embeds async).
+  // Returning 'handled' without resolving failed every document.
   onAdmit(ctx, state, req): AdmitAction {
     const chunkSize = Math.max(1, Math.floor(num(state.config.chunkSize, 512)));
-    const overlap = clamp01(num(state.config.overlapPct, 10) / 100);
-    const maxFanout = Math.max(1, Math.floor(num(state.config.fanoutCount, 32)));
-    const docTokens = Math.max(1, num(state.config.promptTokens, 1000));
-    const effectiveStep = Math.max(1, Math.floor(chunkSize * (1 - overlap)));
-    const nChunks = Math.min(maxFanout, Math.ceil(docTokens / effectiveStep));
+    const nChunks = chunkCount(state);
     ctx.countCustom(state, 'docs', 1);
     ctx.countCustom(state, 'chunks', nChunks);
     ctx.countCustom(state, 'chunkSizeSum', chunkSize * nChunks);
-    fanoutDetached(ctx, state, req, nChunks);
+    ctx.serveWithin(state, req, noDrain);
     return 'handled';
+  },
+
+  onServiceComplete(ctx, state, req): CompleteAction {
+    fanoutDetached(ctx, state, req, chunkCount(state));
+    return 'complete';
   },
 
   decorateStats(ctx, state, stats: NodeStats): void {
     const n = ctx.counterRate(state, 'chunks');
     const docs = ctx.counterRate(state, 'docs');
+    // Buildsys patch: rates for the readout and the workspace top bar.
+    stats.docsPerS = docs;
+    stats.chunksPerS = n;
     stats.chunksPerDoc = docs > 0 ? n / docs : 0;
     stats.avgChunkSize = n > 0 ? ctx.counterRate(state, 'chunkSizeSum') / n : 0;
   },
@@ -1955,6 +2001,12 @@ const chunker: ComponentBehaviour = {
  * Splits complex queries into independent sub-queries for multi-hop RAG.
  * ------------------------------------------------------------------ */
 
+function subQueryCount(state: NodeStateLike): number {
+  const maxSub = Math.max(1, Math.floor(num(state.config.maxSubQueries, 3)));
+  const promptTokens = Math.max(1, num(state.config.promptTokens, 100));
+  return Math.min(maxSub, Math.ceil(promptTokens / 100));
+}
+
 const decomposer: ComponentBehaviour = {
   kind: 'decomposer',
   blocksOnDownstream: false,
@@ -1963,22 +2015,32 @@ const decomposer: ComponentBehaviour = {
   pullsFromQueues: false,
   buffersForConsumers: false,
   pump: 'none',
-  creditsJoinCompletion: true,
+  // Buildsys patch: false - the query is booked by 'complete' below.
+  creditsJoinCompletion: false,
 
+  // Buildsys patch: the query is served here for decompositionLatencyMs and
+  // completed; its sub-queries leave detached once it is decomposed.
+  // Returning 'handled' without resolving failed every query.
   onAdmit(ctx, state, req): AdmitAction {
-    const maxSub = Math.max(1, Math.floor(num(state.config.maxSubQueries, 3)));
     const latency = Math.max(0, num(state.config.decompositionLatencyMs, 50));
-    const promptTokens = Math.max(1, num(state.config.promptTokens, 100));
-    const nSub = Math.min(maxSub, Math.ceil(promptTokens / 100));
+    const nSub = subQueryCount(state);
     if (latency > 0) ctx.addServiceDelay(req, latency);
     ctx.countCustom(state, 'queries', 1);
     ctx.countCustom(state, 'subQueries', nSub);
-    fanoutDetached(ctx, state, req, nSub);
+    ctx.serveWithin(state, req, noDrain);
     return 'handled';
+  },
+
+  onServiceComplete(ctx, state, req): CompleteAction {
+    fanoutDetached(ctx, state, req, subQueryCount(state));
+    return 'complete';
   },
 
   decorateStats(ctx, state, stats: NodeStats): void {
     const queries = ctx.counterRate(state, 'queries');
+    // Buildsys patch: rates for the readout.
+    stats.queriesPerS = queries;
+    stats.subQueriesPerS = ctx.counterRate(state, 'subQueries');
     stats.subQueriesPerQuery = queries > 0 ? ctx.counterRate(state, 'subQueries') / queries : 0;
   },
 };
@@ -2018,6 +2080,7 @@ const citation: ComponentBehaviour = {
     const grounded = ctx.counterRate(state, 'grounded');
     const ungrounded = ctx.counterRate(state, 'ungrounded');
     const total = grounded + ungrounded;
+    stats.checkedPerS = total; // Buildsys patch: rate for the readout
     stats.groundedRate = total > 0 ? grounded / total : 1;
     stats.ungroundedRate = total > 0 ? ungrounded / total : 0;
   },
@@ -2111,6 +2174,7 @@ const decay: ComponentBehaviour = {
     const fresh = ctx.counterRate(state, 'fresh');
     const stale = ctx.counterRate(state, 'stale');
     const total = fresh + stale;
+    stats.checkedPerS = total; // Buildsys patch: rate for the readout
     stats.freshRate = total > 0 ? fresh / total : 1;
     stats.staleRate = total > 0 ? stale / total : 0;
   },
@@ -2149,6 +2213,7 @@ const guard: ComponentBehaviour = {
     const fits = ctx.counterRate(state, 'fits');
     const exceeds = ctx.counterRate(state, 'exceeds');
     const total = fits + exceeds;
+    stats.checkedPerS = total; // Buildsys patch: rate for the readout
     stats.contextFitRate = total > 0 ? fits / total : 1;
     stats.truncatedRate = total > 0 ? exceeds / total : 0;
   },

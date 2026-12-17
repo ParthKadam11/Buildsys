@@ -64,6 +64,16 @@ The adapter owns one engine instance and drives it exactly like upstream’s App
   reports the achieved speed when the machine cannot sustain the chosen one.
 - Snapshots render at 10Hz; transport metrics are the snapshot’s system
   figures (windowed rates/percentiles - upstream’s own definitions).
+- The transport names its load after the workload (`src/lib/sim/workload.ts`):
+  walking downstream from each client, the first component with its own work
+  unit sets it (agent/env → steps, chunker → docs, retriever/reranker/
+  decomposer/intent → queries, replay/reward shaper → transitions, RL trainer
+  → minibatches, reward model → responses, curriculum → episodes, self-play →
+  matches, fine-tune → jobs; LLM serving keeps requests). Clients feeding
+  different units fall back to requests. One extra figure is summed from the
+  same snapshot's node stats: output tok/s (inference), episodes/s (env,
+  multi-agent env), sub-env steps/s (vectorized env), chunks/s (chunker).
+  The engine is unchanged: the client still emits one item per unit of load.
 - Config-only edits (load slider, inspector knobs) go through
   `engine.updateNodeConfig(...)`; structural edits hot-swap via
   `engine.setTopology(...)`. Both preserve runtime state.
@@ -124,3 +134,8 @@ exact equality of offered/completed/failed and p95.
 - `src/vendor/sim/sim/behaviour-ai.ts` (`menv.onAdmit`): Buildsys patch — return `'serve'` instead of `'passthru'` so `addServiceDelay(costMs)` (including `roundRobin` `stepMs * nAgents`) is honoured by the engine.
 - `src/vendor/sim/learn/exampleTask.ts` (`StatField`): Buildsys patch — expose wave-3 inference, wave-3 RL, and wave-4 RAG stat fields for per-component lesson probes.
 - `src/vendor/sim/learn/interview/LearnPicker.tsx` & `questions.ts`: Buildsys patch — surface `AI_COMPONENT_QUESTIONS` under the **Component lessons** chapter.
+- `src/vendor/sim/sim/behaviour-ai.ts` (`env`/`menv.decorateStats`): Buildsys patch — `activeEpisodes` counts only running episodes; `menv.agentsActive` reports the configured `nAgents` (it was the size of the per-key episode map, which grew with traffic).
+- `src/vendor/sim/sim/behaviour-ai.ts` + `types.ts` (`NodeStats`): Buildsys patch — publish per-second rates for kinds that serve no slots: `shapedPerS`, `docsPerS`, `chunksPerS`, `queriesPerS`, `subQueriesPerS`, `checkedPerS` (citation, recency filter, context guard).
+- `src/vendor/sim/sim/behaviour-ai.ts` (`chunker`, `decomposer`, `replay`): Buildsys patch — admission serves the request at the node (`serveWithin`, no slots held) and `onServiceComplete` emits the detached chunks / sub-queries / minibatch and returns `'complete'`, as the transcoder does. They returned `'handled'` without resolving the caller, so every document, query and transition failed (measured 100% errors, 0 goodput at 20 rps). `creditsJoinCompletion` is false for all three so detached copies are not booked twice; replay no longer adds `serviceMs` twice.
+- Known limit, not changed: a `'passthru'` admission (`engine.ts` `beginZeroService`) does not consume `addServiceDelay`; the extra time is spent at the next node that starts a service. End-to-end latency includes it, but the per-node p99 of passthru AI kinds (env, reward model, venv, self-play, citation, intent, recency filter, RAG tracer) shows it on their downstream neighbour. `menv` already returns `'serve'` for this reason.
+- `src/vendor/sim/components/Canvas.tsx` (`readoutFor`): Buildsys patch — chip labels no longer repeat the `/s` their `formatRate` value carries; fine-tune and RL trainer show jobs per hour with their own `/h` unit (they printed `/s` beside a "jobs/hr" label); KV-cache health follows block fill; speedups carry `×`; every bare `-` cell now shows a measured rate or the mode (`format.ts` forbids a lone hyphen); context guard labels overflow "refused" unless truncation is on.

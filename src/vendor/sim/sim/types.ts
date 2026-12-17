@@ -1900,13 +1900,25 @@ export interface NodeStats {
   /* ---- reward shaper ------------------------------------------------ */
   shapedRewardMean?: number;
   sparseToShapedRatio?: number;
+  /** Buildsys patch: transitions shaped per second (the shaper serves no slots). */
+  shapedPerS?: number;
 
   /* ---- document chunker --------------------------------------------- */
   chunksPerDoc?: number;
   avgChunkSize?: number;
+  /** Buildsys patch: documents split and chunks emitted per second. */
+  docsPerS?: number;
+  chunksPerS?: number;
 
   /* ---- query decomposer --------------------------------------------- */
   subQueriesPerQuery?: number;
+  /** Buildsys patch: queries split and sub-queries emitted per second. */
+  queriesPerS?: number;
+  subQueriesPerS?: number;
+
+  /* ---- citation verifier / recency filter / context guard ----------- */
+  /** Buildsys patch: items checked per second (these kinds serve no slots). */
+  checkedPerS?: number;
 
   /* ---- citation verifier -------------------------------------------- */
   groundedRate?: number;

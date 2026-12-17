@@ -46,9 +46,11 @@ import {
   formatMs,
   formatPct,
   formatRate,
+  formatRateBare,
   healthOfErr,
   healthOfLatency,
   healthOfLoad,
+  NA,
 } from './format';
 import type { Health } from './format';
 import type { TextStyle } from './textMetrics';
@@ -982,6 +984,12 @@ export function heldShare(s: NodeStats, cfg: NodeConfig, util: number): number {
  *
  * `route` is a client's own end-to-end figures, from `Engine.routes()`.
  */
+/** A per-second rate shown per hour, for jobs that take minutes. */
+function perHour(perSecond: number | null | undefined): string {
+  const bare = formatRateBare(perSecond == null ? perSecond : perSecond * 3600);
+  return bare === NA ? NA : `${bare}/h`;
+}
+
 export function readoutFor(
   kind: NodeKind,
   s: NodeStats,
@@ -1791,8 +1799,8 @@ export function readoutFor(
         a: { value: formatPct(fpr), label: 'FPR' },
         b: { value: formatRate(passed), label: 'passed' },
         chips: [
-          { label: 'review/s', value: formatRate(s.reviewQueueRate ?? 0) },
-          { label: 'caught/s', value: formatRate(Math.max(0, blocked - (s.reviewQueueRate ?? 0))) },
+          { label: 'review', value: formatRate(s.reviewQueueRate ?? 0) },
+          { label: 'caught', value: formatRate(Math.max(0, blocked - (s.reviewQueueRate ?? 0))) },
         ],
         load: fpr,
         /* Buildsys patch: blocking attacks is the job, not a warning sign.
@@ -1813,7 +1821,7 @@ export function readoutFor(
         primary: { value: formatPct(leak), label: 'leak' },
         a: { value: formatRate(redacted), label: 'redacted' },
         b: { value: formatPct(over), label: 'over-redact' },
-        chips: [{ label: 'passed/s', value: formatRate(s.passedRate ?? 0) }],
+        chips: [{ label: 'passed', value: formatRate(s.passedRate ?? 0) }],
         load: util,
         /* Buildsys patch: at default recall the expected leak is ~2%, so
            any-leak warn fired permanently. Warn from 5% missed entities,
@@ -1845,7 +1853,7 @@ export function readoutFor(
             : { value: formatMs(ttft), label: 'TTFT' },
         b: { value: formatRate(s.outTokRate ?? 0), label: 'out tok/s' },
         chips: [
-          { label: 'in tok/s', value: formatRate(s.inTokRate ?? 0) },
+          { label: 'in tok', value: formatRate(s.inTokRate ?? 0) },
           { label: '$/s', value: cost > 0 ? cost.toFixed(3) : '$0' },
           ...(hostedMode ? [] : [{ label: 'total', value: formatMs(s.totalMeanMs ?? 0) }]),
         ],
@@ -1908,7 +1916,7 @@ export function readoutFor(
         b: { value: formatPct(util), label: 'busy' },
         chips: [
           { label: 'reviewers', value: formatCount((cfg.capacity ?? 5) * (s.instances ?? cfg.instances ?? 1)) },
-          { label: 'escalated/s', value: formatRate(s.escalatedRate ?? 0) },
+          { label: 'escalated', value: formatRate(s.escalatedRate ?? 0) },
         ],
         load: util,
         health: healthOfLoad(util),
@@ -1921,7 +1929,9 @@ export function readoutFor(
       return {
         primary: { value: formatCount(s.inFlight), label: 'jobs' },
         a: { value: `$${(s.costPerRunUsd ?? 0).toFixed(2)}`, label: 'run' },
-        b: { value: formatRate(s.throughput * 3600), label: 'jobs/hr' },
+        // Buildsys patch: formatRate appends "/s", which printed "1.2k/s"
+        // beside a jobs/hr label. The hourly figure carries its own unit.
+        b: { value: perHour(s.throughput), label: 'done' },
         chips: [
           { label: 'epochs', value: formatCount(cfg.epochs ?? 3) },
           { label: 'premium', value: `${cfg.inferencePremiumPct ?? 50}%` },
@@ -1942,7 +1952,7 @@ export function readoutFor(
         chips: [
           {
             label: '$/query',
-            value: s.throughput > 0 ? `$${((s.costRateUsd ?? 0) / s.throughput).toFixed(4)}` : '-',
+            value: s.throughput > 0 ? `$${((s.costRateUsd ?? 0) / s.throughput).toFixed(4)}` : NA,
           },
           { label: 'keep', value: formatCount(cfg.keepTopK ?? 20) },
         ],
@@ -1983,7 +1993,8 @@ export function readoutFor(
         a: { value: formatRate(evict), label: 'evict/s' },
         b: { value: formatPct(prefix), label: 'prefix hit' },
         load: total > 0 ? used / total : 0,
-        health: healthOfLoad(util),
+        // Buildsys patch: the pool's fill is its load; slot util stays ~0.
+        health: healthOfLoad(total > 0 ? used / total : 0),
         spark: total > 0 ? used / total : 0,
         sparkUnit: true,
         losing,
@@ -1998,7 +2009,7 @@ export function readoutFor(
       return {
         primary: { value: formatRate(eff), label: 'tok/s' },
         a: { value: formatPct(acc / Math.max(1, acc + rej)), label: 'accept' },
-        b: { value: speedup.toFixed(2), label: 'speedup' },
+        b: { value: `${speedup.toFixed(2)}×`, label: 'speedup' },
         load: util,
         health: healthOfLoad(util),
         spark: eff,
@@ -2012,9 +2023,10 @@ export function readoutFor(
       const ratio = s.meanCompressionRatio ?? 1;
       const comp = s.compressedRate ?? 0;
       return {
-        primary: { value: formatRate(saved), label: 'saved' },
-        a: { value: formatPct(ratio), label: 'ratio' },
-        b: { value: formatRate(comp), label: 'reqs' },
+        primary: { value: formatRate(saved), label: 'tok saved' },
+        // ratio = compressed ÷ original prompt: the share of tokens kept.
+        a: { value: formatPct(ratio), label: 'kept' },
+        b: { value: formatRate(comp), label: 'prompts' },
         load: util,
         health: healthOfLoad(util),
         spark: saved,
@@ -2031,8 +2043,9 @@ export function readoutFor(
       const mean = s.meanRouteMs ?? 0;
       return {
         primary: { value: formatRate(routed), label: 'routed' },
-        a: { value: splitTotal > 0 ? formatPct(easy / splitTotal) : '-', label: 'easy' },
-        b: { value: splitTotal > 0 ? formatPct(hard / splitTotal) : '-', label: 'hard' },
+        // Weight mode never classifies difficulty; say so instead of a dash.
+        a: splitTotal > 0 ? { value: formatPct(easy / splitTotal), label: 'easy' } : { value: 'weights', label: 'split' },
+        b: splitTotal > 0 ? { value: formatPct(hard / splitTotal), label: 'hard' } : { value: formatCount(s.queued), label: 'waiting' },
         chips: mean > 0 ? [{ label: 'ms/route', value: formatMs(mean) }] : [],
         load: util,
         health: healthOfLoad(util),
@@ -2050,8 +2063,8 @@ export function readoutFor(
       const eps = s.episodesRate ?? 0;
       return {
         primary: { value: ret.toFixed(2), label: 'return' },
-        a: { value: formatRate(eps), label: 'eps/s' },
-        b: { value: formatCount(steps), label: 'steps' },
+        a: { value: formatRate(eps), label: 'episodes' },
+        b: { value: formatCount(steps), label: 'steps/ep' },
         load: util,
         health: healthOfLoad(util),
         spark: ret,
@@ -2080,7 +2093,7 @@ export function readoutFor(
       return {
         primary: { value: score.toFixed(3), label: 'score' },
         a: { value: formatRate(scored), label: 'scored' },
-        b: { value: '-', label: '' },
+        b: { value: cfg.pairMode === 'on' ? 'best of 2' : 'single', label: 'mode' },
         load: util,
         health: healthOfLoad(util),
         spark: score,
@@ -2098,7 +2111,7 @@ export function readoutFor(
         primary: { value: formatCount(depth), label: 'buffered' },
         a: { value: formatRate(inRate), label: 'in' },
         b: { value: formatRate(outRate), label: 'out' },
-        chips: [{ label: 'sampled/s', value: formatRate(sampled) }],
+        chips: [{ label: 'sampled', value: formatRate(sampled) }],
         load: util,
         health: healthOfLoad(util),
         spark: depth,
@@ -2113,7 +2126,7 @@ export function readoutFor(
       return {
         primary: { value: formatCount(s.inFlight ?? 0), label: 'jobs' },
         a: { value: `$${cost.toFixed(4)}`, label: 'batch' },
-        b: { value: formatRate(jobs * 3600), label: 'jobs/hr' },
+        b: { value: perHour(jobs), label: 'done' },
         load: util,
         health: healthOfLoad(util),
         spark: s.inFlight ?? 0,
@@ -2129,7 +2142,7 @@ export function readoutFor(
       return {
         primary: { value: ret.toFixed(2), label: 'return' },
         a: { value: formatCount(agents), label: 'agents' },
-        b: { value: formatRate(joint), label: 'joint eps' },
+        b: { value: formatRate(joint), label: 'episodes' },
         load: util,
         health: healthOfLoad(util),
         spark: ret,
@@ -2142,9 +2155,9 @@ export function readoutFor(
       const steps = s.stepsPerS ?? 0;
       const speedup = s.throughputVsSingle ?? 1;
       return {
-        primary: { value: formatRate(steps), label: 'steps/s' },
-        a: { value: speedup.toFixed(2), label: 'speedup' },
-        b: { value: '-', label: '' },
+        primary: { value: formatRate(steps), label: 'env steps' },
+        a: { value: `${speedup.toFixed(2)}×`, label: 'speedup' },
+        b: { value: formatCount(cfg.batchStep === 'off' ? 1 : (cfg.nEnvs ?? 8)), label: 'envs' },
         load: util,
         health: healthOfLoad(util),
         spark: steps,
@@ -2158,8 +2171,9 @@ export function readoutFor(
       const eps = s.episodesScheduled ?? 0;
       return {
         primary: { value: formatPct(diff), label: 'difficulty' },
-        a: { value: formatRate(eps), label: 'eps/s' },
-        b: { value: '-', label: '' },
+        // Every request passing through counts as one scheduled episode.
+        a: { value: formatRate(eps), label: 'episodes' },
+        b: { value: formatCount(cfg.curriculumEpisodes ?? 1000), label: 'ramp eps' },
         load: util,
         health: healthOfLoad(util),
         spark: diff,
@@ -2190,7 +2204,7 @@ export function readoutFor(
       return {
         primary: { value: shaped.toFixed(3), label: 'shaped' },
         a: { value: ratio.toFixed(2), label: 'raw/shaped' },
-        b: { value: '-', label: '' },
+        b: { value: formatRate(s.shapedPerS ?? 0), label: 'in' },
         load: util,
         health: healthOfLoad(util),
         spark: shaped,
@@ -2207,7 +2221,8 @@ export function readoutFor(
       return {
         primary: { value: formatCount(chunks), label: 'chunks/doc' },
         a: { value: formatCount(avgSize), label: 'tok/chunk' },
-        b: { value: '-', label: '' },
+        b: { value: formatRate(s.docsPerS ?? 0), label: 'docs' },
+        chips: [{ label: 'chunks', value: formatRate(s.chunksPerS ?? 0) }],
         load: util,
         health: healthOfLoad(util),
         spark: chunks,
@@ -2219,9 +2234,9 @@ export function readoutFor(
     case 'decomposer': {
       const subs = s.subQueriesPerQuery ?? 0;
       return {
-        primary: { value: formatCount(subs), label: 'sub-q' },
-        a: { value: '-', label: '' },
-        b: { value: '-', label: '' },
+        primary: { value: formatCount(subs), label: 'sub-q/query' },
+        a: { value: formatRate(s.queriesPerS ?? 0), label: 'queries' },
+        b: { value: formatRate(s.subQueriesPerS ?? 0), label: 'sub-q' },
         load: util,
         health: healthOfLoad(util),
         spark: subs,
@@ -2236,7 +2251,7 @@ export function readoutFor(
       return {
         primary: { value: formatPct(grounded), label: 'grounded' },
         a: { value: formatPct(ungrounded), label: 'ungrounded' },
-        b: { value: '-', label: '' },
+        b: { value: formatRate(s.checkedPerS ?? 0), label: 'answers' },
         load: util,
         health: grounded > 0.7 ? 'ok' : grounded > 0.4 ? 'warn' : 'danger',
         spark: grounded,
@@ -2267,7 +2282,7 @@ export function readoutFor(
       return {
         primary: { value: formatPct(fresh), label: 'fresh' },
         a: { value: formatPct(stale), label: 'stale' },
-        b: { value: '-', label: '' },
+        b: { value: formatRate(s.checkedPerS ?? 0), label: 'checked' },
         load: util,
         health: fresh > 0.7 ? 'ok' : fresh > 0.4 ? 'warn' : 'danger',
         spark: fresh,
@@ -2281,8 +2296,9 @@ export function readoutFor(
       const truncated = s.truncatedRate ?? 0;
       return {
         primary: { value: formatPct(fit), label: 'fits' },
-        a: { value: formatPct(truncated), label: 'truncated' },
-        b: { value: '-', label: '' },
+        // Counted when the context overflows, whether truncated or refused.
+        a: { value: formatPct(truncated), label: cfg.truncateOldest === true ? 'truncated' : 'refused' },
+        b: { value: formatRate(s.checkedPerS ?? 0), label: 'checked' },
         load: util,
         health: fit > 0.7 ? 'ok' : fit > 0.4 ? 'warn' : 'danger',
         spark: fit,
