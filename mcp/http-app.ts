@@ -6,7 +6,8 @@
  * matches Applicable's MCP HTTP service (POST/GET `/` and `/mcp`, GET `/health`).
  */
 
-import express, { type Request, type Response } from "express";
+import { timingSafeEqual } from "node:crypto";
+import express, { type NextFunction, type Request, type Response } from "express";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
@@ -61,8 +62,36 @@ function createBuildsysMcpServer(): Server {
   return server;
 }
 
+function tokenMatches(given: string, expected: string): boolean {
+  const a = Buffer.from(given);
+  const b = Buffer.from(expected);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+export type McpGateEnv = Record<string, string | undefined>;
+
+/**
+ * Pre-launch gate. While MCP_PRELAUNCH=1, every MCP request needs
+ * `Authorization: Bearer <MCP_ACCESS_TOKEN>`; with no token configured the
+ * gate stays closed rather than falling open.
+ */
+export function mcpAccessGuard(env: McpGateEnv = process.env) {
+  return (req: Request, res: Response, next: NextFunction) => {
+    if (env.MCP_PRELAUNCH !== "1") return next();
+    const expected = env.MCP_ACCESS_TOKEN ?? "";
+    const header = req.headers.authorization ?? "";
+    const given = header.startsWith("Bearer ") ? header.slice("Bearer ".length) : "";
+    if (expected.length > 0 && tokenMatches(given, expected)) return next();
+    res.status(401).json({
+      jsonrpc: "2.0",
+      error: { code: -32001, message: "Buildsys MCP opens at launch." },
+      id: null,
+    });
+  };
+}
+
 /** Express app: health + Streamable HTTP MCP at `/` and `/mcp`. */
-export function createMcpHttpApp() {
+export function createMcpHttpApp(env: McpGateEnv = process.env) {
   const app = express();
   app.set("trust proxy", 1);
   app.use(express.json({ limit: "4mb" }));
@@ -109,9 +138,10 @@ export function createMcpHttpApp() {
     });
   };
 
+  const guard = mcpAccessGuard(env);
   for (const path of ["/", "/mcp"] as const) {
-    app.post(path, (req, res) => void handleMcp(req, res));
-    app.get(path, (req, res) => void handleMcp(req, res));
+    app.post(path, guard, (req, res) => void handleMcp(req, res));
+    app.get(path, guard, (req, res) => void handleMcp(req, res));
     app.delete(path, methodNotAllowed);
   }
 

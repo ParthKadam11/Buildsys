@@ -7,7 +7,7 @@ type SubmitState =
   | { kind: "idle" }
   | { kind: "submitting" }
   | { kind: "error"; message: string }
-  | { kind: "success"; email: string; alreadyRegistered: boolean };
+  | { kind: "success"; email: string };
 
 export default function WishlistPage() {
   const [email, setEmail] = useState("");
@@ -35,12 +35,11 @@ export default function WishlistPage() {
       const response = await fetch("/api/wishlist", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: trimmed, source: "wishlist" }),
+        body: JSON.stringify({ email: trimmed }),
       });
-      const data = (await response.json()) as {
+      const data = (await response.json().catch(() => ({}))) as {
         ok?: boolean;
         email?: string;
-        alreadyRegistered?: boolean;
         error?: string;
       };
 
@@ -55,7 +54,6 @@ export default function WishlistPage() {
       setState({
         kind: "success",
         email: data.email ?? trimmed,
-        alreadyRegistered: Boolean(data.alreadyRegistered),
       });
       setEmail("");
     } catch {
@@ -90,7 +88,7 @@ export default function WishlistPage() {
                   <CheckCircle2 size={18} />
                 </span>
                 <span>
-                  {state.alreadyRegistered ? "You are already on the wishlist" : "You are on the wishlist"}
+                  You are on the wishlist
                 </span>
               </div>
               <p className="wishlist-success-copy">

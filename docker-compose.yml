@@ -51,6 +51,9 @@ services:
     environment:
       NODE_ENV: production
       MCP_HTTP_PORT: "3100"
+      # Pre-launch: MCP requires a bearer token (MCP_ACCESS_TOKEN in the VPS .env). Remove at launch.
+      MCP_PRELAUNCH: "1"
+      MCP_ACCESS_TOKEN: ${MCP_ACCESS_TOKEN:-}
     ports:
       - "127.0.0.1:${MCP_PORT:-3031}:3100"
     mem_limit: 384m

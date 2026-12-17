@@ -85,7 +85,7 @@ const structuredData = {
         "Interactive architecture canvas with drag-and-drop components",
         "Real simulation engine measuring latency, queues, throughput, and failures",
         "Guided lessons from foundational system design to applied AI builds",
-        "MCP server for AI agents at mcp.buildsys.xyz",
+        "MCP server for AI agents",
       ],
     },
   ],
