@@ -1292,9 +1292,11 @@ describe("more reliability and pattern behaviours", () => {
         [node("client", "c"), withConfig(node("pii-redaction", "r", 200), { entitiesPerRequest: 2, detectionRecallPct: 90, overRedactPct: 0, msPerToken: 0 }), node("server", "s", 400)],
         [["c", "r"], ["r", "s"]],
       ),
-      opts({ trafficRps: 250, durationSec: 40 }),
+      opts({ trafficRps: 2500, durationSec: 6 }),
     );
-    const expected = (2 / 10) * (1 - 0.9);
+    // A request leaks if either of its 2 entities is missed: 1 − 0.9².
+    // The stat is windowed (~1 s), so σ ≈ √(0.19·0.81/2500) ≈ 0.008.
+    const expected = 1 - 0.9 ** 2;
     expect(Math.abs((snap.nodes.r?.leakRate ?? 0) - expected)).toBeLessThan(0.02);
   });
 
@@ -1823,8 +1825,11 @@ describe("more reliability and pattern behaviours", () => {
       opts({ trafficRps: 1, durationSec: 8 }),
     );
     expect(snap.nodes.rq?.totalFailed ?? 0).toBeGreaterThan(0);
-    expect(snap.nodes.rq?.p50 ?? 0).toBeGreaterThan(2000 * 0.95);
-    expect(snap.nodes.rq?.p50 ?? 0).toBeLessThan(2000 * 1.05);
+    expect(snap.nodes.rq?.reviewedRate ?? 1).toBe(0);
+    // The deadline counts from when the item was queued, so a reviewer holds
+    // a later item only for what is left of its 2 s, never longer.
+    expect(snap.nodes.rq?.p99 ?? 0).toBeLessThan(2000 * 1.05);
+    expect(snap.nodes.rq?.p50 ?? 0).toBeLessThan(2000 * 0.95);
   });
 
   it("review: crash leaves the source queue", () => {
@@ -1993,7 +1998,7 @@ describe("wave-3 and wave-4 AI components (engine + topology config mapping)", (
       doc(
         [
           node("client", "c"),
-          withConfig(node("model-router", "mr", 200), { routeBy: "weight", easyModelLatencyMs: 200, hardModelLatencyMs: 900 }),
+          withConfig(node("model-router", "mr", 200), { routeBy: "weight" }),
           node("server", "small_model", 400),
           node("server", "large_model", 400),
         ],
@@ -2003,8 +2008,8 @@ describe("wave-3 and wave-4 AI components (engine + topology config mapping)", (
     );
     expect(snap.nodes.mr?.easyRate ?? 0).toBe(0);
     expect(snap.nodes.mr?.hardRate ?? 0).toBe(0);
-    expect(snap.nodes.mr?.meanRouteMs ?? 0).toBe(0);
-    expect(snap.nodes.mr?.throughput ?? 0).toBeGreaterThan(0);
+    expect(snap.nodes.small_model?.throughput ?? 0).toBeGreaterThan(0);
+    expect(snap.nodes.large_model?.throughput ?? 0).toBeGreaterThan(0);
   });
 
   it("rl-environment: steps episodes and records meanReturn", () => {
@@ -2078,11 +2083,30 @@ describe("wave-3 and wave-4 AI components (engine + topology config mapping)", (
 
   it("curriculum: ramps currentDifficultyPct from start toward end", () => {
     const snap = liveSnap(
-      doc([node("client", "c"), withConfig(node("curriculum", "cur", 200), { startDifficultyPct: 20, endDifficultyPct: 80, curriculumEpisodes: 20 }), node("server", "s", 400)], [["c", "cur"], ["cur", "s"]]),
+      doc([node("client", "c"), withConfig(node("curriculum", "cur", 200), { startDifficultyPct: 20, endDifficultyPct: 80, curriculumEpisodes: 2000 }), withConfig(node("rl-environment", "env", 400), { maxEpisodeSteps: 5, stepMs: 1 })], [["c", "cur"], ["cur", "env"]]),
       opts({ trafficRps: 30, durationSec: 4 }),
     );
     expect(snap.nodes.cur?.currentDifficultyPct ?? 0).toBeGreaterThan(20);
-    expect(snap.nodes.cur?.currentDifficultyPct ?? 0).toBeLessThanOrEqual(80);
+    expect(snap.nodes.cur?.currentDifficultyPct ?? 0).toBeLessThan(80);
+  });
+
+  it("curriculum: counts finished episodes, not steps, and the environment applies the difficulty", () => {
+    const snap = liveSnap(
+      doc([node("client", "c"), withConfig(node("curriculum", "cur", 200), { startDifficultyPct: 20, endDifficultyPct: 20, curriculumEpisodes: 1000 }), withConfig(node("rl-environment", "env", 400), { maxEpisodeSteps: 10, stepMs: 1 })], [["c", "cur"], ["cur", "env"]]),
+      opts({ trafficRps: 40, durationSec: 6 }),
+    );
+    // 20% of a 10-step horizon = 2 steps per episode.
+    expect(snap.nodes.env?.meanSteps ?? 0).toBeCloseTo(2, 5);
+    expect(snap.nodes.cur?.episodesScheduled ?? 0).toBeCloseTo(20, -1);
+    expect(snap.nodes.cur?.episodesScheduled ?? 0).toBeLessThan(30);
+  });
+
+  it("curriculum: no environment downstream means no finished episodes and no ramp", () => {
+    const snap = liveSnap(
+      doc([node("client", "c"), withConfig(node("curriculum", "cur", 200), { startDifficultyPct: 20, endDifficultyPct: 80, curriculumEpisodes: 20 }), node("server", "s", 400)], [["c", "cur"], ["cur", "s"]]),
+      opts({ trafficRps: 30, durationSec: 4 }),
+    );
+    expect(snap.nodes.cur?.currentDifficultyPct ?? 0).toBe(20);
   });
 
   it("self-play-arena: plays matches and updates ELO with winProbPct", () => {
@@ -2191,24 +2215,51 @@ describe("applied-ai authenticity audit fixes", () => {
       doc([node("client", "c"), withConfig(node("speculative-decoder", "sd", 200), { draftTokensPerStep: 4, acceptanceRatePct: 75, draftLatencyMs: 5, targetLatencyMs: 20, rollbackCostMs: 2 }), node("server", "s", 400)], [["c", "sd"], ["sd", "s"]]),
       opts({ trafficRps: 50, durationSec: 4 }),
     );
-    // (4*0.75 + 1) * 20 / (20 + 1*2) = 80 / 22 ≈ 3.636
-    expect(low.nodes.sd?.speedupVsNoDraft ?? 0).toBeCloseTo(80 / 22, 1);
-    expect(high.nodes.sd?.speedupVsNoDraft ?? 0).toBeCloseTo(80 / 22, 1);
+    // tokens/step = (1 − 0.75⁵)/0.25 ≈ 3.051; step = 4·5 + 20 + (4 − 2.051)·2 ≈ 43.90 ms
+    const accepted = (0.75 * (1 - 0.75 ** 4)) / 0.25;
+    const expected = ((accepted + 1) * 20) / (4 * 5 + 20 + (4 - accepted) * 2);
+    expect(low.nodes.sd?.speedupVsNoDraft ?? 0).toBeCloseTo(expected, 2);
+    expect(high.nodes.sd?.speedupVsNoDraft ?? 0).toBeCloseTo(expected, 2);
   });
 
-  it("model-router: reports real meanRouteMs instead of 0", () => {
-    const snap = liveSnap(
-      doc([node("client", "c"), withConfig(node("model-router", "mr", 200), { easyThresholdPct: 60, easyModelLatencyMs: 200, hardModelLatencyMs: 900, routeBy: "difficultyRoll" }), node("server", "s", 400)], [["c", "mr"], ["mr", "s"]]),
-      opts({ trafficRps: 30, durationSec: 4 }),
-    );
-    // ~0.6 * 200 + 0.4 * 900 = 480ms (stochastic roll)
-    expect(snap.nodes.mr?.meanRouteMs ?? 0).toBeGreaterThan(300);
-    expect(snap.nodes.mr?.meanRouteMs ?? 0).toBeLessThan(700);
+  it("speculative-decoder: zero acceptance is a slowdown, full acceptance yields k+1 tokens", () => {
+    const speedup = (acceptanceRatePct: number) =>
+      liveSnap(
+        doc([node("client", "c"), withConfig(node("speculative-decoder", "sd", 200), { draftTokensPerStep: 4, acceptanceRatePct, draftLatencyMs: 5, targetLatencyMs: 20, rollbackCostMs: 0 }), node("server", "s", 400)], [["c", "sd"], ["sd", "s"]]),
+        opts({ trafficRps: 10, durationSec: 4 }),
+      ).nodes.sd?.speedupVsNoDraft ?? 0;
+    // One target token per 40 ms step vs 20 ms without drafting.
+    expect(speedup(0)).toBeCloseTo(0.5, 2);
+    expect(speedup(100)).toBeCloseTo((5 * 20) / 40, 2);
+  });
+
+  it("model-router: difficulty roll sends easy to the first model, hard to the last, and measures route time", () => {
+    const model = (id: string, latencyMs: number) => {
+      const n = withConfig(node("server", id, 400), { capacity: 1000 });
+      return { ...n, data: { ...n.data, resources: { ...n.data.resources, latencyMs } } };
+    };
+    const run = (easyThresholdPct: number) =>
+      liveSnap(
+        doc(
+          [node("client", "c"), withConfig(node("model-router", "mr", 200), { easyThresholdPct, routeBy: "difficultyRoll" }), model("small", 200), model("large", 900)],
+          [["c", "mr"], ["mr", "small"], ["mr", "large"]],
+        ),
+        opts({ trafficRps: 30, durationSec: 6 }),
+      );
+    const allEasy = run(100);
+    expect(allEasy.nodes.large?.throughput ?? 1).toBe(0);
+    expect(allEasy.nodes.small?.throughput ?? 0).toBeGreaterThan(20);
+    const allHard = run(0);
+    expect(allHard.nodes.small?.throughput ?? 1).toBe(0);
+    // Measured through the models: ≈ 0.6 × 200 + 0.4 × 900 = 480 ms, router adds ~0.
+    const mixed = run(60).nodes.mr?.meanRouteMs ?? 0;
+    expect(mixed).toBeGreaterThan(380);
+    expect(mixed).toBeLessThan(600);
   });
 
   it("curriculum: ramps all the way to endDifficultyPct once curriculumEpisodes elapse", () => {
     const snap = liveSnap(
-      doc([node("client", "c"), withConfig(node("curriculum", "cur", 200), { startDifficultyPct: 20, endDifficultyPct: 80, curriculumEpisodes: 20 }), node("server", "s", 400)], [["c", "cur"], ["cur", "s"]]),
+      doc([node("client", "c"), withConfig(node("curriculum", "cur", 200), { startDifficultyPct: 20, endDifficultyPct: 80, curriculumEpisodes: 20 }), withConfig(node("rl-environment", "env", 400), { maxEpisodeSteps: 5, stepMs: 1 })], [["c", "cur"], ["cur", "env"]]),
       opts({ trafficRps: 30, durationSec: 4 }),
     );
     expect(snap.nodes.cur?.currentDifficultyPct ?? 0).toBeCloseTo(80, 0);
@@ -2216,10 +2267,11 @@ describe("applied-ai authenticity audit fixes", () => {
 
   it("reward-shaper: sparseToShapedRatio equals raw / shaped", () => {
     const snap = liveSnap(
-      doc([node("client", "c"), withConfig(node("reward-shaper", "rs", 200), { shapingMode: "potential", potentialScale: 2, stepPenalty: 0.01, sparseReward: 1 }), node("server", "s", 400)], [["c", "rs"], ["rs", "s"]]),
+      doc([node("client", "c"), withConfig(node("rl-environment", "env", 200), { maxEpisodeSteps: 10, stepMs: 1, rewardMean: 1, rewardStd: 0 }), withConfig(node("reward-shaper", "rs", 400), { shapingMode: "potential", potentialScale: 2, stepPenalty: 0.01 })], [["c", "env"], ["env", "rs"]]),
       opts({ trafficRps: 30, durationSec: 4 }),
     );
-    // shaped = 1 + 2 * 0.1 - 0.01 = 1.19; raw / shaped = 1 / 1.19 ≈ 0.8403
+    // Each step advances Φ by 1/10 of the horizon:
+    // shaped = 1 + 2 × 0.1 − 0.01 = 1.19; raw / shaped = 1 / 1.19 ≈ 0.8403
     expect(snap.nodes.rs?.shapedRewardMean ?? 0).toBeCloseTo(1.19, 2);
     expect(snap.nodes.rs?.sparseToShapedRatio ?? 0).toBeCloseTo(1 / 1.19, 2);
   });
@@ -2439,6 +2491,90 @@ describe("ai component inspector knobs reach the engine", () => {
     );
     expect(snap.nodes.ic?.calcRate ?? 0).toBeGreaterThan(20);
     expect(snap.nodes.ic?.retrievalRate ?? 1).toBe(0);
+  });
+
+  it("prompt-compressor: inference downstream sees the compressed prompt", () => {
+    const inTok = (compressionRatio: number) =>
+      liveSnap(
+        doc(
+          [node("client", "c"), withConfig(node("prompt-compressor", "pc", 200), { promptTokens: 2000, compressionRatio, minPromptTokens: 64 }), withConfig(node("inference-service", "inf", 400), { inferenceMode: "hosted", promptTokens: 2000, outputTokens: 10 })],
+          [["c", "pc"], ["pc", "inf"]],
+        ),
+        opts({ trafficRps: 20, durationSec: 4 }),
+      ).nodes.inf?.inTokRate ?? 0;
+    expect(inTok(0.25) / inTok(1)).toBeCloseTo(0.25, 2);
+  });
+
+  it("prompt-compressor: never grows a prompt shorter than the floor", () => {
+    const snap = liveSnap(
+      doc([node("client", "c"), withConfig(node("prompt-compressor", "pc", 200), { promptTokens: 30, compressionRatio: 0.5, minPromptTokens: 64 }), node("server", "s", 400)], [["c", "pc"], ["pc", "s"]]),
+      opts({ trafficRps: 20, durationSec: 4 }),
+    );
+    expect(snap.nodes.pc?.meanCompressionRatio ?? 0).toBe(1);
+  });
+
+  it("kv-cache-manager: finished requests give their blocks back, so a small pool keeps serving", () => {
+    const snap = liveSnap(
+      doc([node("client", "c"), withConfig(node("kv-cache-manager", "kv", 200), { maxBlocks: 2000, promptTokens: 1000, outputTokens: 500 }), node("server", "s", 400)], [["c", "kv"], ["kv", "s"]]),
+      opts({ trafficRps: 20, durationSec: 20 }),
+    );
+    // 94 blocks each; 2000 blocks fit ~21 in flight, far above 20 rps × server latency.
+    expect(snap.nodes.kv?.shedRate ?? 1).toBe(0);
+    expect(snap.nodes.kv?.evictionsPerS ?? 0).toBeGreaterThan(0);
+    expect((snap.nodes.kv?.usedBlocks ?? 0) + (snap.nodes.kv?.freeBlocks ?? 0)).toBe(2000);
+  });
+
+  it("kv-cache-manager: a larger model fits fewer blocks in the same pool", () => {
+    const total = (modelCard: string) => {
+      const kv = liveSnap(
+        doc([node("client", "c"), withConfig(node("kv-cache-manager", "kv", 200), { poolGiB: 10, blockTokens: 16, modelCard }), node("server", "s", 400)], [["c", "kv"], ["kv", "s"]]),
+        opts({ trafficRps: 5, durationSec: 2 }),
+      ).nodes.kv;
+      return (kv?.usedBlocks ?? 0) + (kv?.freeBlocks ?? 0);
+    };
+    // 70B has 80 layers vs 32, same KV heads: 2.5× the bytes per token.
+    expect(total("llama31-8b") / total("llama31-70b")).toBeCloseTo(2.5, 2);
+  });
+
+  it("replay-buffer: sampling keeps transitions, so depth reaches capacity", () => {
+    const snap = liveSnap(
+      doc([node("client", "c"), withConfig(node("replay-buffer", "rb", 200), { queueLimit: 200, sampleBatchSize: 32 }), node("server", "s", 400)], [["c", "rb"], ["rb", "s"]]),
+      opts({ trafficRps: 100, durationSec: 4 }),
+    );
+    expect(snap.nodes.rb?.bufferedDepth ?? 0).toBe(200);
+    expect(snap.nodes.rb?.sampledPerS ?? 0).toBeGreaterThan(0);
+  });
+
+  it("review: an item reviewed before its deadline passes", () => {
+    const snap = liveSnap(
+      doc(
+        [node("client", "c"), node("message-queue", "q", 200), withConfig(node("human-review", "rq", 400), { capacity: 4, reviewSec: 1, escalateAfterSec: 30 })],
+        [["c", "q"], ["q", "rq"]],
+      ),
+      opts({ trafficRps: 1, durationSec: 10 }),
+    );
+    expect(snap.nodes.rq?.totalFailed ?? 1).toBe(0);
+    expect(snap.nodes.rq?.p50 ?? 0).toBeCloseTo(1000, -1);
+  });
+
+  it("inference: hosted mode also reprices cached input tokens", () => {
+    const cost = (prefixCacheHitPct: number) =>
+      liveSnap(
+        doc([node("client", "c"), withConfig(node("inference-service", "inf", 200), { inferenceMode: "hosted", promptTokens: 2000, outputTokens: 0, inputPricePer1M: 3, prefixCacheHitPct, cacheReadMultiplier: 0.1, cacheWriteMultiplier: 1.25 })], [["c", "inf"]]),
+        opts({ trafficRps: 10, durationSec: 4 }),
+      ).nodes.inf?.costRateUsd ?? 0;
+    // All hits: 0.1× input price; caching off: list price (hosted used to ignore hits).
+    expect(cost(100) / cost(0)).toBeCloseTo(0.1, 2);
+  });
+
+  it("reward-shaper: countBased adds a bonus that decays with visits", () => {
+    const snap = liveSnap(
+      doc([node("client", "c"), withConfig(node("reward-shaper", "rs", 200), { shapingMode: "countBased", potentialScale: 1, stepPenalty: 0, sparseReward: 0 }), node("server", "s", 400)], [["c", "rs"], ["rs", "s"]]),
+      opts({ trafficRps: 50, durationSec: 6 }),
+    );
+    const mean = snap.nodes.rs?.shapedRewardMean ?? 0;
+    expect(mean).toBeGreaterThan(0);
+    expect(mean).toBeLessThan(0.5);
   });
 
   it("kv-cache-manager: editing the block budget mid-run resizes the pool", () => {

@@ -645,10 +645,10 @@ const AI11: Question = {
     step({
       id: 'leak-math',
       name: 'Leak arithmetic',
-      banner: 'Insert the redactor: 2 entities per request on average, detector recall 90%. Leak share ≈ entityShare × (1 − recall).',
+      banner: 'Insert the redactor: 2 entities per request, detector recall 90%. A request leaks if any entity is missed: 1 − recall^entities.',
       predict: {
         ask: 'Share of requests leaking at least one entity ≈',
-        choices: ['0.2%', '2%', '20%'],
+        choices: ['2%', '19%', '50%'],
         answer: 1,
       },
       ring: 'red',
@@ -671,7 +671,7 @@ const AI11: Question = {
             ),
         },
       },
-      watch: [{ when: [at(stat('red', 'leakRate'), 0.012), below(stat('red', 'leakRate'), 0.04)], holdMs: 1500 }],
+      watch: [{ when: [at(stat('red', 'leakRate'), 0.12), below(stat('red', 'leakRate'), 0.27)], holdMs: 1500 }],
       figs: [
         fig(stat('red', 'leakRate'), 'leak share', 'pct'),
         fig(stat('red', 'overRedactRate'), 'over-redacted', 'pct'),
@@ -680,14 +680,14 @@ const AI11: Question = {
         leak: { probe: stat('red', 'leakRate'), as: 'pct' },
         over: { probe: stat('red', 'overRedactRate'), as: 'pct' },
       },
-      why: 'Leak {leak} against over-redact {over}. The modelling choice (labelled in the inspector) is entity density × miss rate - the honest output is the measured leak counter, not the formula.',
+      why: 'Leak {leak} against over-redact {over}. The modelling choice (labelled in the inspector) is independent detection per entity - the honest output is the measured leak counter, not the formula.',
     }),
     step({
       id: 'recall-trade',
       name: 'Recall trades both ways',
       banner: 'Drop recall to 50% - a cheaper, weaker detector.',
       act: patchAct('Recall = 50%', 'red', { detectionRecall: 0.5 }),
-      watch: [{ when: [at(stat('red', 'leakRate'), 0.07)], holdMs: 1500 }],
+      watch: [{ when: [at(stat('red', 'leakRate'), 0.6)], holdMs: 1500 }],
       figs: [fig(stat('red', 'leakRate'), 'leak share', 'pct')],
       facts: { leak: { probe: stat('red', 'leakRate'), as: 'pct' } },
       why: 'Leak climbs to {leak}. Every point of recall you give up is paid in leaked entities; every point you buy is paid in over-redacted text and latency. There is no safe corner, only a chosen exposure.',

@@ -63,6 +63,16 @@ export interface ReqLike {
    * inherited downstream, so a later node sees the same classification.
    */
   readonly isWrite: boolean;
+  /** Buildsys patch: prompt size a prompt compressor set upstream; -1 = unset. */
+  readonly promptTokens: number;
+  /** Buildsys patch: curriculum difficulty set upstream; -1 = unset. */
+  readonly difficultyPct: number;
+  /** Buildsys patch: reward of the RL step an environment upstream took; NaN = unset. */
+  readonly stepReward: number;
+  /** Buildsys patch: episode progress 0..1 after that step; -1 = unset. */
+  readonly stepProgress: number;
+  /** Buildsys patch: an environment downstream ended an episode on this call. */
+  readonly episodeEnded: boolean;
   /** True on a read a replica set's primary is serving. See `markFromPrimary`. */
   readonly fromPrimary: boolean;
   /** The call that issued this one, or null on a root or a detached message. */
@@ -293,6 +303,12 @@ export interface BehaviourCtx {
 
   /** Mark a request as a write, so downstream kinds see the classification. */
   markWrite(req: ReqLike, isWrite: boolean): void;
+  /** Buildsys patch: set the prompt size this request and its downstream calls carry. */
+  setPromptTokens(req: ReqLike, tokens: number): void;
+  /** Buildsys patch: set the curriculum difficulty this request and its downstream calls carry. */
+  setDifficulty(req: ReqLike, pct: number): void;
+  /** Buildsys patch: record an RL step's reward and progress; `episodeEnded` also reaches upstream callers. */
+  setStepResult(req: ReqLike, reward: number, progress: number, episodeEnded: boolean): void;
 
   /** Mark a read as served by a replica set's primary rather than a replica. */
   markFromPrimary(req: ReqLike): void;

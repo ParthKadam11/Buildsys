@@ -2052,7 +2052,7 @@ function ConfigFields({ schemaKey, config, onChange, kind }: { schemaKey: string
     return (
       <div className="inspector-fields">
         {numField("entitiesPerRequest", "Entities per request", undefined, 0, 50, 2, "Assumption - set from your corpus density.")}
-        {numField("detectionRecallPct", "Detection recall", "%", 0, 100, 90, "Assumption - no published Presidio recall.")}
+        {numField("detectionRecallPct", "Detection recall", "%", 0, 100, 90, "Assumption - no published Presidio recall. Leak share = 1 − recall^entities (each entity detected independently).")}
         {numField("overRedactPct", "Over-redact", "%", 0, 100, 5, "Assumption - benign tokens masked by mistake.")}
         {numField("tokensApprox", "Tokens", undefined, 0, 100000, 500, "Tokens the redactor scans per request.")}
         {numField("msPerToken", "Time per token", "ms", 0, 10, 0.01, "Unmeasured - set from your redactor.")}
@@ -2128,8 +2128,11 @@ function ConfigFields({ schemaKey, config, onChange, kind }: { schemaKey: string
   if (kind === "kvcache") {
     return (
       <div className="inspector-fields">
+        <SelectField label="Model" value={str("modelCard", "llama31-8b")} options={[{ label: "Llama 3.1 8B", value: "llama31-8b" }, { label: "Llama 3.1 70B", value: "llama31-70b" }, { label: "Llama 2 7B", value: "llama2-7b" }]} onValueChange={(v) => onChange("modelCard", v)} hint="Sets KV bytes per token, so how many blocks fit the pool." />
         {numField("poolGiB", "KV pool", "GiB", 1, 640, 60, "Total GPU memory allocated to paged KV blocks.")}
         {numField("blockTokens", "Block size", "tok", 1, 256, 16, "Tokens per paged KV block (vLLM default 16).")}
+        {numField("promptTokens", "Prompt tokens", undefined, 0, 200000, 1000, "A prompt compressor upstream overrides this per request.")}
+        {numField("outputTokens", "Output tokens", undefined, 0, 200000, 500)}
         <SelectField label="Eviction policy" value={str("evictionPolicy", "lru")} options={[{ label: "LRU", value: "lru" }, { label: "FIFO", value: "fifo" }]} onValueChange={(v) => onChange("evictionPolicy", v)} hint="Display only - eviction count is the same either way." />
         {numField("prefixResidencyTtlSec", "Prefix TTL", "s", 0, 86400, 300, "Prefix cache residency before expiry.")}
         {numField("maxBlocks", "Max blocks", undefined, 0, 1000000, 0, "0 = derived from poolGiB and blockTokens.")}
@@ -2152,6 +2155,7 @@ function ConfigFields({ schemaKey, config, onChange, kind }: { schemaKey: string
   if (kind === "compress") {
     return (
       <div className="inspector-fields">
+        {numField("promptTokens", "Prompt tokens", undefined, 0, 200000, 1000, "Prompt size arriving here. Downstream inference sees the compressed size.")}
         {numField("compressionRatio", "Keep ratio", undefined, 0.05, 1, 0.5, "Fraction of prompt tokens retained after compression.")}
         {numField("compressMsPerTok", "Compress time", "ms/tok", 0, 10, 0.005, "Assumption - compressor cost per input token.")}
         {numField("minPromptTokens", "Min prompt", "tok", 0, 100000, 64, "Floor below which prompts are not compressed.")}
@@ -2163,10 +2167,8 @@ function ConfigFields({ schemaKey, config, onChange, kind }: { schemaKey: string
   if (kind === "modelrouter") {
     return (
       <div className="inspector-fields">
-        {numField("easyThresholdPct", "Easy share", "%", 0, 100, 60, "Share of requests routed to the fast/cheap model.")}
-        {numField("easyModelLatencyMs", "Easy model", "ms", 0, 60000, 200, "Assumption - small model latency.")}
-        {numField("hardModelLatencyMs", "Hard model", "ms", 0, 60000, 900, "Assumption - frontier model latency.")}
-        <SelectField label="Route by" value={str("routeBy", "weight")} options={[{ label: "Weight", value: "weight" }, { label: "Difficulty roll", value: "difficultyRoll" }]} onValueChange={(v) => onChange("routeBy", v)} hint="Weight routes by edge weights (downstream nodes own latency; no easy/hard split). Difficulty roll classifies per request and adds easy/hard model latency." />
+        {numField("easyThresholdPct", "Easy share", "%", 0, 100, 60, "Assumption - share of requests classed easy (difficulty roll only).")}
+        <SelectField label="Route by" value={str("routeBy", "weight")} options={[{ label: "Weight", value: "weight" }, { label: "Difficulty roll", value: "difficultyRoll" }]} onValueChange={(v) => onChange("routeBy", v)} hint="Weight follows edge weights. Difficulty roll sends easy requests to the first wired model and hard ones to the last. Each model sets its own latency." />
         {capacityFields(true)}
         {queueField()}
       </div>

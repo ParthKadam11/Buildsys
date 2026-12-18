@@ -317,6 +317,16 @@ interface Req {
   key: number;
   /** True when this request is a write. Classified once, inherited downstream. */
   isWrite: boolean;
+  /** Buildsys patch: prompt size set by a prompt compressor, inherited downstream; -1 = unset. */
+  promptTokens: number;
+  /** Buildsys patch: curriculum difficulty, inherited downstream; -1 = unset. */
+  difficultyPct: number;
+  /** Buildsys patch: RL step reward, inherited downstream; NaN = unset. */
+  stepReward: number;
+  /** Buildsys patch: RL episode progress 0..1 after this step, inherited downstream; -1 = unset. */
+  stepProgress: number;
+  /** Buildsys patch: an environment ended an episode on this call; propagates up to callers. */
+  episodeEnded: boolean;
   /**
    * True on a read a replica set sent to its primary because the replicas
    * had not caught up on its key. Never inherited.
@@ -3431,6 +3441,11 @@ export class Engine implements BehaviourCtx {
     child.detached = parent.detached;
     child.key = parent.key;
     child.isWrite = parent.isWrite;
+    child.promptTokens = parent.promptTokens;
+    child.difficultyPct = parent.difficultyPct;
+    child.stepReward = parent.stepReward;
+    child.stepProgress = parent.stepProgress;
+    child.episodeEnded = false;
     child.rid = parent.rid;
     this.shareBudget(parent, child);
     // A call through a part that picks one way on is named by that part,
@@ -3474,6 +3489,11 @@ export class Engine implements BehaviourCtx {
       twin.detached = child.detached;
       twin.key = child.key;
       twin.isWrite = child.isWrite;
+      twin.promptTokens = child.promptTokens;
+      twin.difficultyPct = child.difficultyPct;
+      twin.stepReward = child.stepReward;
+      twin.stepProgress = child.stepProgress;
+      twin.episodeEnded = false;
       twin.rid = child.rid;
       twin.path = child.path;
       this.shareBudget(parent, twin);
@@ -3728,6 +3748,11 @@ export class Engine implements BehaviourCtx {
     msg.enterMs = this.now;
     msg.hop = req.hop;
     msg.detached = true;
+    // Buildsys patch: a compressed prompt and RL context survive a queue hop.
+    msg.promptTokens = req.promptTokens;
+    msg.difficultyPct = req.difficultyPct;
+    msg.stepReward = req.stepReward;
+    msg.stepProgress = req.stepProgress;
     msg.rid = req.rid;
     msg.path = req.path;
     this.shareBudget(req, msg);
@@ -3788,6 +3813,10 @@ export class Engine implements BehaviourCtx {
     msg.detached = true;
     msg.key = req.key;
     msg.isWrite = req.isWrite;
+    msg.promptTokens = req.promptTokens;
+    msg.difficultyPct = req.difficultyPct;
+    msg.stepReward = req.stepReward;
+    msg.stepProgress = req.stepProgress;
     msg.rid = req.rid;
     msg.path = req.path;
     this.shareBudget(req, msg);
@@ -4092,6 +4121,9 @@ export class Engine implements BehaviourCtx {
       msg.nodeId = state.id;
       msg.enterMs = this.now;
       state.arrivals.add(this.now, 1);
+      // Buildsys patch: tell the puller how long the message waited since it
+      // was buffered, before its service time is drawn (review escalation).
+      state.behaviour.onPull?.(this, state, msg, Math.max(0, this.now - msg.rootStartMs));
       this.startService(state, msg);
     }
   }
@@ -4542,6 +4574,8 @@ export class Engine implements BehaviourCtx {
     // propagate that back up so upstream caches behind intermediaries invalidate
     // instead of filling.
     if (child.isWrite) parent.isWrite = true;
+    // Buildsys patch: an episode end reaches the curriculum upstream.
+    if (child.episodeEnded) parent.episodeEnded = true;
 
     if (this.edgeOutcomes !== null) this.countOutcome(child, ok, reason);
 
@@ -5027,6 +5061,24 @@ export class Engine implements BehaviourCtx {
     (reqLike as Req).isWrite = isWrite;
   }
 
+  // Buildsys patch: lets a prompt compressor shrink the prompt every
+  // downstream hop of this request sees.
+  setPromptTokens(reqLike: ReqLike, tokens: number): void {
+    (reqLike as Req).promptTokens = tokens;
+  }
+
+  // Buildsys patch: RL context a curriculum and an environment attach.
+  setDifficulty(reqLike: ReqLike, pct: number): void {
+    (reqLike as Req).difficultyPct = pct;
+  }
+
+  setStepResult(reqLike: ReqLike, reward: number, progress: number, episodeEnded: boolean): void {
+    const req = reqLike as Req;
+    req.stepReward = reward;
+    req.stepProgress = progress;
+    if (episodeEnded) req.episodeEnded = true;
+  }
+
   markFromPrimary(reqLike: ReqLike): void {
     (reqLike as Req).fromPrimary = true;
   }
@@ -5443,6 +5495,11 @@ export class Engine implements BehaviourCtx {
       pooled.replyLost = false;
       pooled.key = 0;
       pooled.isWrite = false;
+      pooled.promptTokens = -1;
+      pooled.difficultyPct = -1;
+      pooled.stepReward = Number.NaN;
+      pooled.stepProgress = -1;
+      pooled.episodeEnded = false;
       pooled.fromPrimary = false;
       pooled.rid = 0;
       pooled.path = 0;
@@ -5490,6 +5547,11 @@ export class Engine implements BehaviourCtx {
       replyLost: false,
       key: 0,
       isWrite: false,
+      promptTokens: -1,
+      difficultyPct: -1,
+      stepReward: Number.NaN,
+      stepProgress: -1,
+      episodeEnded: false,
       fromPrimary: false,
       rid: 0,
       path: 0,

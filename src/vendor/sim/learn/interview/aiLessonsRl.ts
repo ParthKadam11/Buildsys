@@ -459,13 +459,15 @@ const C_CURRICULUM: Question = {
   start: () =>
     topo(
       [
-        node('c', 'client', 'Episodes', { rps: 30, timeoutMs: 5000 }),
+        node('c', 'client', 'Agent steps', { rps: 30, timeoutMs: 5000 }),
         node('cur', 'curriculum', 'Curriculum Scheduler', {
           startDifficultyPct: 10,
           endDifficultyPct: 100,
           curriculumEpisodes: 60,
         }),
-        node('env', 'service', 'Env', { serviceMs: 5, capacity: 100 }),
+        // Buildsys patch: a real environment, so episodes finish and the
+        // difficulty (episode horizon) actually applies.
+        node('env', 'env', 'Env', { maxEpisodeSteps: 10, stepMs: 5, capacity: 100 }),
       ],
       [edge('c', 'cur'), edge('cur', 'env')],
     ),
@@ -473,9 +475,9 @@ const C_CURRICULUM: Question = {
     step({
       id: 'cur-ramp',
       name: 'Ramp from 10% to 100% over 60 episodes',
-      banner: 'At 30 episodes/s, 60 episodes complete in 2 seconds — watch difficulty climb to 100%.',
+      banner: 'Each request is one environment step. Difficulty sets the episode horizon: 10% is a 1-step task, 100% the full 10 steps. Episodes get longer as difficulty climbs.',
       predict: {
-        ask: 'Once 60 episodes have been scheduled, currentDifficultyPct reaches…',
+        ask: 'Once 60 episodes have finished, currentDifficultyPct reaches…',
         choices: ['10%', '50%', '100%'],
         answer: 2,
       },
@@ -576,29 +578,30 @@ const C_REWARDSHAPER: Question = {
   start: () =>
     topo(
       [
-        node('c', 'client', 'Transitions', { rps: 30, timeoutMs: 5000 }),
+        node('c', 'client', 'Agent steps', { rps: 30, timeoutMs: 5000 }),
+        // Buildsys patch: the shaper reshapes a real environment's reward.
+        node('env', 'env', 'Env', { maxEpisodeSteps: 10, stepMs: 5, rewardSparse: 'on', capacity: 100 }),
         node('rs', 'rewardshaper', 'Reward Shaper', {
           shapingMode: 'off',
-          sparseReward: 1,
           potentialScale: 5,
           stepPenalty: 0.01,
         }),
         node('sink', 'service', 'Buffer', { serviceMs: 1, capacity: 100 }),
       ],
-      [edge('c', 'rs'), edge('rs', 'sink')],
+      [edge('c', 'env'), edge('env', 'rs'), edge('rs', 'sink')],
     ),
   steps: [
     step({
       id: 'rs-off',
       name: 'Shaping off (raw sparse reward)',
-      banner: 'With shapingMode off, shapedRewardMean equals the raw sparseReward (1.0).',
+      banner: 'The environment pays ±1 only on the last of 10 steps, 0 otherwise. With shaping off, the agent sees exactly that.',
       predict: {
-        ask: 'With shaping off, shapedRewardMean is…',
+        ask: 'With shaping off, shapedRewardMean is about…',
         choices: ['0', '1.0', '5.0'],
-        answer: 1,
+        answer: 0,
       },
       ring: 'rs',
-      watch: [{ when: [at(stat('rs', 'shapedRewardMean'), 0.95), below(stat('rs', 'shapedRewardMean'), 1.05)], holdMs: 1000 }],
+      watch: [{ when: [at(stat('rs', 'shapedRewardMean'), -0.3), below(stat('rs', 'shapedRewardMean'), 0.3)], holdMs: 1000 }],
       figs: [fig(stat('rs', 'shapedRewardMean'), 'shaped reward mean', 'count')],
       facts: { mean: { probe: stat('rs', 'shapedRewardMean'), as: 'count' } },
       why: 'Mean reward is {mean} — purely the raw signal. In sparse environments, agents can wander for thousands of steps before seeing a single non-zero reward.',
@@ -606,15 +609,15 @@ const C_REWARDSHAPER: Question = {
     step({
       id: 'rs-potential',
       name: 'Enable potential-based shaping',
-      banner: 'Turn on potential shaping (scale 5 × 0.1 progress − 0.01 step penalty = +0.49 per step).',
+      banner: 'Turn on potential shaping. Φ is episode progress, so each of the 10 steps adds 5 × 0.1 − 0.01 step penalty = +0.49.',
       predict: {
-        ask: 'Enabling potential shaping shifts shapedRewardMean from 1.0 to ≈',
-        choices: ['0.5', '1.49', '10.0'],
+        ask: 'Enabling potential shaping shifts shapedRewardMean from about 0 to ≈',
+        choices: ['0.05', '0.49', '5.0'],
         answer: 1,
       },
       ring: 'rs',
       act: patchAct('Potential shaping on', 'rs', { shapingMode: 'potential' }),
-      watch: [{ when: [at(stat('rs', 'shapedRewardMean'), 1.4)], holdMs: 1000 }],
+      watch: [{ when: [at(stat('rs', 'shapedRewardMean'), 0.35)], holdMs: 1000 }],
       figs: [
         fig(stat('rs', 'shapedRewardMean'), 'shaped reward mean', 'count'),
         fig(stat('rs', 'sparseToShapedRatio'), 'sparse/shaped ratio', 'count'),

@@ -237,6 +237,12 @@ export interface ComponentBehaviour {
    * Called after the node's own service time elapsed and its independent error
    * roll passed. Returning 'complete' answers the call here.
    */
+  /**
+   * Buildsys patch: a pulling kind took `req` off a source queue after it
+   * waited `waitedMs` there. Runs before its service time is drawn, so
+   * `addServiceDelay` here lands on this request.
+   */
+  onPull?(ctx: BehaviourCtx, state: NodeStateLike, req: ReqLike, waitedMs: number): void;
   onServiceComplete?(
     ctx: BehaviourCtx,
     state: NodeStateLike,

@@ -359,8 +359,8 @@ export function buildTopology(document: WorkspaceDocument, options: TopologyOpti
       config.reviewSec = reviewSec;
       config.escalateAfterSec = escalate;
       if (typeof cfg.accuracyPct === "number") config.accuracyPct = cfg.accuracyPct;
-      const capSec = escalate > 0 ? Math.min(reviewSec, escalate) : reviewSec;
-      config.serviceMs = Math.max(0, capSec) * 1000;
+      // Review time is added per item by the behaviour once its queue wait is known.
+      config.serviceMs = 0;
       config.serviceCv = 0;
     }
     if (kind === "reranker") {
@@ -482,6 +482,9 @@ export function buildTopology(document: WorkspaceDocument, options: TopologyOpti
       if (cfg.evictionPolicy === "lru" || cfg.evictionPolicy === "fifo") config.evictionPolicy = cfg.evictionPolicy;
       if (typeof cfg.prefixResidencyTtlSec === "number" && cfg.prefixResidencyTtlSec >= 0) config.prefixResidencyTtlSec = cfg.prefixResidencyTtlSec;
       if (typeof cfg.maxBlocks === "number" && cfg.maxBlocks >= 0) config.maxBlocks = Math.round(cfg.maxBlocks);
+      if (cfg.modelCard === "llama31-8b" || cfg.modelCard === "llama31-70b" || cfg.modelCard === "llama2-7b") config.modelCard = cfg.modelCard;
+      if (typeof cfg.promptTokens === "number" && cfg.promptTokens >= 0) config.promptTokens = Math.round(cfg.promptTokens);
+      if (typeof cfg.outputTokens === "number" && cfg.outputTokens >= 0) config.outputTokens = Math.round(cfg.outputTokens);
     }
     if (kind === "specdecode") {
       if (typeof cfg.draftTokensPerStep === "number" && cfg.draftTokensPerStep >= 1) config.draftTokensPerStep = Math.round(cfg.draftTokensPerStep);
@@ -494,11 +497,10 @@ export function buildTopology(document: WorkspaceDocument, options: TopologyOpti
       if (typeof cfg.compressionRatio === "number" && cfg.compressionRatio > 0 && cfg.compressionRatio <= 1) config.compressionRatio = cfg.compressionRatio;
       if (typeof cfg.compressMsPerTok === "number" && cfg.compressMsPerTok >= 0) config.compressMsPerTok = cfg.compressMsPerTok;
       if (typeof cfg.minPromptTokens === "number" && cfg.minPromptTokens >= 0) config.minPromptTokens = Math.round(cfg.minPromptTokens);
+      if (typeof cfg.promptTokens === "number" && cfg.promptTokens >= 0) config.promptTokens = Math.round(cfg.promptTokens);
     }
     if (kind === "modelrouter") {
       if (typeof cfg.easyThresholdPct === "number") config.easyThresholdPct = Math.max(0, Math.min(100, cfg.easyThresholdPct));
-      if (typeof cfg.easyModelLatencyMs === "number" && cfg.easyModelLatencyMs >= 0) config.easyModelLatencyMs = cfg.easyModelLatencyMs;
-      if (typeof cfg.hardModelLatencyMs === "number" && cfg.hardModelLatencyMs >= 0) config.hardModelLatencyMs = cfg.hardModelLatencyMs;
       if (cfg.routeBy === "weight" || cfg.routeBy === "difficultyRoll") config.routeBy = cfg.routeBy;
     }
 

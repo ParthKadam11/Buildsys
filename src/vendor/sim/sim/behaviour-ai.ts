@@ -154,7 +154,11 @@ const redactor: ComponentBehaviour = {
     const entities = Math.max(0, num(state.config.entitiesPerRequest, 2));
     const recall = clamp01(num(state.config.detectionRecall, 0.9));
     const over = clamp01(num(state.config.overRedact, 0.05));
-    const leakP = clamp01(entities / 10) * (1 - recall);
+    // Buildsys patch: a request leaks when any of its entities is missed,
+    // each detected independently with probability `recall`. Was
+    // entities/10 × (1 − recall), which capped at 10 entities and
+    // understated multi-entity leaks.
+    const leakP = clamp01(1 - recall ** entities);
     if (entityRoll < leakP) ctx.countCustom(state, 'leaked', 1);
     else ctx.countCustom(state, 'redacted', 1);
     if (fpRoll < over) ctx.countCustom(state, 'overRedact', 1);
@@ -255,8 +259,14 @@ function visualTokens(state: NodeStateLike): number {
   return tokens * count;
 }
 
-function kvNeed(state: NodeStateLike): number {
-  const prompt = Math.max(0, num(state.config.promptTokens, 1000)) + visualTokens(state);
+/** Prompt tokens for `req`: a compressor's rewrite when one ran upstream, else the configured size. */
+function promptOf(state: NodeStateLike, req: ReqLike): number {
+  const own = req.promptTokens >= 0 ? req.promptTokens : num(state.config.promptTokens, 1000);
+  return Math.max(0, own) + visualTokens(state);
+}
+
+function kvNeed(state: NodeStateLike, req: ReqLike): number {
+  const prompt = promptOf(state, req);
   const out = Math.max(0, num(state.config.outputTokens, 500));
   const gpus = Math.max(1, Math.floor(num(state.config.gpusPerReplica, 1)));
   return ((prompt + out) * kvBytesPerToken(cardOf(state))) / gpus;
@@ -272,10 +282,10 @@ function seqCap(ctx: BehaviourCtx, state: NodeStateLike): number {
   const maxBatch = Math.max(0, Math.floor(num(state.config.maxBatchSeqs, 0)));
   return maxBatch > 0 ? maxBatch : Number.POSITIVE_INFINITY;
 }
-function canAdmit(ctx: BehaviourCtx, state: NodeStateLike, ext: InfExt): boolean {
+function canAdmit(ctx: BehaviourCtx, state: NodeStateLike, ext: InfExt, req: ReqLike): boolean {
   if (ext.activeSeqs >= seqCap(ctx, state)) return false;
   if (hosted(state)) return true;
-  return ext.activeKv + kvNeed(state) <= kvCap(ctx, state) + 1e-6;
+  return ext.activeKv + kvNeed(state, req) <= kvCap(ctx, state) + 1e-6;
 }
 
 function startInf(
@@ -291,14 +301,14 @@ function startInf(
   // kvNeed() re-read at drain time drifted the pool whenever token counts
   // or the mode were edited mid-run: lowering them leaked capacity for
   // good, raising them over-admitted.
-  const reserved = hosted(state) ? 0 : kvNeed(state);
+  const reserved = hosted(state) ? 0 : kvNeed(state, req);
   ext.activeKv += reserved;
   ext.reservedKv.set(req, reserved);
   const queuedAt = ext.queuedAt.get(req) ?? ctx.now;
   ext.queuedAt.delete(req);
   const queueWaitMs = Math.max(0, ctx.now - queuedAt);
 
-  const prompt = Math.max(0, num(state.config.promptTokens, 1000)) + visualTokens(state);
+  const prompt = promptOf(state, req);
   const outTok = Math.max(0, num(state.config.outputTokens, 500));
   const mfu = Math.max(0.01, num(state.config.mfuPct, 40) / 100);
   const hitRoll = ctx.roll();
@@ -478,7 +488,7 @@ const infDrained = (ctx: BehaviourCtx, state: NodeStateLike, req: ReqLike): void
       ext.head = 0;
     }
     if (!next) continue;
-    if (!canAdmit(ctx, state, ext)) {
+    if (!canAdmit(ctx, state, ext, next)) {
       ext.queue.splice(ext.head, 0, next);
       break;
     }
@@ -579,7 +589,7 @@ const inference: ComponentBehaviour = {
 
   onAdmit(ctx, state, req): AdmitAction {
     const ext = infExt(state);
-    if (canAdmit(ctx, state, ext) && ext.busy < seqCap(ctx, state)) {
+    if (canAdmit(ctx, state, ext, req) && ext.busy < seqCap(ctx, state)) {
       startInf(ctx, state, req, infDrained);
       return 'handled';
     }
@@ -639,9 +649,13 @@ const inference: ComponentBehaviour = {
     let cost =
       (inn * num(state.config.inputPricePer1M, 0) + out * num(state.config.outputPricePer1M, 0)) / 1e6 +
       mediaCost;
-    const prompt = Math.max(0, num(state.config.promptTokens, 1000)) + visualTokens(state);
+    // Buildsys patch: the measured mean prompt (compressed prompts included)
+    // decides cache eligibility, and hosted mode is repriced too - cache
+    // read/write multipliers are a hosted-API price concept (§16.11).
+    const prompt =
+      starts > 0 ? inn / starts : Math.max(0, num(state.config.promptTokens, 1000)) + visualTokens(state);
     const hit = prefixHitShare(state, prompt);
-    if (!hosted(state) && hit > 0) {
+    if (hit > 0) {
       // Cache multipliers reprice ONLY the input-token portion; media costs
       // above stay added (reassigning the whole cost would drop them).
       const readM = num(state.config.cacheReadMultiplier, 0.1);
@@ -815,15 +829,45 @@ const reviewqueue: ComponentBehaviour = {
   pump: 'sources',
   creditsJoinCompletion: true,
 
-  onServiceComplete(ctx, state, req) {
+  initState(): WeakSet<ReqLike> {
+    return new WeakSet();
+  },
+
+  // Buildsys patch: escalation is per item against its own deadline, counted
+  // from when it was queued. An item reviewed in time passes; one that would
+  // overrun holds its reviewer only until the deadline; one already past it
+  // escalates the moment a reviewer picks it up. Escalation used to be
+  // all-or-nothing from config (reviewSec > escalateAfterSec) and ignored
+  // the wait in the queue. Items still queued at their deadline escalate
+  // when pulled, not at the deadline itself.
+  onAdmit(ctx, state, req): AdmitAction {
+    // Wired straight from a caller rather than pulled: no queue wait yet.
+    reviewqueue.onPull?.(ctx, state, req, 0);
+    return 'serve';
+  },
+
+  onPull(ctx, state, req, waitedMs) {
     const reviewMs = Math.max(0, num(state.config.reviewSec, 120)) * 1000;
     const escalateMs = Math.max(0, num(state.config.escalateAfterSec, 0)) * 1000;
-    ctx.countCustom(state, 'reviewed', 1);
-    if (escalateMs > 0 && reviewMs > escalateMs) {
+    const escalated = state.ext as WeakSet<ReqLike>;
+    let ms = reviewMs;
+    escalated.delete(req);
+    if (escalateMs > 0 && waitedMs + reviewMs > escalateMs) {
+      escalated.add(req);
+      ms = Math.max(0, escalateMs - waitedMs);
+    }
+    if (ms > 0) ctx.addServiceDelay(req, ms);
+  },
+
+  onServiceComplete(ctx, state, req) {
+    const escalated = state.ext as WeakSet<ReqLike>;
+    if (escalated.has(req)) {
+      escalated.delete(req);
       ctx.countCustom(state, 'escalated', 1);
       ctx.reject(state, req, 'acquire-timeout');
       return 'complete';
     }
+    ctx.countCustom(state, 'reviewed', 1);
     return 'downstream';
   },
 
@@ -1016,7 +1060,12 @@ function releaseBatch(
  * ------------------------------------------------------------------ */
 
 interface KVCacheExt {
-  freeBlocks: number;
+  /** Blocks held by requests still in flight. */
+  activeBlocks: number;
+  /** Blocks of finished requests kept resident as prefix cache until evicted. */
+  cachedBlocks: number;
+  /** Blocks each in-flight request took, returned when it resolves. */
+  held: WeakMap<ReqLike, number>;
   totalBlocks: number;
   evictions: number;
   prefixHits: number;
@@ -1033,9 +1082,9 @@ function kvCacheMaxBlocks(state: NodeStateLike): number {
   if (explicit > 0) return explicit;
   const poolGiB = Math.max(0, num(state.config.poolGiB, 60));
   const blockTok = Math.max(1, Math.floor(num(state.config.blockTokens, 16)));
-  // kvBytesPerToken needs a model card; use the 8B GQA value (0.125 MiB/tok)
-  // as a conservative default until a card is wired.
-  const bytesPerToken = 2 * 32 * 8 * 128 * 2; // llama31-8b GQA, fp16
+  // Buildsys patch: bytes per token follow the selected model card (was
+  // hardcoded to the 8B card).
+  const bytesPerToken = kvBytesPerToken(cardOf(state));
   return Math.floor((poolGiB * (1024 ** 3)) / (blockTok * bytesPerToken));
 }
 
@@ -1051,7 +1100,9 @@ const kvcache: ComponentBehaviour = {
 
   initState(): KVCacheExt {
     return {
-      freeBlocks: 0,
+      activeBlocks: 0,
+      cachedBlocks: 0,
+      held: new WeakMap(),
       totalBlocks: 0,
       evictions: 0,
       prefixHits: 0,
@@ -1063,7 +1114,7 @@ const kvcache: ComponentBehaviour = {
   onAdmit(ctx, state, req): AdmitAction {
     const ext = kvCacheExt(state);
     const blockTok = Math.max(1, Math.floor(num(state.config.blockTokens, 16)));
-    const prompt = Math.max(0, num(state.config.promptTokens, 1000));
+    const prompt = Math.max(0, req.promptTokens >= 0 ? req.promptTokens : num(state.config.promptTokens, 1000));
     const out = Math.max(0, num(state.config.outputTokens, 500));
     const blocksNeed = Math.ceil((prompt + out) / blockTok);
     const ttlMs = Math.max(0, num(state.config.prefixResidencyTtlSec, 300)) * 1000;
@@ -1073,39 +1124,41 @@ const kvcache: ComponentBehaviour = {
       ext.prefixHits += 1;
     }
     ext.prefixLastSeen.set(req.key, ctx.now);
-    // Buildsys patch: the pool size is read live, so editing poolGiB,
-    // blockTokens or maxBlocks mid-run resizes it (it froze at the first
-    // request). Shrinking below what is in use leaves no free blocks.
-    const total = kvCacheMaxBlocks(state);
-    if (total !== ext.totalBlocks) {
-      ext.freeBlocks = Math.max(0, ext.freeBlocks + total - ext.totalBlocks);
-      ext.totalBlocks = total;
+    // Buildsys patch: the pool is read live (editing poolGiB, blockTokens,
+    // maxBlocks or the model resizes it; it froze at the first request), a
+    // request's blocks return when it resolves and stay resident as prefix
+    // cache, and eviction reclaims only those cached blocks. Blocks used to
+    // be taken forever and "evicted" from nowhere, so the pool never
+    // reflected in-flight load.
+    ext.totalBlocks = kvCacheMaxBlocks(state);
+    if (blocksNeed > ext.totalBlocks - ext.activeBlocks) return 'shed';
+    const over = ext.activeBlocks + ext.cachedBlocks + blocksNeed - ext.totalBlocks;
+    if (over > 0) {
+      const evicted = Math.min(ext.cachedBlocks, over);
+      ext.cachedBlocks -= evicted;
+      ext.evictions += evicted;
+      ctx.countCustom(state, 'evictions', evicted);
     }
-    if (ext.freeBlocks >= blocksNeed) {
-      ext.freeBlocks -= blocksNeed;
-      ctx.countCustom(state, 'blocksUsed', blocksNeed);
-      return 'serve';
-    }
-    // Evict coldest blocks (1 block per eviction) until we fit or shed.
-    let evicted = 0;
-    while (ext.freeBlocks < blocksNeed && evicted < blocksNeed) {
-      ext.freeBlocks = Math.min(ext.totalBlocks, ext.freeBlocks + 1);
-      evicted += 1;
-      ext.evictions += 1;
-      ctx.countCustom(state, 'evictions', 1);
-    }
-    if (ext.freeBlocks >= blocksNeed) {
-      ext.freeBlocks -= blocksNeed;
-      ctx.countCustom(state, 'blocksUsed', blocksNeed);
-      return 'serve';
-    }
-    return 'shed';
+    if (!ctx.holdPool(state, req)) return 'handled';
+    ext.activeBlocks += blocksNeed;
+    ext.held.set(req, blocksNeed);
+    ctx.countCustom(state, 'blocksUsed', blocksNeed);
+    return 'serve';
+  },
+
+  onPoolRelease(_ctx, state, req) {
+    const ext = kvCacheExt(state);
+    const blocks = ext.held.get(req) ?? 0;
+    ext.held.delete(req);
+    ext.activeBlocks = Math.max(0, ext.activeBlocks - blocks);
+    ext.cachedBlocks += blocks;
   },
 
   decorateStats(ctx, state, stats: NodeStats): void {
     const ext = kvCacheExt(state);
-    stats.freeBlocks = ext.freeBlocks;
-    stats.usedBlocks = ext.totalBlocks - ext.freeBlocks;
+    const used = Math.min(ext.totalBlocks, ext.activeBlocks + ext.cachedBlocks);
+    stats.freeBlocks = Math.max(0, ext.totalBlocks - used);
+    stats.usedBlocks = used;
     stats.evictionsPerS = ctx.counterRate(state, 'evictions');
     stats.prefixHitRate =
       ext.prefixLookups > 0 ? ext.prefixHits / ext.prefixLookups : 0;
@@ -1137,10 +1190,16 @@ const specdecode: ComponentBehaviour = {
     const targetMs = Math.max(0, num(state.config.targetLatencyMs, 20));
     const rollbackMs = Math.max(0, num(state.config.rollbackCostMs, 2));
 
-    const accepted = draftK * acc;
-    const rejected = draftK * (1 - acc);
+    // Buildsys patch: standard speculative-decoding expectation (Leviathan
+    // et al. 2023, eq. 1). Drafts are accepted in order until the first
+    // rejection, so accepted drafts = α(1−α^k)/(1−α) and every step also
+    // yields one target token: (1−α^(k+1))/(1−α) in total. The draft model
+    // runs k sequential passes before the single target pass. This used to
+    // be k·α + 1 tokens in max(draft, target) ms, which overstated speedup.
+    const accepted = acc >= 1 ? draftK : (acc * (1 - acc ** draftK)) / (1 - acc);
+    const rejected = draftK - accepted;
     const tokensPerStep = accepted + 1;
-    const stepMs = Math.max(draftMs, targetMs) + rejected * rollbackMs;
+    const stepMs = draftK * draftMs + targetMs + rejected * rollbackMs;
 
     ctx.addServiceDelay(req, stepMs);
     ctx.countCustom(state, 'accepted', accepted);
@@ -1189,11 +1248,15 @@ const compress: ComponentBehaviour = {
     const ratio = clamp01(num(state.config.compressionRatio, 0.5));
     const msPerTok = Math.max(0, num(state.config.compressMsPerTok, 0.005));
     const minTok = Math.max(0, Math.floor(num(state.config.minPromptTokens, 64)));
-    const prompt = Math.max(0, num(state.config.promptTokens, 1000));
-    const compressed = Math.max(minTok, Math.floor(prompt * ratio));
+    const prompt = Math.max(0, req.promptTokens >= 0 ? req.promptTokens : num(state.config.promptTokens, 1000));
+    // Never grows a prompt already shorter than the floor.
+    const compressed = Math.min(prompt, Math.max(minTok, Math.floor(prompt * ratio)));
     const saved = Math.max(0, prompt - compressed);
     const costMs = prompt * msPerTok;
     if (costMs > 0) ctx.addServiceDelay(req, costMs);
+    // Buildsys patch: downstream inference sees the compressed prompt
+    // (it used to keep its own configured size, so compressing saved nothing).
+    ctx.setPromptTokens(req, compressed);
     ctx.countCustom(state, 'tokensSaved', saved);
     ctx.countCustom(state, 'compressedCount', 1);
     ctx.countCustom(state, 'ratioSum', compressed / Math.max(1, prompt));
@@ -1215,6 +1278,12 @@ const compress: ComponentBehaviour = {
  * easy → small/cheap model, hard → large/expensive model.
  * ------------------------------------------------------------------ */
 
+interface RouterExt {
+  /** Requests classed hard; every other request is easy. */
+  hard: WeakSet<ReqLike>;
+  admittedAt: WeakMap<ReqLike, number>;
+}
+
 const modelrouter: ComponentBehaviour = {
   kind: 'modelrouter',
   blocksOnDownstream: false,
@@ -1227,35 +1296,53 @@ const modelrouter: ComponentBehaviour = {
   pump: 'none',
   creditsJoinCompletion: true,
   route: () => 'one',
-  pickEdge(ctx, _state, _req, out) {
-    if (out.length === 0) return null;
-    return ctx.pickWeightedOrLeastLoaded(out);
+  initState(): RouterExt {
+    return { hard: new WeakSet(), admittedAt: new WeakMap() };
   },
 
-  // Buildsys patch: weight mode routes by edge weights without name-guessing
-  // or latency surcharge; easy/hard split is only modelled in difficultyRoll.
+  // Buildsys patch: difficultyRoll sends easy requests down the first wired
+  // edge and hard ones down the last; the chosen model owns the latency and
+  // the router adds none. It used to add the easy/hard latency knobs at the
+  // router and still route by edge weight, so the class never decided the
+  // model. Weight mode routes by edge weights.
+  pickEdge(ctx, state, req, out) {
+    if (out.length === 0) return null;
+    if (state.config.routeBy !== 'difficultyRoll') return ctx.pickWeightedOrLeastLoaded(out);
+    return (state.ext as RouterExt).hard.has(req) ? out[out.length - 1] : out[0];
+  },
+
   onAdmit(ctx, state, req): AdmitAction {
+    const ext = state.ext as RouterExt;
     const roll = ctx.roll();
     const easyPct = clamp01(num(state.config.easyThresholdPct, 60) / 100);
-    const easyLat = Math.max(0, num(state.config.easyModelLatencyMs, 200));
-    const hardLat = Math.max(0, num(state.config.hardModelLatencyMs, 900));
-    const routeBy = state.config.routeBy ?? 'weight';
-    if (routeBy === 'difficultyRoll') {
+    // Held only to time the call through the chosen model.
+    if (!ctx.holdPool(state, req)) return 'handled';
+    ext.hard.delete(req);
+    if (state.config.routeBy === 'difficultyRoll') {
       const easy = roll < easyPct;
-      const chosenLat = easy ? easyLat : hardLat;
+      if (!easy) ext.hard.add(req);
       ctx.countCustom(state, easy ? 'easy' : 'hard', 1);
-      if (chosenLat > 0) ctx.addServiceDelay(req, chosenLat);
-      ctx.countCustom(state, 'routeMs', chosenLat);
     }
+    ext.admittedAt.set(req, ctx.now);
     ctx.countCustom(state, 'routed', 1);
     return 'serve';
+  },
+
+  onPoolRelease(ctx, state, req) {
+    const ext = state.ext as RouterExt;
+    ext.hard.delete(req);
+    const at = ext.admittedAt.get(req);
+    ext.admittedAt.delete(req);
+    if (at === undefined) return;
+    ctx.countCustom(state, 'routeMs', ctx.now - at);
+    ctx.countCustom(state, 'routeDone', 1);
   },
 
   decorateStats(ctx, state, stats: NodeStats): void {
     stats.easyRate = ctx.counterRate(state, 'easy');
     stats.hardRate = ctx.counterRate(state, 'hard');
-    const routed = ctx.counterRate(state, 'routed');
-    stats.meanRouteMs = routed > 0 ? ctx.counterRate(state, 'routeMs') / routed : 0;
+    const done = ctx.counterRate(state, 'routeDone');
+    stats.meanRouteMs = done > 0 ? ctx.counterRate(state, 'routeMs') / done : 0;
   },
 };
 
@@ -1269,7 +1356,7 @@ const modelrouter: ComponentBehaviour = {
  * ------------------------------------------------------------------ */
 
 interface EnvExt {
-  episodes: Map<number, { steps: number; ret: number; done: boolean }>;
+  episodes: Map<number, { steps: number; ret: number; done: boolean; len: number }>;
   returnsSum: number;
   stepsSum: number;
   epCount: number;
@@ -1309,9 +1396,16 @@ const env: ComponentBehaviour = {
   onAdmit(ctx, state, req): AdmitAction {
     const ext = envExt(state);
     const key = req.key;
+    // Buildsys patch: a curriculum upstream sets the horizon. Each episode's
+    // length is fixed at its start as ceil(maxEpisodeSteps × difficulty)
+    // (assumption: horizon curriculum - easy tasks are short ones). Without
+    // a curriculum the full maxEpisodeSteps applies, as before.
+    const fullSteps = Math.max(1, Math.floor(num(state.config.maxEpisodeSteps, 500)));
+    const horizon = () =>
+      req.difficultyPct >= 0 ? Math.max(1, Math.ceil((fullSteps * Math.min(100, req.difficultyPct)) / 100)) : fullSteps;
     let ep = ext.episodes.get(key);
     if (!ep) {
-      ep = { steps: 0, ret: 0, done: false };
+      ep = { steps: 0, ret: 0, done: false, len: horizon() };
       ext.episodes.set(key, ep);
     }
     if (ep.done) {
@@ -1321,11 +1415,11 @@ const env: ComponentBehaviour = {
         return 'handled';
       }
       // auto-reset: start a fresh episode
-      ep = { steps: 0, ret: 0, done: false };
+      ep = { steps: 0, ret: 0, done: false, len: horizon() };
       ext.episodes.set(key, ep);
     }
     const stepMs = Math.max(0, num(state.config.stepMs, 5));
-    const maxSteps = Math.max(1, Math.floor(num(state.config.maxEpisodeSteps, 500)));
+    const maxSteps = ep.len;
     const sparse = state.config.rewardSparse === 'on';
     const mean = num(state.config.rewardMean, 1);
     const std = Math.max(0, num(state.config.rewardStd, 0.5));
@@ -1349,6 +1443,7 @@ const env: ComponentBehaviour = {
       ext.epCount += 1;
       ctx.countCustom(state, 'episodes', 1);
     }
+    ctx.setStepResult(req, reward, ep.steps / maxSteps, ep.done);
     // Buildsys patch: 'serve' so stepMs is honoured (passthru dropped it).
     return 'serve';
   },
@@ -1459,7 +1554,10 @@ const rewardmodel: ComponentBehaviour = {
  * ------------------------------------------------------------------ */
 
 interface ReplayExt {
-  buffer: ReqLike[];
+  /** Transitions stored; sampling reads them without removing any. */
+  depth: number;
+  /** Writes since the last minibatch was sampled. */
+  sinceBatch: number;
   inSum: number;
   outSum: number;
   /** Minibatches sampled at admission, emitted when that write is acked. */
@@ -1469,7 +1567,7 @@ interface ReplayExt {
 function replayExt(state: NodeStateLike): ReplayExt {
   const e = state.ext as ReplayExt | undefined;
   if (e) return e;
-  const fresh: ReplayExt = { buffer: [], inSum: 0, outSum: 0, pendingBatches: 0 };
+  const fresh: ReplayExt = { depth: 0, sinceBatch: 0, inSum: 0, outSum: 0, pendingBatches: 0 };
   state.ext = fresh;
   return fresh;
 }
@@ -1495,26 +1593,21 @@ const replay: ComponentBehaviour = {
   // resolving it failed every caller (measured 100% errors at 20 rps).
   onAdmit(ctx, state, req): AdmitAction {
     const ext = replayExt(state);
+    // Buildsys patch: experience replay keeps transitions after sampling
+    // (minibatches are drawn with replacement) and overwrites the oldest at
+    // capacity. Sampling used to remove them, so depth hovered below one
+    // batch and never reached capacity.
     const cap = Math.max(1, Math.floor(num(state.config.queueLimit, 100000)));
-    if (ext.buffer.length >= cap) return 'shed';
-    ext.buffer.push(req);
+    ext.depth = Math.min(cap, ext.depth + 1);
+    ext.sinceBatch += 1;
     ext.inSum += 1;
     ctx.countCustom(state, 'in', 1);
 
     const batchSize = Math.max(1, Math.floor(num(state.config.sampleBatchSize, 32)));
-    if (ext.buffer.length >= batchSize) {
+    if (ext.sinceBatch >= batchSize && ext.depth >= batchSize) {
+      ext.sinceBatch = 0;
       const sampleMs = Math.max(0, num(state.config.sampleMs, 1));
       if (sampleMs > 0) ctx.addServiceDelay(req, sampleMs);
-      for (let i = 0; i < batchSize; i++) {
-        const idx = Math.floor(ctx.roll() * ext.buffer.length);
-        const last = ext.buffer.length - 1;
-        if (idx !== last) {
-          const tmp = ext.buffer[idx];
-          ext.buffer[idx] = ext.buffer[last];
-          ext.buffer[last] = tmp;
-        }
-        ext.buffer.pop();
-      }
       ext.outSum += batchSize;
       ctx.countCustom(state, 'out', batchSize);
       ctx.countCustom(state, 'sampled', batchSize);
@@ -1535,7 +1628,7 @@ const replay: ComponentBehaviour = {
 
   decorateStats(ctx, state, stats: NodeStats): void {
     const ext = replayExt(state);
-    stats.bufferedDepth = ext.buffer.length;
+    stats.bufferedDepth = ext.depth;
     stats.inRate = ctx.counterRate(state, 'in');
     stats.outRate = ctx.counterRate(state, 'out');
     stats.sampledPerS = ctx.counterRate(state, 'sampled');
@@ -1825,6 +1918,14 @@ const venv: ComponentBehaviour = {
  * difficultyPct to the request context for downstream readers.
  * ------------------------------------------------------------------ */
 
+function curriculumDifficulty(state: NodeStateLike): number {
+  const start = clamp01(num(state.config.startDifficultyPct, 0) / 100) * 100;
+  const end = clamp01(num(state.config.endDifficultyPct, 100) / 100) * 100;
+  const totalEp = Math.max(1, Math.floor(num(state.config.curriculumEpisodes, 1000)));
+  const seen = (state.ext as { epSeen: number } | undefined)?.epSeen ?? 0;
+  return start + (end - start) * Math.min(1, seen / totalEp);
+}
+
 const curriculum: ComponentBehaviour = {
   kind: 'curriculum',
   blocksOnDownstream: false,
@@ -1839,28 +1940,28 @@ const curriculum: ComponentBehaviour = {
     return { epSeen: 0 };
   },
 
+  // Buildsys patch: progress counts finished episodes, reported back by the
+  // environment downstream, and the difficulty rides on each request so the
+  // environment applies it. It used to count every request (one env step)
+  // as an episode and attach nothing, so no environment saw the ramp.
   onAdmit(ctx, state, req): AdmitAction {
-    const start = Math.max(0, num(state.config.startDifficultyPct, 0));
-    const end = Math.max(0, num(state.config.endDifficultyPct, 100));
-    const totalEp = Math.max(1, Math.floor(num(state.config.curriculumEpisodes, 1000)));
-    let ext = state.ext as { epSeen: number } | undefined;
-    if (!ext) {
-      ext = { epSeen: 0 };
-      state.ext = ext;
-    }
-    ext.epSeen += 1;
-    const progress = Math.min(1, ext.epSeen / totalEp);
-    const difficulty = start + (end - start) * progress;
-    ctx.countCustom(state, 'episodes', 1);
+    if (!ctx.holdPool(state, req)) return 'handled';
+    const difficulty = curriculumDifficulty(state);
+    ctx.setDifficulty(req, difficulty);
+    ctx.countCustom(state, 'steps', 1);
     ctx.countCustom(state, 'difficultySum', difficulty);
     return 'passthru';
   },
 
+  onPoolRelease(ctx, state, req) {
+    if (!req.episodeEnded) return;
+    (state.ext as { epSeen: number }).epSeen += 1;
+    ctx.countCustom(state, 'episodes', 1);
+  },
+
   decorateStats(ctx, state, stats: NodeStats): void {
-    const n = ctx.counterRate(state, 'episodes');
-    stats.currentDifficultyPct =
-      n > 0 ? ctx.counterRate(state, 'difficultySum') / n : 0;
-    stats.episodesScheduled = n;
+    stats.currentDifficultyPct = curriculumDifficulty(state);
+    stats.episodesScheduled = ctx.counterRate(state, 'episodes');
   },
 };
 
@@ -1951,6 +2052,12 @@ const selfplay: ComponentBehaviour = {
  * using potential-based shaping (preserves the optimal policy).
  * ------------------------------------------------------------------ */
 
+interface ShaperExt {
+  /** Last Φ seen per episode key; reset to 0 when an episode finishes. */
+  lastProgress: Map<number, number>;
+  visits: Map<number, number>;
+}
+
 const rewardshaper: ComponentBehaviour = {
   kind: 'rewardshaper',
   blocksOnDownstream: false,
@@ -1961,21 +2068,36 @@ const rewardshaper: ComponentBehaviour = {
   pump: 'none',
   creditsJoinCompletion: true,
 
+  initState(): ShaperExt {
+    return { lastProgress: new Map(), visits: new Map() };
+  },
+
+  // Buildsys patch: shapes the reward the environment upstream produced,
+  // with Φ = episode progress (fraction of the horizon done), so
+  // Φ(s') − Φ(s) is that step's real progress. It used to shape the
+  // constant sparseReward with an invented 0.1 per-step delta. countBased
+  // adds the count-based exploration bonus scale / √visits(key). Without an
+  // environment upstream, raw is sparseReward and there is no progress.
   onAdmit(ctx, state, req): AdmitAction {
+    const ext = state.ext as ShaperExt;
     const mode = state.config.shapingMode ?? 'potential';
     const scale = Math.max(0, num(state.config.potentialScale, 1));
     const stepPen = Math.max(0, num(state.config.stepPenalty, 0.01));
-    const sparse = num(state.config.sparseReward, 1);
-    // Read incoming reward from context: the reward is carried as a
-    // custom counter on the request's parent chain. Here we approximate
-    // by treating the request's ownMs as a proxy for progress.
-    const rawReward = sparse;
+    const rawReward = Number.isNaN(req.stepReward) ? num(state.config.sparseReward, 1) : req.stepReward;
     let shaped = rawReward;
     if (mode === 'potential') {
-      // Potential delta: use step index as progress proxy
-      shaped = rawReward + scale * 0.1 - stepPen; // Φ(s') - Φ(s) ≈ 0.1 per step
+      let delta = 0;
+      if (req.stepProgress >= 0) {
+        const prev = ext.lastProgress.get(req.key) ?? 0;
+        // Progress falling back means a new episode began on this key.
+        delta = req.stepProgress >= prev ? req.stepProgress - prev : req.stepProgress;
+        ext.lastProgress.set(req.key, req.stepProgress >= 1 ? 0 : req.stepProgress);
+      }
+      shaped = rawReward + scale * delta - stepPen;
     } else if (mode === 'countBased') {
-      shaped = rawReward - stepPen;
+      const visits = (ext.visits.get(req.key) ?? 0) + 1;
+      ext.visits.set(req.key, visits);
+      shaped = rawReward + scale / Math.sqrt(visits) - stepPen;
     }
     // mode === 'off': shaped = rawReward
     ctx.countCustom(state, 'shaped', 1);

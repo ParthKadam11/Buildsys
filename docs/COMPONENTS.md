@@ -1131,8 +1131,10 @@ Fields on Inference (§16.4): `prefixCacheHitPct` (0), `cacheTtlSec` (300),
 Multipliers/TTL are Anthropic prompt-caching **list mechanics** (reads
 0.1×, 5-min writes 1.25×, 1-hour 2×; OpenAI "up to 95%" cached-input
 discount) - hint must name the provider; break-even after one reuse is
-arithmetic from them. Effect: prefill term × `(1 − hit)` in both duration
-and cost counters. Context-stuffing scenario (same phase): Inference with
+arithmetic from them. Effect: prefill term × `(1 − hit)` in duration
+(self-hosted) and input-token repricing in cost in both modes (amended
+2026-12-18: hosted mode was skipped). A prompt below `minCacheableTokens`
+never hits. Context-stuffing scenario (same phase): Inference with
 large `promptTokens` + a Search-Index-free chain; behaviour effect is
 purely linear prefill cost + KV pressure - the U-shaped mid-context
 recall degradation (**measured**, 2023-era models) is learning-note text
@@ -1328,7 +1330,8 @@ tokens instead of masking - side-edge to a Cache preset in topology text).
 Behaviour: engine `serve` (capacity 64, queue 512, `serviceMs` 0);
 `onAdmit` draws two unconditional rolls. Sim modelling choice (labelled
 in the inspector): draw `entityRoll`, leak iff
-`entityRoll < clamp01(entitiesPerRequest/10) × (1 − recall)` - the
+`entityRoll < 1 − recall^entitiesPerRequest` (each entity detected
+independently; a request leaks if any is missed - amended 2026-12-18) - the
 honest output is the measured `leakRate` counter, not the formula; draw
 `fpRoll`, over-redact iff `fpRoll < overRedactPct/100` (both counters
 only; the request itself is never rejected by this kind). Surcharge
@@ -1360,8 +1363,10 @@ lesson); `accuracyPct` (98, **assumption**, display/stat only Phase 4).
 Behaviour: worker discipline clone (`pullsFromQueues: true`,
 `pump: 'sources'`, blocks on downstream) in `behaviour-ai.ts` - reuse
 Worker pull mechanics exactly; difference is policy: queued items never
-expire except via `escalateAfterSec` (wake-timer rejection reusing
-`'acquire-timeout'`), and `decorateStats` publishes queue wait from
+expire except via `escalateAfterSec` (rejection reusing
+`'acquire-timeout'`; amended 2026-12-18: the deadline counts from when the item
+was queued - a reviewer holds an item only until its deadline, and an item
+already past it escalates the moment a reviewer pulls it), and `decorateStats` publishes queue wait from
 source-queue `enterMs`. Staffing law in learning text (Little):
 `reviewers ≥ λ_flag × E[review_time]`.
 Readout: primary backlog waiting (source-queue depth, worker pattern) -
@@ -1959,9 +1964,12 @@ Spark: depth.
 **Learning seed.** "Random sampling breaks correlation between consecutive
 transitions - that is the whole point of replay."
 
-**Acceptance tests.** capacity 100 at a sustained 1000 rps → depth caps at
-100 then sheds; batchSize 32 with a trainer pulling → sampled/s ≈ offered /
-32.
+**Acceptance tests (amended 2026-12-18).** Sampling draws with replacement
+and never removes transitions; at capacity the oldest transition is
+overwritten (standard experience replay, e.g. DQN) rather than new ones
+shed. Capacity 100 at a sustained 1000 rps → depth caps at 100 and stays
+there; batchSize 32 → one minibatch per 32 new transitions, sampled/s ≈
+offered.
 
 ### 16.22.5 RL Trainer / PPO (`rl-trainer` → new kind `rltrainer`, wave 3)
 
@@ -2052,14 +2060,14 @@ the pool. `decorateStats`: `freeBlocks`, `usedBlocks`, `evictionsPerS`,
 **Readout:** Primary: free blocks / total blocks. Beside it: evictions/s and
 prefix-hit %. Spark: used-block fraction.
 
-**Calculation:** `maxBlocks = floor(poolGiB × 2^30 / (blockTokens × kvBytesPerToken(card)))`. `blocksNeed` per request uses the same `kvBytesPerToken` formula as Inference (§16.3). Eviction is LRU on last-touch timestamp; a block is cold if untouched for `prefixResidencyTtlSec`.
+**Calculation:** `maxBlocks = floor(poolGiB × 2^30 / (blockTokens × kvBytesPerToken(card)))`, with `card` from the node's `modelCard` (default llama31-8b). The pool is re-read on every admit, so live edits resize it. A request's blocks are held until it resolves, then stay resident as prefix cache; eviction reclaims only those cached blocks, and a request is shed only when in-flight blocks alone leave no room. `evictionPolicy` is display-only (the eviction count is the same under LRU and FIFO). A prompt compressor upstream overrides `promptTokens` per request. (Amended 2026-12-18.)
 
 **Learning seed.** "The KV pool is a fixed memory budget; context length
 divides concurrency because each sequence reserves blocks for its full
 length."
 
 **Acceptance tests.** poolGiB 60, 8B GQA (0.125 MiB/token), blockTokens 16
-→ maxBlocks ≈ 3,225,600; a 4k-context request needs 256 blocks; admitting
+→ maxBlocks = 60 × 2^30 / (16 × 131,072) = 30,720; a 4k-context request needs 256 blocks; admitting
 120 such requests exhausts the pool (the KV cliff); eviction runs only when
 a new request can't fit.
 
@@ -2080,26 +2088,28 @@ measured anchors: 3.55× gain at batch 1 on 70B fp8/H200 with a 1B draft),
 `rollbackCostMs` (2 - **assumption**, cost to discard and re-sample).
 
 **Behaviour:** engine `serve`, capacity 16, queue 128, `blocksOnDownstream:
-false`. On admit: one step = `draftLatencyMs + targetLatencyMs` (draft runs
-first, target verifies in parallel with the next draft where possible).
-Accepted count = `draftTokensPerStep × acceptanceRate`. Effective tokens per
-step = accepted + 1 (the verified token). Duration per step = max(draft,
-target) + rollback cost for rejected tokens. Returns `'downstream'` so the
+false`. On admit: the draft runs `k` sequential passes, then the target
+verifies them in one pass. Drafts are accepted in order until the first
+rejection, so expected accepted = `α(1 − α^k)/(1 − α)` (`k` when α = 1) and
+tokens per step = accepted + 1 (the target's own token) = `(1 − α^(k+1))/(1 − α)`
+(Leviathan et al. 2023). Duration per step = `k × draft + target` + rollback
+cost for rejected drafts. Returns `'downstream'` so the
 accepted tokens continue to the next step or to output. `decorateStats`:
 `acceptedPerS`, `rejectedPerS`, `effectiveTokPerS`, `speedupVsNoDraft`.
 
 **Readout:** Primary: effective tok/s. Beside it: acceptance % and draft/target
 latency. Spark: effective tok/s.
 
-**Calculation:** `tokensPerStep = draftTokensPerStep × (acceptanceRate/100) + 1`. `stepMs = max(draftLatencyMs, targetLatencyMs) + (draftTokensPerStep × (1 - acceptanceRate/100)) × rollbackCostMs`. `effectiveTokPerS = tokensPerStep / stepMs × 1000`. `speedupVsNoDraft = effectiveTokPerS / (targetLatencyMs-based baseline tok/s)`.
+**Calculation (amended 2026-12-18):** with `k = draftTokensPerStep`, `α = acceptanceRate/100`: `accepted = α(1 − α^k)/(1 − α)`, `tokensPerStep = accepted + 1`. `stepMs = k × draftLatencyMs + targetLatencyMs + (k − accepted) × rollbackCostMs`. `effectiveTokPerS = tokensPerStep / stepMs × 1000`. `speedupVsNoDraft = effectiveTokPerS / (targetLatencyMs-based baseline tok/s)`.
 
 **Learning seed.** "Speculative decoding gains shrink at high batch when the
 system is already compute-saturated (§16.3); the 3.55× anchor is batch 1 on
 70B fp8/H200 with a 1B draft."
 
 **Acceptance tests.** acceptanceRate 100 → every draft token accepted, no
-rollback; acceptanceRate 0 → all rejected, effective speed = target alone;
-draftTokensPerStep 4 × 75% + 1 = 4 tokens/step effective.
+rollback, k + 1 tokens per step; acceptanceRate 0 → all rejected, one token
+per step at `k × draft + target`, so speedup < 1 (drafting is pure
+overhead); k 4 at 75% → (1 − 0.75⁵)/0.25 ≈ 3.05 tokens/step.
 
 ---
 
@@ -2115,8 +2125,9 @@ compress below this), `qualityLossPct` (2 - **assumption**, display-only
 hint that compressed prompts may lose recall).
 
 **Behaviour:** engine `serve`, capacity 64, queue 512, non-blocking passthru.
-On admit: `compressedTokens = max(minPromptTokens, floor(promptTokens ×
-compressionRatio))`; add `compressMsPerTok × promptTokens` delay; rewrite the
+On admit: `compressedTokens = min(promptTokens, max(minPromptTokens, floor(promptTokens ×
+compressionRatio)))`, where `promptTokens` is an upstream compressor's value
+if any, else the node's own; add `compressMsPerTok × promptTokens` delay; rewrite the
 request's effective prompt length to `compressedTokens` so downstream
 Inference computes prefill/KV on the smaller number; return `'passthru'`.
 `decorateStats`: `tokensSavedPerS`, `compressedRate`, `meanCompressionRatio`.
@@ -2130,8 +2141,8 @@ compress ms. Spark: tokens saved.
 compression cost; quality loss is real but unmeasured here."
 
 **Acceptance tests.** compressionRatio 0.5 on 1000-token prompt → 500 tokens
-downstream, 500 saved; minPromptTokens 64 on a 100-token prompt → no
-compression (stays 100); compressMsPerTok 0.005 on 1000 tokens → 5 ms.
+downstream, 500 saved; minPromptTokens 64 on a 100-token prompt → 64
+(the floor); on a 30-token prompt → no compression (stays 30); compressMsPerTok 0.005 on 1000 tokens → 5 ms.
 
 ---
 
@@ -2143,14 +2154,15 @@ classification is represented by edge weights or a per-request roll, not a
 separate model. Same machine family as Load Balancer but with a
 difficulty-aware split.
 
-**Config:** `easyThresholdPct` (60 - share of traffic classed easy),
-`easyModelLatencyMs` (200 - **assumption**), `hardModelLatencyMs` (900 -
+**Config:** `easyThresholdPct` (60 - share of traffic classed easy,
 **assumption**), `routeBy` select `weight|difficultyRoll` (weight - uses
-edge weights on the two downstream wires).
+edge weights on the two downstream wires). `easyModelLatencyMs` /
+`hardModelLatencyMs` were removed 2026-12-18: each downstream model owns its
+latency.
 
 **Behaviour:** engine `serve`, capacity 64, queue 256, `route: 'one'` (picks
 exactly one downstream edge). On admit: if `routeBy === difficultyRoll`,
-roll once; easy → send to easy edge, hard → send to hard edge. Latency is
+roll once; easy → the first wired edge, hard → the last wired edge. Latency is
 the chosen downstream model's service time; the router itself adds ~0ms
 (passthru decision). `decorateStats`: `easyRate`, `hardRate`, `meanRouteMs`.
 
@@ -2159,8 +2171,8 @@ rate.
 
 **Calculation:** If edge weights differ, `pickWeightedOrLeastLoaded` (§0)
 does weighted-random pick; the easy/hard split is the weight ratio, not a
-per-request model. Mean route latency = `easyShare × easyLatency + hardShare
-× hardLatency`.
+per-request model. `meanRouteMs` is measured: admit to resolve through the
+chosen model (≈ `easyShare × easyModel + hardShare × hardModel`).
 
 **Learning seed.** "The biggest model for every query is a billing decision,
 not a quality decision (§16); the router makes the split visible on canvas."
@@ -2254,7 +2266,10 @@ Controls `difficultyPct` (0→100) that the Environment reads to scale
 (1 - episodes per difficulty increment).
 
 **Behaviour:** engine `serve`, capacity 256, queue 256, non-blocking passthru.
-Tracks `episodesSeen` per key. On admit: `progress = clamp01(episodesSeen /
+Counts `episodesSeen` as episodes the Environment downstream reports finished
+(amended 2026-12-18: not requests, which are steps); the Environment applies
+the difficulty as its episode horizon, `ceil(maxEpisodeSteps × difficultyPct/100)`
+(**assumption**: horizon curriculum). On admit: `progress = clamp01(episodesSeen /
 curriculumEpisodes)`; `difficultyPct = start + (end - start) × progress`;
 attach `difficultyPct` to the request context so downstream Environment/Agent
 reads it; return `'passthru'`. `decorateStats`: `currentDifficultyPct`,
@@ -2321,8 +2336,11 @@ the optimal policy (potential-based shaping theorem).
 step to encourage speed), `sparseReward` (1.0 - terminal reward).
 
 **Behaviour:** engine `serve`, capacity 64, queue 512, non-blocking passthru.
-On admit: read incoming reward from context; if `potential`, add
-`potentialScale × progressDelta` (progress delta from Environment context);
+On admit: read incoming reward from context (the Environment upstream's step
+reward; `sparseReward` when there is none); if `potential`, add
+`potentialScale × progressDelta`, where Φ = fraction of the episode horizon
+done (0 without an Environment); if `countBased`, add the exploration bonus
+`potentialScale / √visits(key)` (amended 2026-12-18);
 subtract `stepPenalty`; book the shaped reward; forward the original request
 with the shaped reward attached; return `'passthru'`. `decorateStats`:
 `shapedRewardMean`, `sparseToShapedRatio`.
