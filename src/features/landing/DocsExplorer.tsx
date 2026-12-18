@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState, useSyncExternalStore } from "react";
-import { ArrowUpRight, Monitor } from "lucide-react";
+import { ArrowUpRight } from "lucide-react";
 import Navbar from "./Navbar";
 import Footer from "./Footer";
 import DocsSidebar from "./DocsSidebar";
@@ -55,16 +55,6 @@ export default function DocsExplorer() {
   return (
     <div className="landing" id="top">
       <Navbar />
-
-      <div className="landing-bigscreen" role="note">
-        <span className="landing-bigscreen-chip" aria-hidden="true">
-          <Monitor size={20} />
-        </span>
-        <p className="landing-bigscreen-title">Built for big screens</p>
-        <p className="landing-bigscreen-text">
-          The Buildsys workspace needs a desktop or laptop screen. Open this page on a larger display to use it.
-        </p>
-      </div>
 
       <main id="main-content" className="landing-docs">
         <div className="landing-wrap landing-docs-inner">

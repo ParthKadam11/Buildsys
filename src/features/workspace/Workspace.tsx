@@ -275,9 +275,16 @@ export default function Workspace() {
   useEffect(() => {
     if (!hydrated) return;
     let wasNarrow = window.innerWidth < 900;
+    let refit = 0;
     const collapseSides = () => {
       setLibraryCollapsed(true);
       setInspectorCollapsed(true);
+      /* A phone keeps the canvas: the activity log folds to its bar, and the
+         diagram is re-framed once the panels have left (the first fit ran
+         with them still covering the canvas). */
+      if (window.innerWidth < 600) setBottomCollapsed(true);
+      window.clearTimeout(refit);
+      refit = window.setTimeout(() => setFitSignal((n) => n + 1), 320);
     };
     let raf = 0;
     if (wasNarrow) raf = requestAnimationFrame(collapseSides);
@@ -289,6 +296,7 @@ export default function Workspace() {
     window.addEventListener("resize", onResize);
     return () => {
       if (raf) cancelAnimationFrame(raf);
+      window.clearTimeout(refit);
       window.removeEventListener("resize", onResize);
     };
   }, [hydrated]);
@@ -554,13 +562,15 @@ export default function Workspace() {
   // (the dock equivalent of the panel opening), unless a lesson is running.
   const handleWhatHappenedAttention = useCallback(() => {
     setBottomTab("what-happened");
-    setBottomCollapsed(false);
+    /* On a phone the folded pill shows the newest line instead. */
+    if (window.innerWidth >= 600) setBottomCollapsed(false);
   }, []);
   const whatHappened = useWhatHappened({
     active: bottomTab === "what-happened" && !bottomCollapsed,
     suppressed: lessonActive,
     onAttention: handleWhatHappenedAttention,
   });
+  const latestLine = whatHappened.lines.at(-1);
   // The dock tab bar scrolls horizontally; bring the active tab into view
   // (attention switches land here by themselves).
   useEffect(() => {
@@ -684,7 +694,9 @@ export default function Workspace() {
     setRunKey((k) => k + 1);
     setLiveStatus("running");
     setBottomTab("simulation");
-    setBottomCollapsed(false);
+    /* A phone already shows the live numbers under the Load slider; opening
+       the log there would cover half the canvas it is meant to watch. */
+    if (window.innerWidth >= 600) setBottomCollapsed(false);
     useWorkspaceStore.getState().addActivity({ kind: "simulation", message: `Live simulation started at ${simRps} ${workload.unit} (seed ${simSeed}).` });
   }, [liveStatus, simRps, simSeed, workload.unit]);
 
@@ -1335,8 +1347,9 @@ export default function Workspace() {
         {!effectiveInspectorHidden || lessonActive ? panelHandle("inspector", "panel-resize-embedded-v panel-resize-at-start right-column-handle", "Resize right panels", "vertical") : null}
 
         {bottomCollapsed ? (
-          <div className="bottom-dock-pill">
-            <span className="code-value">{documentState.nodes.length} components · {documentState.edges.length} connections{simMetrics ? ` · p95 ${Math.round(simMetrics.p95)}ms` : ""}</span>
+          <div className="bottom-dock-pill" data-has-latest={latestLine && liveStatus !== "idle" ? true : undefined}>
+            <span className="code-value dock-pill-stats">{documentState.nodes.length} components · {documentState.edges.length} connections{simMetrics ? ` · p95 ${Math.round(simMetrics.p95)}ms` : ""}</span>
+            {latestLine && liveStatus !== "idle" ? <span className="dock-pill-latest" data-tone={latestLine.tone} aria-hidden="true">{latestLine.text}</span> : null}
             <button type="button" className="ui-button ui-button--ghost" onClick={() => setBottomCollapsed(false)}>Show activity panel</button>
           </div>
         ) : (

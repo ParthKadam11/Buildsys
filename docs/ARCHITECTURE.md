@@ -85,7 +85,11 @@ double-click reset) within min/max limits, collapses independently, and
 persists sizes locally. The canvas safe area (used for fit/zoom-to-fit and
 palette placement) tracks panel sizes so nodes never hide under chrome.
 Narrow screens (≤900px) default the side panels to collapsed; at ≤760px the
-transport wraps to a second top line.
+transport wraps to a second top line. Phones (<600px) also fold the activity
+panel and refit the diagram once the panels have left; the live metrics sit
+in a full-width row under the Load slider, Play does not open the activity
+panel, and new "What happened" lines are narrated in the folded panel's pill
+instead of expanding it. Phone layout is checked in device emulation only.
 
 ## State ownership
 

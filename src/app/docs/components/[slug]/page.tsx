@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { ArrowUpRight, Monitor } from "lucide-react";
+import { ArrowUpRight } from "lucide-react";
 import Navbar from "../../../../features/landing/Navbar";
 import Footer from "../../../../features/landing/Footer";
 import DocsSidebar from "../../../../features/landing/DocsSidebar";
@@ -165,16 +165,6 @@ export default function ComponentBlogPage({ params }: { params: Promise<{ slug: 
   return (
     <div className="landing" id="top">
       <Navbar />
-
-      <div className="landing-bigscreen" role="note">
-        <span className="landing-bigscreen-chip" aria-hidden="true">
-          <Monitor size={20} />
-        </span>
-        <p className="landing-bigscreen-title">Built for big screens</p>
-        <p className="landing-bigscreen-text">
-          The Buildsys workspace needs a desktop or laptop screen. Open this page on a larger display to use it.
-        </p>
-      </div>
 
       <main id="main-content" className="landing-blog">
         <div className="landing-wrap landing-blog-inner">

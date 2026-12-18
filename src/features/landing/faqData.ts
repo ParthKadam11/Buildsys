@@ -8,8 +8,8 @@ export const FAQS = [
     a: "Yes. Buildsys is completely free with no paywall. Every component, lesson, and simulation is available without an account.",
   },
   {
-    q: "Do I need a big screen?",
-    a: "For the workspace, yes. The canvas is built for desktop and laptop screens and shows a notice on smaller ones. This page and the docs work on any screen.",
+    q: "Does it work on my phone?",
+    a: "Yes. On a phone the workspace opens on the canvas with the side panels folded away, and the live numbers sit under the load slider. Building larger designs is still easier on a desktop or laptop screen.",
   },
   {
     q: "Can my AI agent use Buildsys?",
