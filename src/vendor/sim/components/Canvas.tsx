@@ -1817,16 +1817,21 @@ export function readoutFor(
       const leak = s.leakRate ?? 0;
       const redacted = s.redactedRate ?? 0;
       const over = s.overRedactRate ?? 0;
+      // leak = 1 − (1 − miss)^entities, so recover the per-entity miss rate:
+      // a request with more entities leaks more often at the same detector.
+      const entities = Math.max(1, cfg.entitiesPerRequest ?? 2);
+      const miss = 1 - Math.pow(Math.max(0, 1 - leak), 1 / entities);
       return {
         primary: { value: formatPct(leak), label: 'leak' },
         a: { value: formatRate(redacted), label: 'redacted' },
         b: { value: formatPct(over), label: 'over-redact' },
         chips: [{ label: 'passed', value: formatRate(s.passedRate ?? 0) }],
         load: util,
-        /* Buildsys patch: at default recall the expected leak is ~2%, so
-           any-leak warn fired permanently. Warn from 5% missed entities,
-           danger from 15% - the rates a student should actually act on. */
-        health: leak > 0.15 ? 'danger' : leak > 0.05 ? 'warn' : healthOfLoad(util),
+        /* Buildsys patch: judged on missed entities, not leaking requests,
+           whose share grows with entity count for the same detector. The
+           default 90% recall (10% missed) reads ok; warn above 12% missed
+           (margin for windowed noise), danger above 25%. */
+        health: miss > 0.25 ? 'danger' : miss > 0.12 ? 'warn' : healthOfLoad(util),
         spark: leak,
         sparkUnit: false,
         losing: leak > 0,
@@ -1989,12 +1994,15 @@ export function readoutFor(
       const evict = s.evictionsPerS ?? 0;
       const prefix = s.prefixHitRate ?? 0;
       return {
-        primary: total > 0 ? { value: `${free}/${total}`, label: 'blocks' } : { value: '0', label: 'blocks' },
+        primary: total > 0 ? { value: `${free}/${total}`, label: 'free blocks' } : { value: '0', label: 'blocks' },
         a: { value: formatRate(evict), label: 'evict/s' },
         b: { value: formatPct(prefix), label: 'prefix hit' },
+        chips: [{ label: 'cached', value: formatCount(s.cachedBlocks ?? 0) }],
         load: total > 0 ? used / total : 0,
-        // Buildsys patch: the pool's fill is its load; slot util stays ~0.
-        health: healthOfLoad(total > 0 ? used / total : 0),
+        // Buildsys patch: the pool's fill by in-flight requests is its load
+        // (slot util stays ~0). Cached prefix blocks are reclaimable, so a
+        // pool full of cache is healthy, not saturated; sheds still warn.
+        health: worstHealth(healthOfLoad(total > 0 ? used / total : 0), s.shedRate > 0 ? 'warn' : 'ok'),
         spark: total > 0 ? used / total : 0,
         sparkUnit: true,
         losing,
@@ -2008,10 +2016,13 @@ export function readoutFor(
       const speedup = s.speedupVsNoDraft ?? 1;
       return {
         primary: { value: formatRate(eff), label: 'tok/s' },
-        a: { value: formatPct(acc / Math.max(1, acc + rej)), label: 'accept' },
+        // Share of drafted tokens kept. Lower than the per-token acceptance
+        // knob: drafting stops at the first rejection.
+        a: { value: formatPct(acc / Math.max(1e-9, acc + rej)), label: 'drafts kept' },
         b: { value: `${speedup.toFixed(2)}×`, label: 'speedup' },
         load: util,
-        health: healthOfLoad(util),
+        // Below 1× drafting costs more than it saves: a real problem.
+        health: worstHealth(healthOfLoad(util), speedup < 1 && acc + rej > 0 ? 'warn' : 'ok'),
         spark: eff,
         sparkUnit: false,
         losing,
@@ -2171,7 +2182,7 @@ export function readoutFor(
       const eps = s.episodesScheduled ?? 0;
       return {
         primary: { value: formatPct(diff), label: 'difficulty' },
-        // Every request passing through counts as one scheduled episode.
+        // Episodes the environment downstream finished, not requests (steps).
         a: { value: formatRate(eps), label: 'episodes' },
         b: { value: formatCount(cfg.curriculumEpisodes ?? 1000), label: 'ramp eps' },
         load: util,

@@ -1836,8 +1836,12 @@ export interface NodeStats {
   releasedRate?: number;
 
   /* ---- KV cache manager --------------------------------------------- */
+  /** Blocks a new request can take: empty plus reclaimable prefix cache. */
   freeBlocks?: number;
+  /** Blocks held by in-flight requests. */
   usedBlocks?: number;
+  /** Buildsys patch: share of free blocks still holding prefix cache, evicted on demand. */
+  cachedBlocks?: number;
   evictionsPerS?: number;
   prefixHitRate?: number;
 

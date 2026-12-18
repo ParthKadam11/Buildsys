@@ -1156,9 +1156,12 @@ const kvcache: ComponentBehaviour = {
 
   decorateStats(ctx, state, stats: NodeStats): void {
     const ext = kvCacheExt(state);
-    const used = Math.min(ext.totalBlocks, ext.activeBlocks + ext.cachedBlocks);
-    stats.freeBlocks = Math.max(0, ext.totalBlocks - used);
-    stats.usedBlocks = used;
+    // Cached blocks are reclaimable on demand, so they count as free here;
+    // only blocks held by in-flight requests are used.
+    const active = Math.min(ext.totalBlocks, ext.activeBlocks);
+    stats.usedBlocks = active;
+    stats.freeBlocks = Math.max(0, ext.totalBlocks - active);
+    stats.cachedBlocks = Math.min(ext.cachedBlocks, stats.freeBlocks);
     stats.evictionsPerS = ctx.counterRate(state, 'evictions');
     stats.prefixHitRate =
       ext.prefixLookups > 0 ? ext.prefixHits / ext.prefixLookups : 0;

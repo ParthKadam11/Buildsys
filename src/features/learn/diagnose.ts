@@ -169,10 +169,15 @@ export function diagnoseDangerNodes(
       });
       continue;
     }
-    if (kind === "redactor" && (s.leakRate ?? 0) > 0.15) {
+    // leakRate is the share of requests leaking any entity; judge the detector
+    // on its per-entity miss rate, the same threshold the canvas card turns red at.
+    const leak = s.leakRate ?? 0;
+    const entities = Math.max(1, node.config?.entitiesPerRequest ?? 2);
+    const missed = 1 - Math.pow(Math.max(0, 1 - leak), 1 / entities);
+    if (kind === "redactor" && missed > 0.25) {
       push({
         nodeId: node.id, label, targetId: node.id,
-        reason: `is leaking ${formatPct(s.leakRate ?? 0)} of entities it should catch`,
+        reason: `misses ${formatPct(missed)} of entities, so ${formatPct(leak)} of requests leak`,
         solution: `Select ${label} and raise detection recall.`,
         key: `${node.id}:leak`, priority: 3, share: s.leakRate ?? 0,
       });

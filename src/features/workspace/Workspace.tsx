@@ -1934,7 +1934,7 @@ function ConfigFields({ schemaKey, config, onChange, kind }: { schemaKey: string
     return (
       <div className="inspector-fields">
         {numField("reviewSec", "Review time", "s", 1, 3600, 120, "Assumption - no sourced human review time. Deterministic.")}
-        {numField("escalateAfterSec", "Escalate after", "s", 0, 86400, 0, "0 = never. Indefinite wait is the default.")}
+        {numField("escalateAfterSec", "Escalate after", "s", 0, 86400, 0, "0 = never. Counted from when the item was queued, so queue wait uses up the deadline.")}
         {numField("accuracyPct", "Accuracy", "%", 0, 100, 98, "Assumption. Display only.")}
         {capacityFields(true)}
       </div>
@@ -2143,8 +2143,8 @@ function ConfigFields({ schemaKey, config, onChange, kind }: { schemaKey: string
     return (
       <div className="inspector-fields">
         {numField("draftTokensPerStep", "Draft tokens/step", "tok", 1, 16, 4, "Tokens proposed by the draft model per verify step.")}
-        {numField("acceptanceRatePct", "Acceptance rate", "%", 0, 100, 75, "Share of draft tokens accepted by the target model.")}
-        {numField("draftLatencyMs", "Draft latency", "ms", 0, 1000, 5, "Assumption - per-step draft forward pass.")}
+        {numField("acceptanceRatePct", "Acceptance rate", "%", 0, 100, 75, "Chance each draft token is accepted. Drafting stops at the first rejection, so fewer drafts are kept on average.")}
+        {numField("draftLatencyMs", "Draft latency", "ms", 0, 1000, 5, "Assumption - one draft pass, run once per draft token.")}
         {numField("targetLatencyMs", "Target verify", "ms", 0, 1000, 20, "Assumption - target model verification pass.")}
         {numField("rollbackCostMs", "Rollback cost", "ms", 0, 1000, 2, "Assumption - KV rollback overhead on rejection.")}
         {capacityFields(true)}
@@ -2178,7 +2178,7 @@ function ConfigFields({ schemaKey, config, onChange, kind }: { schemaKey: string
     return (
       <div className="inspector-fields">
         {numField("stepMs", "Step time", "ms", 0, 10000, 5, "Assumption - simulator time per environment step.")}
-        {numField("maxEpisodeSteps", "Max episode steps", undefined, 1, 100000, 500, "Episode horizon before reset.")}
+        {numField("maxEpisodeSteps", "Max episode steps", undefined, 1, 100000, 500, "Episode horizon before reset. A curriculum upstream shortens it to this × difficulty.")}
         <SelectField label="Reset policy" value={str("resetPolicy", "auto")} options={[{ label: "Auto", value: "auto" }, { label: "Reject", value: "reject" }]} onValueChange={(v) => onChange("resetPolicy", v)} />
         <SelectField label="Sparse reward" value={str("rewardSparse", "off")} options={[{ label: "Off (dense)", value: "off" }, { label: "On (terminal)", value: "on" }]} onValueChange={(v) => onChange("rewardSparse", v)} />
         {numField("rewardMean", "Reward mean", undefined, -100, 100, 1)}
@@ -2216,7 +2216,7 @@ function ConfigFields({ schemaKey, config, onChange, kind }: { schemaKey: string
       <div className="inspector-fields">
         {numField("sampleBatchSize", "Sample batch", "items", 1, 4096, 32, "Transitions sampled per minibatch.")}
         {numField("sampleMs", "Sample time", "ms", 0, 1000, 1, "Assumption - sampling overhead per minibatch.")}
-        {queueField()}
+        {numField("queueLimit", "Buffer capacity", "items", 1, 1000000, fb("queueLimit", 100000), "When full, the oldest transition is overwritten. Sampling never removes any.")}
       </div>
     );
   }
@@ -2263,7 +2263,7 @@ function ConfigFields({ schemaKey, config, onChange, kind }: { schemaKey: string
       <div className="inspector-fields">
         {numField("startDifficultyPct", "Start difficulty", "%", 0, 100, 0)}
         {numField("endDifficultyPct", "End difficulty", "%", 0, 100, 100)}
-        {numField("curriculumEpisodes", "Ramp episodes", undefined, 1, 1000000, 1000, "Episodes to ramp from start to end difficulty.")}
+        {numField("curriculumEpisodes", "Ramp episodes", undefined, 1, 1000000, 1000, "Finished episodes (reported by the environment downstream) to ramp from start to end. Difficulty sets the environment's episode length.")}
       </div>
     );
   }
@@ -2285,9 +2285,9 @@ function ConfigFields({ schemaKey, config, onChange, kind }: { schemaKey: string
     return (
       <div className="inspector-fields">
         <SelectField label="Shaping mode" value={str("shapingMode", "potential")} options={[{ label: "Off", value: "off" }, { label: "Potential-based", value: "potential" }, { label: "Count-based", value: "countBased" }]} onValueChange={(v) => onChange("shapingMode", v)} />
-        {numField("potentialScale", "Potential scale", undefined, 0, 100, 1, "Multiplier on Φ(s') − Φ(s).")}
+        {numField("potentialScale", "Potential scale", undefined, 0, 100, 1, "Potential: multiplier on Φ(s') − Φ(s), Φ = share of the episode done. Count-based: bonus scale / √visits.")}
         {numField("stepPenalty", "Step penalty", undefined, 0, 10, 0.01, "Per-step cost to discourage stalling.")}
-        {numField("sparseReward", "Sparse reward", undefined, -100, 100, 1)}
+        {numField("sparseReward", "Sparse reward", undefined, -100, 100, 1, "Used only when no environment is upstream to supply the reward.")}
         {capacityFields(true)}
         {queueField()}
       </div>

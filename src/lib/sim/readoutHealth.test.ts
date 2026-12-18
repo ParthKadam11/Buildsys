@@ -209,11 +209,27 @@ describe("activity is not an alarm for quality-gated kinds", () => {
     expect(readoutFor("guardrail", stats({ blockedRate: 5, fprMeasured: 0.25 }), cfg).health).toBe("danger");
   });
 
-  it("redactor: the expected ~2% leak at default recall reads ok", () => {
+  it("redactor: the expected 19% leak at default recall and 2 entities reads ok", () => {
     const cfg = defaultConfig("redactor");
-    expect(readoutFor("redactor", stats({ leakRate: 0.019, utilization: 0.1 }), cfg).health).toBe("ok");
-    expect(readoutFor("redactor", stats({ leakRate: 0.08 }), cfg).health).toBe("warn");
-    expect(readoutFor("redactor", stats({ leakRate: 0.2 }), cfg).health).toBe("danger");
+    expect(readoutFor("redactor", stats({ leakRate: 0.19, utilization: 0.1 }), cfg).health).toBe("ok");
+    expect(readoutFor("redactor", stats({ leakRate: 0.3 }), cfg).health).toBe("warn");
+    expect(readoutFor("redactor", stats({ leakRate: 0.5 }), cfg).health).toBe("danger");
+    const one = { ...cfg, entitiesPerRequest: 1 };
+    expect(readoutFor("redactor", stats({ leakRate: 0.19 }), one).health).toBe("warn");
+  });
+
+  it("kv cache: reclaimable cached blocks are not an alarm; shedding is", () => {
+    const cfg = defaultConfig("kvcache");
+    const cached = stats({ usedBlocks: 100, freeBlocks: 900, cachedBlocks: 850, shedRate: 0 });
+    expect(readoutFor("kvcache", cached, cfg).health).toBe("ok");
+    expect(readoutFor("kvcache", { ...cached, shedRate: 2 }, cfg).health).toBe("warn");
+  });
+
+  it("spec decode: a slowdown below 1x warns", () => {
+    const cfg = defaultConfig("specdecode");
+    const slow = stats({ utilization: 0.1, speedupVsNoDraft: 0.8, acceptedPerS: 10, rejectedPerS: 30 });
+    expect(readoutFor("specdecode", slow, cfg).health).toBe("warn");
+    expect(readoutFor("specdecode", { ...slow, speedupVsNoDraft: 1.8 }, cfg).health).toBe("ok");
   });
 
   it("sidecar: one upstream failure does not warn; halfway to ejection does", () => {
