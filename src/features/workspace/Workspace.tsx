@@ -2119,7 +2119,7 @@ function ConfigFields({ schemaKey, config, onChange, kind }: { schemaKey: string
       <div className="inspector-fields">
         {numField("maxBatchSize", "Max batch size", "reqs", 1, 512, 16, "Maximum requests grouped per GPU batch.")}
         {numField("maxWaitMs", "Max wait", "ms", 0, 5000, 50, "Flush timer cap before releasing a partial batch.")}
-        {numField("minBatchSize", "Min batch size", "reqs", 1, 512, 1, "Minimum requests before early release.")}
+        {numField("minBatchSize", "Min batch size", "reqs", 1, 512, 1, "Display only - no engine effect. Batches leave at max size or max wait.")}
         {numField("formMs", "Form overhead", "ms", 0, 1000, 1, "Assumption - scheduler batch-formation overhead.")}
         {queueField()}
       </div>
@@ -2130,7 +2130,7 @@ function ConfigFields({ schemaKey, config, onChange, kind }: { schemaKey: string
       <div className="inspector-fields">
         {numField("poolGiB", "KV pool", "GiB", 1, 640, 60, "Total GPU memory allocated to paged KV blocks.")}
         {numField("blockTokens", "Block size", "tok", 1, 256, 16, "Tokens per paged KV block (vLLM default 16).")}
-        <SelectField label="Eviction policy" value={str("evictionPolicy", "lru")} options={[{ label: "LRU", value: "lru" }, { label: "FIFO", value: "fifo" }]} onValueChange={(v) => onChange("evictionPolicy", v)} />
+        <SelectField label="Eviction policy" value={str("evictionPolicy", "lru")} options={[{ label: "LRU", value: "lru" }, { label: "FIFO", value: "fifo" }]} onValueChange={(v) => onChange("evictionPolicy", v)} hint="Display only - eviction count is the same either way." />
         {numField("prefixResidencyTtlSec", "Prefix TTL", "s", 0, 86400, 300, "Prefix cache residency before expiry.")}
         {numField("maxBlocks", "Max blocks", undefined, 0, 1000000, 0, "0 = derived from poolGiB and blockTokens.")}
       </div>
@@ -2269,7 +2269,7 @@ function ConfigFields({ schemaKey, config, onChange, kind }: { schemaKey: string
     return (
       <div className="inspector-fields">
         {numField("matchMs", "Match time", "ms", 0, 60000, 200, "Assumption - simulated match duration.")}
-        {numField("opponentPoolSize", "Opponent pool", undefined, 1, 100, 5)}
+        {numField("opponentPoolSize", "Opponent pool", undefined, 1, 100, 5, "Display only - every match is against a fixed opponent rated at start ELO.")}
         {numField("winReward", "Win reward", undefined, -10, 10, 1)}
         {numField("drawReward", "Draw reward", undefined, -10, 10, 0)}
         {numField("eloStart", "Start ELO", undefined, 100, 4000, 1500)}
@@ -2294,6 +2294,7 @@ function ConfigFields({ schemaKey, config, onChange, kind }: { schemaKey: string
   if (kind === "chunker") {
     return (
       <div className="inspector-fields">
+        {numField("promptTokens", "Document size", "tok", 1, 10000000, 1000, "Tokens per incoming document.")}
         {numField("chunkSize", "Chunk size", "tok", 1, 100000, 512, "Max tokens per chunk.")}
         {numField("overlapPct", "Overlap", "%", 0, 100, 10, "Overlap between adjacent chunks.")}
         {numField("fanoutCount", "Fan-out copies", undefined, 1, 256, 32, "Max chunks emitted per doc.")}
@@ -2303,6 +2304,7 @@ function ConfigFields({ schemaKey, config, onChange, kind }: { schemaKey: string
   if (kind === "decomposer") {
     return (
       <div className="inspector-fields">
+        {numField("promptTokens", "Query size", "tok", 1, 100000, 100, "Sub-queries = min(max, ⌈size ÷ 100⌉). 100 tokens per hop is an assumption.")}
         {numField("maxSubQueries", "Max sub-queries", undefined, 1, 20, 3, "Most sub-queries per query.")}
         {numField("decompositionLatencyMs", "Decomposition time", "ms", 0, 10000, 50, "Assumption - no sourced latency.")}
       </div>
@@ -2340,6 +2342,8 @@ function ConfigFields({ schemaKey, config, onChange, kind }: { schemaKey: string
       <div className="inspector-fields">
         {numField("contextLimit", "Context limit", "tok", 1, 200000, 4096, "Model context window.")}
         {numField("reserveForOutput", "Reserve for output", "tok", 0, 100000, 512, "Tokens reserved for generation.")}
+        {numField("promptTokens", "Prompt", "tok", 0, 200000, 1000, "System prompt plus question.")}
+        {numField("outputTokens", "Retrieved context", "tok", 0, 200000, 500, "Fits when context ≤ limit − reserve − prompt.")}
         <SelectField label="Truncate oldest" value={boolOf("truncateOldest") === false ? "off" : "on"} options={[{ label: "On (truncate)", value: "on" }, { label: "Off (reject)", value: "off" }]} onValueChange={(v) => onChange("truncateOldest", v === "on")} />
       </div>
     );

@@ -578,8 +578,10 @@ export function buildTopology(document: WorkspaceDocument, options: TopologyOpti
       if (typeof cfg.chunkSize === "number" && cfg.chunkSize >= 1) config.chunkSize = Math.round(cfg.chunkSize);
       if (typeof cfg.overlapPct === "number") config.overlapPct = Math.max(0, Math.min(99, cfg.overlapPct));
       if (typeof cfg.fanoutCount === "number" && cfg.fanoutCount >= 1) config.fanoutCount = Math.round(cfg.fanoutCount);
+      if (typeof cfg.promptTokens === "number" && cfg.promptTokens >= 1) config.promptTokens = Math.round(cfg.promptTokens);
     }
     if (kind === "decomposer") {
+      if (typeof cfg.promptTokens === "number" && cfg.promptTokens >= 1) config.promptTokens = Math.round(cfg.promptTokens);
       if (typeof cfg.maxSubQueries === "number" && cfg.maxSubQueries >= 1) config.maxSubQueries = Math.round(cfg.maxSubQueries);
       if (typeof cfg.decompositionLatencyMs === "number" && cfg.decompositionLatencyMs >= 0) config.decompositionLatencyMs = cfg.decompositionLatencyMs;
     }
@@ -601,6 +603,8 @@ export function buildTopology(document: WorkspaceDocument, options: TopologyOpti
     if (kind === "guard") {
       if (typeof cfg.contextLimit === "number" && cfg.contextLimit >= 1) config.contextLimit = Math.round(cfg.contextLimit);
       if (typeof cfg.reserveForOutput === "number" && cfg.reserveForOutput >= 0) config.reserveForOutput = Math.round(cfg.reserveForOutput);
+      if (typeof cfg.promptTokens === "number" && cfg.promptTokens >= 0) config.promptTokens = Math.round(cfg.promptTokens);
+      if (typeof cfg.outputTokens === "number" && cfg.outputTokens >= 0) config.outputTokens = Math.round(cfg.outputTokens);
       if (typeof cfg.truncateOldest === "boolean" || typeof cfg.truncateOldest === "number") config.truncateOldest = Boolean(cfg.truncateOldest);
     }
     if (kind === "ragtrace") {

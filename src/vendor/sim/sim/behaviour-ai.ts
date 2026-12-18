@@ -1073,9 +1073,13 @@ const kvcache: ComponentBehaviour = {
       ext.prefixHits += 1;
     }
     ext.prefixLastSeen.set(req.key, ctx.now);
-    if (ext.totalBlocks === 0) {
-      ext.totalBlocks = kvCacheMaxBlocks(state);
-      ext.freeBlocks = ext.totalBlocks;
+    // Buildsys patch: the pool size is read live, so editing poolGiB,
+    // blockTokens or maxBlocks mid-run resizes it (it froze at the first
+    // request). Shrinking below what is in use leaves no free blocks.
+    const total = kvCacheMaxBlocks(state);
+    if (total !== ext.totalBlocks) {
+      ext.freeBlocks = Math.max(0, ext.freeBlocks + total - ext.totalBlocks);
+      ext.totalBlocks = total;
     }
     if (ext.freeBlocks >= blocksNeed) {
       ext.freeBlocks -= blocksNeed;
@@ -2153,11 +2157,16 @@ const intent: ComponentBehaviour = {
 
   onAdmit(ctx, state, req): AdmitAction {
     const latency = Math.max(0, num(state.config.classificationLatencyMs, 10));
-    const retrieval = clamp01(num(state.config.retrievalSharePct, 60) / 100);
-    const general = clamp01(num(state.config.generalSharePct, 30) / 100);
-    const roll = ctx.roll();
+    // Buildsys patch: the three shares are weights, normalised to their sum.
+    // Calc used to be "whatever was left", so its own knob did nothing and
+    // shares summing past 100 silently starved it.
+    const retrieval = Math.max(0, num(state.config.retrievalSharePct, 60));
+    const general = Math.max(0, num(state.config.generalSharePct, 30));
+    const calc = Math.max(0, num(state.config.calcSharePct, 10));
+    const total = retrieval + general + calc;
+    const roll = ctx.roll() * total;
     let kind: 'retrieval' | 'general' | 'calc';
-    if (roll < retrieval) {
+    if (total <= 0 || roll < retrieval) {
       kind = 'retrieval';
     } else if (roll < retrieval + general) {
       kind = 'general';

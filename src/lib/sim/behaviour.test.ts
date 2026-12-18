@@ -2401,3 +2401,56 @@ describe("ai component latency and timing audit", () => {
     expect((on?.totalMeanMs ?? 0) - (off?.totalMeanMs ?? 0)).toBeCloseTo(300, -1);
   });
 });
+
+describe("ai component inspector knobs reach the engine", () => {
+  it("query-decomposer: query size drives sub-queries up to the cap", () => {
+    const subs = (promptTokens: number) =>
+      liveSnap(
+        doc([node("client", "c"), withConfig(node("query-decomposer", "qd", 200), { promptTokens, maxSubQueries: 3 }), node("server", "s", 400)], [["c", "qd"], ["qd", "s"]]),
+        opts({ trafficRps: 10, durationSec: 4 }),
+      ).nodes.qd?.subQueriesPerQuery ?? 0;
+    expect(subs(200)).toBeCloseTo(2, 1);
+    expect(subs(900)).toBeCloseTo(3, 1);
+  });
+
+  it("document-chunker: document size drives chunks per document", () => {
+    const snap = liveSnap(
+      doc([node("client", "c"), withConfig(node("document-chunker", "ch", 200), { promptTokens: 4600, chunkSize: 512, overlapPct: 10, fanoutCount: 32 }), node("server", "s", 400)], [["c", "ch"], ["ch", "s"]]),
+      opts({ trafficRps: 10, durationSec: 4 }),
+    );
+    // ceil(4600 / floor(512 × 0.9)) = ceil(4600 / 460) = 10
+    expect(snap.nodes.ch?.chunksPerDoc ?? 0).toBeCloseTo(10, 1);
+  });
+
+  it("context-guard: prompt and retrieved context decide the fit", () => {
+    const fit = (outputTokens: number) =>
+      liveSnap(
+        doc([node("client", "c"), withConfig(node("context-guard", "cg", 200), { contextLimit: 4096, reserveForOutput: 512, promptTokens: 1000, outputTokens, truncateOldest: true }), node("server", "s", 400)], [["c", "cg"], ["cg", "s"]]),
+        opts({ trafficRps: 10, durationSec: 4 }),
+      ).nodes.cg?.contextFitRate ?? -1;
+    expect(fit(2584)).toBe(1);
+    expect(fit(2585)).toBe(0);
+  });
+
+  it("intent-classifier: the calc share is a weight like the other two", () => {
+    const snap = liveSnap(
+      doc([node("client", "c"), withConfig(node("intent-classifier", "ic", 200), { retrievalSharePct: 0, generalSharePct: 0, calcSharePct: 100 }), node("server", "s", 400)], [["c", "ic"], ["ic", "s"]]),
+      opts({ trafficRps: 30, durationSec: 4 }),
+    );
+    expect(snap.nodes.ic?.calcRate ?? 0).toBeGreaterThan(20);
+    expect(snap.nodes.ic?.retrievalRate ?? 1).toBe(0);
+  });
+
+  it("kv-cache-manager: editing the block budget mid-run resizes the pool", () => {
+    const topology = buildTopology(
+      doc([node("client", "c"), withConfig(node("kv-cache-manager", "kv", 200), { maxBlocks: 64 }), node("server", "s", 400)], [["c", "kv"], ["kv", "s"]]),
+      { trafficRps: 5 },
+    );
+    const engine = new Engine(topology, 42);
+    for (let t = 0; t < 2000; t += 100) engine.advance(100);
+    engine.updateNodeConfig("kv", { maxBlocks: 5000 });
+    for (let t = 0; t < 2000; t += 100) engine.advance(100);
+    const kv = engine.snapshot().nodes.kv;
+    expect((kv?.freeBlocks ?? 0) + (kv?.usedBlocks ?? 0)).toBe(5000);
+  });
+});
