@@ -731,7 +731,9 @@ const retriever: ComponentBehaviour = {
   buffersForConsumers: false,
   pump: 'own',
   creditsJoinCompletion: true,
-  route: () => 'none',
+  // Buildsys patch: forwards to its downstream (default 'all') so a RAG
+  // chain retriever -> reranker -> LLM runs end to end. It was
+  // route 'none', leaving every node after it with zero calls.
 
   onAdmit(ctx, state, req) {
     const dense = Math.max(0, num(state.config.denseQueryMs, 50));
@@ -764,7 +766,7 @@ const reranker: ComponentBehaviour = {
   buffersForConsumers: false,
   pump: 'own',
   creditsJoinCompletion: true,
-  route: () => 'none',
+  // Buildsys patch: forwards downstream like the retriever (was 'none').
 
   onAdmit(ctx, state, req) {
     const cand = Math.max(0, num(state.config.candidates, 150));

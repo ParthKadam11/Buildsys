@@ -63,7 +63,10 @@ given subject. Verify with the task's commands before committing.
 7. **Embedding `dims`** is informational (must match Vector DB in a
    scenario); it has zero engine effect. **Retriever** has exactly one
    dense-latency knob (`denseQueryMs`); it does not re-run the vectordb
-   corpus formula (no double modelling; `route:'none'`).
+   corpus formula. *Amended 2026-12-18 (human-confirmed):* Retriever and
+   Reranker forward downstream like any serving kind, so a RAG chain runs
+   end to end; wiring Retriever → Vector DB double-models the dense query
+   unless `denseQueryMs` is set to 0.
 8. **Speculative decoding:** divide decode time by the measured batch-1
    factor as-is, hint-labelled "overstates at large batch" - no invented
    decay curve.
@@ -235,14 +238,15 @@ Verify: `-t vector` + typecheck + test.
 Commit: `feat: add vector db index knobs and memory stat`
 
 ### F10 - Hybrid Retriever kind · depends: F9 · spec §16.7
-Kind `retriever`: engine serve 64/512 serviceMs 0; `route:'none'` (downstream
-wires are annotation, zero calls - test asserts). `onAdmit` surcharge =
+Kind `retriever`: engine serve 64/512 serviceMs 0; forwards downstream
+(amended 2026-12-18 - was `route:'none'`, which left every stage after it,
+including the model, with zero calls). `onAdmit` surcharge =
 denseQueryMs 50 (hint derived from vectordb preset) + hybrid?bm25QueryMs 5 +
 fusionMs 1 (assumptions hinted); contextualEmbeddings toggle; baseFailurePct 5.7.
 `decorateStats modelledFailurePct = base × (ctx? 3.7/5.7 : 1) × (hybrid? 2.9/3.7 : 1)`
 (constants named, Anthropic source comment). Readout: fail-est% · served/s · waiting.
 Tests: flag ladder exactly 5.7/3.7/2.9; hybrid mean = dense+bm25+fusion ±10%;
-wired downstream receives 0 calls.
+retriever → reranker → model chain calls every stage and latencies add.
 Verify: `-t retriever` + typecheck + test.
 Commit: `feat: add hybrid retriever component`
 
@@ -251,7 +255,8 @@ Kind `reranker`: engine serve 16/128; surcharge `candidates×tokensPerPair×
 msPerToken` (150×500×0.002; msPerToken hinted unmeasured). keepTopK 20
 display-only. pricePer1M 0.05 (Voyage measured). inputFailurePct 2.9,
 rerankFactor 0.655 (measured ratio, exposed knob). Stats: meanMs (served-ms
-counter), costRateUsd, modelledFailurePct = input×factor. `route:'none'`.
+counter), costRateUsd, modelledFailurePct = input×factor. Forwards
+downstream (amended 2026-12-18; was `route:'none'`).
 Readout: ms/query · candidates · scored/s.
 Tests: candidates ×2 → mean ×2 ±10%; failure 2.9×0.655 = 1.90 ±0.02;
 cost/query @defaults = $0.00375 ±5% (costRate/throughput).

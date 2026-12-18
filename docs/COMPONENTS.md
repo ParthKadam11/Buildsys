@@ -850,7 +850,7 @@ since Buildsys documents always carry their own `registryType`.
 | Inference Service | `inference-service` | `inference` | **New** `behaviour-ai.ts` | 1 |
 | Embedding Model | `embedding-model` | `embedding` | **New** (serve + surcharge) | 2 |
 | Vector DB / Index | `vector-database` (exists) | `vectordb` (exists) | No - knobs + learning | 2 |
-| Hybrid Retriever | `retriever` | `retriever` | **New** (serve, `route: 'none'`) | 2 |
+| Hybrid Retriever | `retriever` | `retriever` | **New** (serve, forwards downstream) | 2 |
 | Reranker | `reranker` | `reranker` | **New** (serve + surcharge) | 2 |
 | Ingestion Pipeline | - none; composed pattern | Queue + Worker + Embedding + Vector DB (all exist/new) | No | 2 (scenario) |
 | AI Gateway | `ai-gateway` | `apigateway` alias | No (Phase 4: optional new `aigateway` kind) | 1 |
@@ -1081,8 +1081,9 @@ list); `inputFailurePct` (2.9, hint: from Retriever Anthropic ladder);
 `decorateStats`: mean ms from the served-ms counter (graphdb pattern),
 `costRateUsd = throughput × candidates × tokensPerPair × pricePer1M / 1e6`
 (≈ $0.00375/query at defaults - $0.0025 at 100 candidates - **arithmetic** on a measured price),
-`modelledFailurePct = inputFailurePct × rerankFactor`. `route: 'none'`
-(same reasoning as Retriever). Non-blocking.
+`modelledFailurePct = inputFailurePct × rerankFactor`. Forwards
+downstream like the Retriever (amended 2026-12-18, human-confirmed: was
+`route: 'none'`, so the model after it was never called). Non-blocking.
 
 **Readout.** Primary: mean ms per query; beside it candidates and scored/s.
 Spark: mean ms. **Learning seed:** "The reranker buys the last point of

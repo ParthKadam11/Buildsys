@@ -442,7 +442,9 @@ function baseConfig(kind: NodeKind): Omit<NodeConfig, keyof typeof EXTRA_DEFAULT
         rps: 0,
         rateLimitRps: 300,
         burst: 300,
-        authFailRate: 0.01,
+        // Buildsys patch: 0, not 0.01. Bad-auth share is a scenario knob; a
+        // fresh gateway failing 1% of calls read as a fault in the design.
+        authFailRate: 0,
         budgetUsdPerWindow: 0,
         budgetWindowSec: 3600,
         flushIntervalSec: 60,

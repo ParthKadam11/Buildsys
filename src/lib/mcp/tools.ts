@@ -80,7 +80,7 @@ export const MCP_TOOLS: readonly McpToolDefinition[] = [
   {
     name: "create_design",
     description:
-      "Create an Buildsys canvas design from nodes and edges. Node types accept registry types or vendor kinds; positions are laid out automatically when omitted. Returns the importable workspace document plus any warnings (invalid connections are skipped, not hidden).",
+      "Create an Buildsys canvas design from nodes and edges. Node types accept registry types or vendor kinds; positions are laid out automatically when omitted. Returns the importable workspace document plus any warnings (invalid connections are skipped, not hidden). A node calls every downstream edge and waits for them, so a chain (embedding -> retriever -> reranker -> inference) adds up its latencies; a node with two downstream edges calls both in parallel. The retriever's denseQueryMs already models the vector search, so wire retriever -> vector-database only with denseQueryMs 0. Clients time out at config.timeoutMs (default 1000ms) - set it above your latency target so slow paths are measured rather than cut off.",
     inputSchema: objectSchema(
       {
         name: { type: "string", description: "Design name shown in the workspace." },
@@ -110,14 +110,14 @@ export const MCP_TOOLS: readonly McpToolDefinition[] = [
   {
     name: "simulate_design",
     description:
-      "Simulate a design with the same engine as the canvas: offered load, duration and seed in; exact totals (completed/failed, failure reasons, p50/p95/p99), per-node table and the bottleneck out. Accepts document or topology.",
+      "Simulate a design with the same engine as the canvas: offered load, duration and seed in; exact totals (completed/failed, failure reasons, p50/p95/p99), per-node table and the bottleneck out. Accepts document or topology. p50/p95/p99 cover completed requests only: judge a latency target together with successRate, never from p95 alone. A node's avgLatencyMs is its p50 including the downstream calls it waits on, so a node's own cost is its value minus its slowest child's.",
     inputSchema: objectSchema({
       document: { type: "object" },
       topology: { type: "object" },
       trafficRps: { type: "number", description: "Offered requests per second across all clients (default 100)." },
       durationSec: { type: "number", description: "Simulated seconds (default 10)." },
       seed: { type: "number", description: "Deterministic seed (default 42)." },
-      timeoutMs: { type: "number", description: "Global downstream timeout override, 0 = per-node defaults." },
+      timeoutMs: { type: "number", description: "Global downstream timeout override, 0 = per-node defaults. Does not apply to clients; set the client node's config.timeoutMs instead." },
       maxRetries: { type: "number", description: "Global retry override." },
     }),
   },

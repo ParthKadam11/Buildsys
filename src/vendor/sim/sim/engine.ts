@@ -5028,6 +5028,11 @@ export class Engine implements BehaviourCtx {
   ): void {
     const state = stateLike as NodeState;
     const req = reqLike as Req;
+    // Buildsys patch: time the behaviour already held the request (an
+    // inference scheduler's prefill and decode steps) is part of this node's
+    // own time. It was dropped, so the node and every caller above it
+    // reported latency without the model's generation time.
+    const heldMs = Math.max(0, this.now - req.enterMs);
     req.enterMs = this.now;
     req.onDrained = onDrained;
     req.heldAt = state;
@@ -5039,7 +5044,7 @@ export class Engine implements BehaviourCtx {
       req,
       this.rng.serviceTime(state.config.serviceMs, state.config.serviceCv),
     );
-    req.ownMs = ms;
+    req.ownMs = heldMs + ms;
     if (ms > 0) {
       this.push(this.now + ms, EV_SERVICE_DONE, state.id, req, req.token);
     } else {

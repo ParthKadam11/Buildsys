@@ -255,6 +255,18 @@ export function simulateArchitecture(document: WorkspaceDocument, options: Simul
   if (topReason) {
     explanations.push(`${REASON_LABELS[topReason[0] as FailureReason] ?? topReason[0]} caused ${topReason[1].toLocaleString()} failures.`);
   }
+  // Percentiles are taken over completed requests only. When many fail they
+  // describe the survivors (often cache hits), not what users experience.
+  if (offered > 0 && failed / offered > 0.01) {
+    explanations.push(
+      `Latency percentiles cover only completed requests; ${Math.round((failed / offered) * 100)}% failed, so p50/p95/p99 understate what users see.`,
+    );
+  }
+  if ((failureReasons["timeout"] ?? 0) > 0) {
+    explanations.push(
+      "Timed-out requests have no latency reading. Clients give up at their own timeoutMs (default 1000ms; the global timeout override does not apply to clients) - raise the client's config.timeoutMs to measure how slow the path really is.",
+    );
+  }
   for (const node of document.nodes) {
     const kind = OUR_TO_THEIRS[node.data.registryType] ?? "service";
     if (kind !== "cache" && kind !== "cdn") continue;

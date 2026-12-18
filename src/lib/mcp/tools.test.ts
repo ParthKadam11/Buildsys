@@ -23,6 +23,40 @@ function smallDesign() {
   }) as { document: WorkspaceDocument; warnings: string[] };
 }
 
+describe("mcp rag chain", () => {
+  type Sim = {
+    summary: { p50Ms: number; successRate: number; explanations: string[] };
+    nodes: { id: string; avgLatencyMs: number; processed: number }[];
+  };
+  const rag = (clientTimeoutMs?: number) =>
+    create({
+      name: "RAG",
+      nodes: [
+        { id: "u", type: "client", ...(clientTimeoutMs ? { config: { timeoutMs: clientTimeoutMs } } : {}) },
+        { id: "ret", type: "retriever" },
+        { id: "rr", type: "reranker" },
+        { id: "llm", type: "inference-service" },
+      ],
+      edges: [{ from: "u", to: "ret" }, { from: "ret", to: "rr" }, { from: "rr", to: "llm" }],
+    }) as { document: WorkspaceDocument };
+
+  it("every stage after the retriever is called and the model's generation time shows on its node", () => {
+    const sim = simulate({ document: rag(10000).document, trafficRps: 5, durationSec: 30, seed: 42 }) as Sim;
+    const llm = sim.nodes.find((n) => n.id === "llm")!;
+    expect(llm.processed).toBeGreaterThan(50);
+    expect(sim.summary.successRate).toBeGreaterThan(0.99);
+    // Generation dominates the path; the node must not read as near-free.
+    expect(llm.avgLatencyMs).toBeGreaterThan(sim.summary.p50Ms * 0.8);
+  });
+
+  it("explains that timed-out requests are missing from the percentiles", () => {
+    const sim = simulate({ document: rag().document, trafficRps: 5, durationSec: 30, seed: 42 }) as Sim;
+    expect(sim.summary.successRate).toBeLessThan(0.5);
+    expect(sim.summary.explanations.join(" ")).toMatch(/cover only completed requests/);
+    expect(sim.summary.explanations.join(" ")).toMatch(/config\.timeoutMs/);
+  });
+});
+
 describe("mcp tools", () => {
   it("list_components filters by category and query", () => {
     const all = MCP_HANDLERS.list_components({}) as { count: number; components: { type: string }[] };

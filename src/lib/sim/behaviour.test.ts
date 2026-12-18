@@ -105,7 +105,7 @@ describe("component behaviour in composition", () => {
 
   it("api gateway rejects a small auth-failure share and otherwise passes traffic", () => {
     const r = simulateArchitecture(
-      doc([node("client", "c"), node("api-gateway", "g", 200), node("server", "s", 400)], [["c", "g"], ["g", "s"]]),
+      doc([node("client", "c"), withConfig(node("api-gateway", "g", 200), { authFailRatePct: 1 }), node("server", "s", 400)], [["c", "g"], ["g", "s"]]),
       opts(),
     );
     const unauthorized = r.summary.failureReasons["unauthorized"] ?? 0;
@@ -439,10 +439,10 @@ describe("canonical compositions", () => {
 
   it("gateway's own token bucket throttles beyond its sustained rate", () => {
     const r = simulateArchitecture(
-      doc([node("client", "c"), node("api-gateway", "g", 200), node("server", "s", 400)], [["c", "g"], ["g", "s"]]),
+      doc([node("client", "c"), withConfig(node("api-gateway", "g", 200), { authFailRatePct: 1 }), node("server", "s", 400)], [["c", "g"], ["g", "s"]]),
       opts({ trafficRps: 1000, durationSec: 5 }),
     );
-    // Vendor gateway default: 300 rps sustained + 300 burst, ~1% bad auth.
+    // Vendor gateway default: 300 rps sustained + 300 burst; 1% bad auth set here.
     expect(r.summary.failureReasons["throttled"] ?? 0).toBeGreaterThan(1500);
     const unauthorized = r.summary.failureReasons["unauthorized"] ?? 0;
     expect(unauthorized).toBeGreaterThan(3);
@@ -1691,16 +1691,24 @@ describe("more reliability and pattern behaviours", () => {
     expect(p50).toBeLessThan(56 * 1.1);
   });
 
-  it("retriever: wired downstream receives 0 calls", () => {
-    const r = simulateArchitecture(
-      doc(
-        [node("client", "c"), node("retriever", "r", 200), node("vector-database", "v", 400)],
-        [["c", "r"], ["r", "v"]],
-      ),
-      opts({ trafficRps: 40, durationSec: 6 }),
-    );
-    expect(byId(r, "v")?.processed ?? 1).toBe(0);
-    expect(byId(r, "r")?.processed ?? 0).toBeGreaterThan(100);
+  it("retriever -> reranker -> model: the whole RAG chain is called and latency adds up", () => {
+    const chain = (withModel: boolean) =>
+      simulateArchitecture(
+        doc(
+          [
+            node("client", "c"),
+            node("retriever", "r", 200),
+            node("reranker", "k", 400),
+            ...(withModel ? [withConfig(node("server", "m", 600), { serviceMs: 300, serviceCv: 0 })] : []),
+          ],
+          withModel ? [["c", "r"], ["r", "k"], ["k", "m"]] : [["c", "r"], ["r", "k"]],
+        ),
+        opts({ trafficRps: 20, durationSec: 6 }),
+      );
+    const r = chain(true);
+    expect(byId(r, "k")?.processed ?? 0).toBeGreaterThan(80);
+    expect(byId(r, "m")?.processed ?? 0).toBeGreaterThan(80);
+    expect(r.summary.p50Ms).toBeGreaterThan(chain(false).summary.p50Ms + 200);
   });
 
   it("reranker: doubling candidates doubles mean service", () => {

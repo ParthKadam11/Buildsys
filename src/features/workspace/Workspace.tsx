@@ -2101,7 +2101,7 @@ function ConfigFields({ schemaKey, config, onChange, kind }: { schemaKey: string
       <div className="inspector-fields">
         <NumberField label="Allowed rate" suffix="rps" value={num("rateLimitRps", fb("rateLimitRps", 300))} min={1} max={1000000} onChange={(e) => { const v = Number(e.currentTarget.value); if (Number.isFinite(v)) onChange("rateLimitRps", Math.round(v)); }} hint="The gateway's own token bucket, in front of every route." />
         <NumberField label="Burst allowance" value={num("burst", fb("burst", 300))} min={1} max={100000} onChange={(e) => { const v = Number(e.currentTarget.value); if (Number.isFinite(v)) onChange("burst", Math.round(v)); }} />
-        {numField("authFailRatePct", "Bad auth", "%", 0, 100, Math.round(fb("authFailRate", 0.01) * 100), "Share of requests rejected for failed authentication.")}
+        {numField("authFailRatePct", "Bad auth", "%", 0, 100, Math.round(fb("authFailRate", 0) * 100), "Share of requests rejected for failed authentication.")}
         {numField("budgetUsdPerWindow", "Spend cap", "$", 0, 1e9, fb("budgetUsdPerWindow", 0), "0 = off. Inert when request cost is 0.")}
         {numField("budgetWindowSec", "Budget window", "s", 1, 86400, fb("budgetWindowSec", 3600))}
         {numField("flushIntervalSec", "Flush interval", "s", 1, 3600, fb("flushIntervalSec", 60), "LiteLLM vendor-stated 60 s. Overshoot ≈ rps × flush × $/request.")}

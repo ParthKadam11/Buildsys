@@ -122,3 +122,12 @@ the returned document directly.
   entries are reported in `warnings` and the simulation runs without them.
 - Deterministic: same document, traffic, duration and seed give byte-equal
   summaries, so models can A/B design variants reliably.
+- Clients time out at their own `config.timeoutMs` (default 1000ms); the
+  `timeoutMs` argument does not apply to clients. To measure a design slower
+  than a second (most designs with a self-hosted LLM), raise the client's
+  timeout, or the run reports only timeouts.
+- p50/p95/p99 cover completed requests only. When more than 1% fail, the
+  summary's `explanations` says so; judge a latency target with
+  `successRate`, never from p95 alone.
+- A node's `avgLatencyMs` includes the downstream calls it waits on; its own
+  cost is its value minus its slowest child's.
