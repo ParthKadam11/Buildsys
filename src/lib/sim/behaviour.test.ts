@@ -2296,3 +2296,56 @@ describe("applied-ai authenticity audit fixes", () => {
     expect(guarded.nodes.cg?.checkedPerS ?? 0).toBeGreaterThan(5);
   });
 });
+
+describe("ai component latency and timing audit", () => {
+  function p50With(type: string, config: Record<string, unknown>) {
+    return simulateArchitecture(
+      doc([node("client", "c"), withConfig(node(type, "x", 200), config), node("server", "s", 400)], [["c", "x"], ["x", "s"]]),
+      opts({ trafficRps: 20, durationSec: 10, seed: 7 }),
+    ).summary.p50Ms;
+  }
+
+  it.each([
+    ["prompt-compressor", { compressMsPerTok: 0 }, { compressMsPerTok: 0.5 }],
+    ["rl-environment", { stepMs: 0 }, { stepMs: 500 }],
+    ["reward-model", { scoreMs: 0 }, { scoreMs: 500 }],
+    ["vectorized-env", { stepMs: 0 }, { stepMs: 500 }],
+    ["self-play-arena", { matchMs: 0 }, { matchMs: 500 }],
+    ["citation-verifier", { verificationLatencyMs: 0 }, { verificationLatencyMs: 500 }],
+    ["intent-classifier", { classificationLatencyMs: 0 }, { classificationLatencyMs: 500 }],
+    ["rag-tracer", { overheadMsPerStage: 0 }, { overheadMsPerStage: 125 }],
+    ["continuous-batcher", { formMs: 0, maxWaitMs: 0 }, { formMs: 500, maxWaitMs: 0 }],
+  ] as const)("%s: its latency knob adds end-to-end latency", (type, off, on) => {
+    const added = p50With(type, on) - p50With(type, off);
+    expect(added).toBeGreaterThan(450);
+    expect(added).toBeLessThan(550);
+  });
+
+  it("intent-classifier and rag-tracer never queue behind their single preset slot", () => {
+    for (const [type, config] of [
+      ["intent-classifier", { classificationLatencyMs: 100 }],
+      ["rag-tracer", { overheadMsPerStage: 25 }],
+    ] as const) {
+      const r = simulateArchitecture(
+        doc([node("client", "c"), withConfig(node(type, "x", 200), config), node("server", "s", 400)], [["c", "x"], ["x", "s"]]),
+        opts({ trafficRps: 100, durationSec: 10 }),
+      );
+      expect(r.summary.successRate, type).toBeGreaterThan(0.98);
+    }
+  });
+
+  it("continuous-batcher: a slow downstream does not flush the next batch early", () => {
+    const slow = node("server", "s", 400);
+    const slowServer = { ...withConfig(slow, { capacity: 1000 }), data: { ...withConfig(slow, { capacity: 1000 }).data, resources: { ...slow.data.resources, latencyMs: 1500 } } };
+    const snap = liveSnap(
+      doc(
+        [withConfig(node("client", "c"), { timeoutMs: 0 }), withConfig(node("continuous-batcher", "b", 200), { maxBatchSize: 4, maxWaitMs: 1000, formMs: 0 }), slowServer],
+        [["c", "b"], ["b", "s"]],
+      ),
+      opts({ trafficRps: 5, durationSec: 20, seed: 7 }),
+    );
+    // Steady 5 rps fills 4 in 600 ms, inside the 1 s window; a stale timer
+    // from the batch still in flight downstream used to cut batches short.
+    expect(snap.nodes.b?.meanBatchSize ?? 0).toBeCloseTo(4, 5);
+  });
+});

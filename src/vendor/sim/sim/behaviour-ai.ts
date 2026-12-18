@@ -856,10 +856,12 @@ const finetune: ComponentBehaviour = {
  * ------------------------------------------------------------------ */
 
 interface BatchExt {
-  buffer: Array<ReqLike | null>;
+  buffer: ReqLike[];
   arrivedAt: number[];
-  head: number;
-  ticking: boolean;
+  /** The member the flush timer is armed on; null while the buffer is empty. */
+  timerOwner: ReqLike | null;
+  /** When the current batch flushes: first arrival + maxWaitMs. */
+  deadlineAt: number;
   releasedSum: number;
   waitSum: number;
   batchCount: number;
@@ -869,6 +871,13 @@ function batchExt(state: NodeStateLike): BatchExt {
   return state.ext as BatchExt;
 }
 
+// Buildsys patch: buffered members hold a pool slot (holdPool) so a member
+// whose caller gives up leaves the buffer through onPoolRelease. The flush
+// timer is owned by one live member and moves to the next if it leaves:
+// the engine never fires a wake for a resolved request, so a timed-out
+// first member used to strand its partial batch until maxBatchSize filled.
+// A wake from a batch that already left at maxBatchSize is ignored rather
+// than flushing the next batch before its own maxWaitMs.
 const batch: ComponentBehaviour = {
   kind: 'batch',
   blocksOnDownstream: false,
@@ -880,23 +889,25 @@ const batch: ComponentBehaviour = {
   creditsJoinCompletion: true,
 
   initState(): BatchExt {
-    return { buffer: [], arrivedAt: [], head: 0, ticking: false, releasedSum: 0, waitSum: 0, batchCount: 0 };
+    return { buffer: [], arrivedAt: [], timerOwner: null, deadlineAt: 0, releasedSum: 0, waitSum: 0, batchCount: 0 };
   },
 
   onAdmit(ctx, state, req): AdmitAction {
     const ext = batchExt(state);
     const maxBatch = Math.max(1, Math.floor(num(state.config.maxBatchSize, 16)));
     const qLimit = ctx.effectiveQueueLimit(state);
-    if (qLimit > 0 && ext.buffer.length - ext.head >= qLimit) return 'shed';
+    if (qLimit > 0 && ext.buffer.length >= qLimit) return 'shed';
+    if (!ctx.holdPool(state, req)) return 'handled';
     ext.buffer.push(req);
     ext.arrivedAt.push(ctx.now);
-    if (ext.buffer.length - ext.head >= maxBatch) {
+    if (ext.buffer.length >= maxBatch) {
       releaseBatch(ctx, state, ext);
       return 'handled';
     }
-    if (ext.buffer.length - ext.head === 1 && !ext.ticking) {
-      ext.ticking = true;
+    if (ext.timerOwner === null) {
       const wait = Math.max(0, num(state.config.maxWaitMs, 50));
+      ext.timerOwner = req;
+      ext.deadlineAt = ctx.now + wait;
       ctx.wakeAfter(state, req, wait);
     }
     return 'handled';
@@ -904,30 +915,37 @@ const batch: ComponentBehaviour = {
 
   onWake(ctx, state, req) {
     const ext = batchExt(state);
-    if (!ext.ticking) return;
-    if (ext.buffer.length - ext.head === 0) {
-      ext.ticking = false;
-      return;
-    }
+    if (req !== ext.timerOwner) return;
     releaseBatch(ctx, state, ext);
+  },
+
+  onPoolRelease(ctx, state, req) {
+    const ext = batchExt(state);
+    const i = ext.buffer.indexOf(req);
+    if (i < 0) return;
+    ext.buffer.splice(i, 1);
+    ext.arrivedAt.splice(i, 1);
+    if (ext.timerOwner !== req) return;
+    const next = ext.buffer[0] ?? null;
+    ext.timerOwner = next;
+    if (next !== null) ctx.wakeAfter(state, next, Math.max(0, ext.deadlineAt - ctx.now));
   },
 
   onDiscard(ctx, state) {
     const ext = batchExt(state);
-    for (let i = ext.head; i < ext.buffer.length; i++) {
-      const r = ext.buffer[i];
-      if (r) ctx.fail(r, 'no-route', 0);
-    }
+    const held = ext.buffer;
     ext.buffer = [];
     ext.arrivedAt = [];
-    ext.head = 0;
-    ext.ticking = false;
+    ext.timerOwner = null;
+    for (const r of held) {
+      ctx.releasePool(r);
+      ctx.fail(r, 'no-route', 0);
+    }
   },
 
   load(ctx, state) {
     const ext = batchExt(state);
-    const limit = Math.max(1, Math.floor(num(state.config.queueLimit, 256)));
-    return (ext.buffer.length - ext.head) / limit;
+    return ext.buffer.length / Math.max(1, ctx.effectiveQueueLimit(state));
   },
 
   decorateStats(ctx, state, stats: NodeStats): void {
@@ -944,26 +962,26 @@ function releaseBatch(
   state: NodeStateLike,
   ext: BatchExt,
 ): void {
-  const count = ext.buffer.length - ext.head;
-  if (count <= 0) return;
-  const formMs = Math.max(0, num(state.config.formMs, 1));
-  const first = ext.buffer[ext.head];
-  if (first && formMs > 0) ctx.addServiceDelay(first, formMs);
-  ext.releasedSum += count;
-  ext.batchCount += 1;
-  ctx.countCustom(state, 'released', count);
-  for (let i = ext.head; i < ext.buffer.length; i++) {
-    const r = ext.buffer[i];
-    if (!r) continue;
-    const arrived = ext.arrivedAt[i] ?? ctx.now;
-    ext.waitSum += Math.max(0, ctx.now - arrived);
-    ext.buffer[i] = null;
-    ctx.resumeAdmission(state, r);
-  }
-  ext.head = 0;
+  const members = ext.buffer;
+  const arrivals = ext.arrivedAt;
   ext.buffer = [];
   ext.arrivedAt = [];
-  ext.ticking = false;
+  ext.timerOwner = null;
+  if (members.length === 0) return;
+  const formMs = Math.max(0, num(state.config.formMs, 1));
+  ext.releasedSum += members.length;
+  ext.batchCount += 1;
+  ctx.countCustom(state, 'released', members.length);
+  for (let i = 0; i < members.length; i++) {
+    const r = members[i];
+    ext.waitSum += Math.max(0, ctx.now - arrivals[i]);
+    ctx.releasePool(r);
+    // Buildsys patch: every member waits out the formation step, served
+    // here without a slot. resumeAdmission's zero-service hop dropped the
+    // delay, so formMs had no effect at all.
+    if (formMs > 0) ctx.addServiceDelay(r, formMs);
+    ctx.serveWithin(state, r, noDrain);
+  }
 }
 
 /* ---- KV Cache Manager --------------------------------------------- *
@@ -1150,7 +1168,9 @@ const compress: ComponentBehaviour = {
     ctx.countCustom(state, 'tokensSaved', saved);
     ctx.countCustom(state, 'compressedCount', 1);
     ctx.countCustom(state, 'ratioSum', compressed / Math.max(1, prompt));
-    return 'passthru';
+    // Buildsys patch: 'serve', not 'passthru' - a passthru hop never
+    // consumes addServiceDelay, so the compress time was dropped.
+    return 'serve';
   },
 
   decorateStats(ctx, state, stats: NodeStats): void {
@@ -1300,7 +1320,8 @@ const env: ComponentBehaviour = {
       ext.epCount += 1;
       ctx.countCustom(state, 'episodes', 1);
     }
-    return 'passthru';
+    // Buildsys patch: 'serve' so stepMs is honoured (passthru dropped it).
+    return 'serve';
   },
 
   decorateStats(ctx, state, stats: NodeStats): void {
@@ -1390,7 +1411,8 @@ const rewardmodel: ComponentBehaviour = {
     if (scoreMs > 0) ctx.addServiceDelay(req, scoreMs);
     ctx.countCustom(state, 'scored', 1);
     ctx.countCustom(state, 'scoreSum', score);
-    return 'passthru';
+    // Buildsys patch: 'serve' so scoreMs is honoured (passthru dropped it).
+    return 'serve';
   },
 
   decorateStats(ctx, state, stats: NodeStats): void {
@@ -1756,7 +1778,8 @@ const venv: ComponentBehaviour = {
     }
     // Buildsys patch: count admitted requests so throughputVsSingle is steps/req.
     ctx.countCustom(state, 'reqs', 1);
-    return 'passthru';
+    // Buildsys patch: 'serve' so stepMs is honoured (passthru dropped it).
+    return 'serve';
   },
 
   decorateStats(ctx, state, stats: NodeStats): void {
@@ -1880,7 +1903,8 @@ const selfplay: ComponentBehaviour = {
     ctx.countCustom(state, 'matches', 1);
     ctx.countCustom(state, 'wins', outcome === 'win' ? 1 : 0);
     ctx.countCustom(state, 'eloSum', ext.elo);
-    return 'passthru';
+    // Buildsys patch: 'serve' so matchMs is honoured (passthru dropped it).
+    return 'serve';
   },
 
   decorateStats(ctx, state, stats: NodeStats): void {
@@ -2073,7 +2097,9 @@ const citation: ComponentBehaviour = {
       ctx.reject(state, req, 'rejected');
       return 'handled';
     }
-    return 'passthru';
+    // Buildsys patch: 'serve' so verificationLatencyMs is honoured
+    // (passthru dropped it).
+    return 'serve';
   },
 
   decorateStats(ctx, state, stats: NodeStats): void {
@@ -2115,7 +2141,10 @@ const intent: ComponentBehaviour = {
     }
     if (latency > 0) ctx.addServiceDelay(req, latency);
     ctx.countCustom(state, kind, 1);
-    return 'passthru';
+    // Buildsys patch: served here without a slot so the classify time is
+    // honoured (a passthru hop dropped it) and capacity 1 never queues.
+    ctx.serveWithin(state, req, noDrain);
+    return 'handled';
   },
 
   decorateStats(ctx, state, stats: NodeStats): void {
@@ -2247,7 +2276,10 @@ const ragtrace: ComponentBehaviour = {
     ctx.countCustom(state, 'traced', 1);
     ctx.countCustom(state, 'stages', nStages);
     ctx.countCustom(state, 'overheadMs', totalMs);
-    return 'passthru';
+    // Buildsys patch: served here without a slot so the trace overhead is
+    // honoured (a passthru hop dropped it) and capacity 1 never queues.
+    ctx.serveWithin(state, req, noDrain);
+    return 'handled';
   },
 
   decorateStats(ctx, state, stats: NodeStats): void {
