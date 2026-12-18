@@ -98,8 +98,6 @@ const MAX_INSTANCES = 512;
 const LATENCY_WINDOW_MS = 5000;
 /** Capacity of each latency ring buffer. */
 const LATENCY_RING = 4096;
-/** Max samples sorted per percentile computation; beyond this the window is strided. */
-const PERCENTILE_SAMPLE_CAP = 512;
 /** Latencies a tally holds before its first doubling: 40s at 100 rps. */
 const TALLY_INITIAL = 4096;
 /** Starting length of each client's own tally buffer; it doubles as needed. */
@@ -569,20 +567,14 @@ class LatencyRing {
     const cutoff = now - LATENCY_WINDOW_MS;
     const s = this.scratch;
     let n = 0;
-    // Walk newest-first and stop at the window edge. Sampling is capped: a
-    // few hundred points give the same percentiles as several thousand, and
-    // this keeps snapshot() cheap at 10Hz under heavy traffic.
-    const limit =
-      this.count < PERCENTILE_SAMPLE_CAP ? this.count : PERCENTILE_SAMPLE_CAP;
-    const stride =
-      this.count > PERCENTILE_SAMPLE_CAP
-        ? Math.floor(this.count / PERCENTILE_SAMPLE_CAP)
-        : 1;
-    for (let i = 0, taken = 0; taken < limit && i < this.count; i += stride) {
+    // Buildsys patch: walk every sample inside LATENCY_WINDOW_MS (bounded by
+    // LATENCY_RING = 4096) without striding. Striding from `head - 1` shifted
+    // which subset was sampled on every arrival, making p95/p99 jump wildly as
+    // tail outliers popped in and out of the strided subset.
+    for (let i = 0; i < this.count; i++) {
       const idx = (this.head - 1 - i + LATENCY_RING * 2) % LATENCY_RING;
       if (this.times[idx] < cutoff) break;
       s[n++] = this.vals[idx];
-      taken++;
     }
     if (n === 0) {
       out[0] = 0;
