@@ -146,7 +146,11 @@ function write(v: number | null, as: 'pct' | 'rate' | 'ms' | 'count'): string {
     case 'ms':
       return formatMs(v);
     case 'count':
-      return v >= 1000 ? groupWhole(v) : formatCount(Math.round(v));
+      if (v >= 1000) return groupWhole(v);
+      // Small fractional readings (0.49 reward, 0.93× speedup) must not round
+      // to a whole number that contradicts the step's own prediction.
+      if (Math.abs(v) < 10 && !Number.isInteger(v)) return String(Number(v.toFixed(2)));
+      return formatCount(Math.round(v));
   }
 }
 

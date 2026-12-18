@@ -161,7 +161,7 @@ const C_CITATION: Question = {
   start: () =>
     topo(
       [
-        node('c', 'client', 'Client', { rps: 30, timeoutMs: 5000 }),
+        node('c', 'client', 'Client', { rps: 100, timeoutMs: 5000 }),
         node('cit', 'citation', 'Citation Verifier', {
           verificationLatencyMs: 50,
           groundingThresholdPct: 30,
@@ -183,7 +183,7 @@ const C_CITATION: Question = {
         answer: 1,
       },
       ring: 'cit',
-      watch: [{ when: [at(stat('cit', 'groundedRate'), 0.55)], holdMs: 1000 }],
+      watch: [{ when: [at(stat('cit', 'groundedRate'), 0.62), below(stat('cit', 'groundedRate'), 0.78)], holdMs: 1000 }],
       figs: [
         fig(stat('cit', 'groundedRate'), 'grounded share', 'pct'),
         fig(stat('cit', 'ungroundedRate'), 'ungrounded share', 'pct'),
@@ -202,7 +202,7 @@ const C_CITATION: Question = {
       },
       ring: 'cit',
       act: patchAct('Threshold 30% → 80%', 'cit', { groundingThresholdPct: 80 }),
-      watch: [{ when: [below(stat('cit', 'groundedRate'), 0.35), at(stat('cit', 'ungroundedRate'), 0.65)], holdMs: 1000 }],
+      watch: [{ when: [below(stat('cit', 'groundedRate'), 0.28), at(stat('cit', 'ungroundedRate'), 0.72)], holdMs: 1000 }],
       figs: [
         fig(stat('cit', 'groundedRate'), 'grounded share', 'pct'),
         fig(stat('cit', 'ungroundedRate'), 'ungrounded share', 'pct'),

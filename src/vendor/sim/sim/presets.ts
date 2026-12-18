@@ -767,10 +767,12 @@ function baseConfig(kind: NodeKind): Omit<NodeConfig, keyof typeof EXTRA_DEFAULT
         fusionMs: 1,
       };
     case 'reviewqueue':
-      // Human review: serviceMs is reviewSec. cv 0 keeps the draw deterministic.
+      // Human review: the behaviour charges reviewSec (minus any escalation
+      // cut) itself, so serviceMs stays 0 or every review is paid twice.
+      // Buildsys patch: it was 120000, doubling the review time.
       return {
         capacity: 5,
-        serviceMs: 120000,
+        serviceMs: 0,
         serviceCv: 0,
         queueLimit: 0,
         hitRate: 0,

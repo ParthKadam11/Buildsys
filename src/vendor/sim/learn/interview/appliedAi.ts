@@ -636,7 +636,8 @@ const AI11: Question = {
   start: () =>
     topo(
       [
-        client_('c', 100),
+        // 500/s keeps the windowed leak share within a few points of 1 − recall^entities.
+        client_('c', 500),
         node('inf', 'inference', 'Inference', { inferenceMode: 'hosted', serviceMs: 100 }),
       ],
       [edge('c', 'inf')],
@@ -671,7 +672,7 @@ const AI11: Question = {
             ),
         },
       },
-      watch: [{ when: [at(stat('red', 'leakRate'), 0.12), below(stat('red', 'leakRate'), 0.27)], holdMs: 1500 }],
+      watch: [{ when: [at(stat('red', 'leakRate'), 0.15), below(stat('red', 'leakRate'), 0.23)], holdMs: 1500 }],
       figs: [
         fig(stat('red', 'leakRate'), 'leak share', 'pct'),
         fig(stat('red', 'overRedactRate'), 'over-redacted', 'pct'),
@@ -687,7 +688,7 @@ const AI11: Question = {
       name: 'Recall trades both ways',
       banner: 'Drop recall to 50% - a cheaper, weaker detector.',
       act: patchAct('Recall = 50%', 'red', { detectionRecall: 0.5 }),
-      watch: [{ when: [at(stat('red', 'leakRate'), 0.6)], holdMs: 1500 }],
+      watch: [{ when: [at(stat('red', 'leakRate'), 0.68), below(stat('red', 'leakRate'), 0.82)], holdMs: 1500 }],
       figs: [fig(stat('red', 'leakRate'), 'leak share', 'pct')],
       facts: { leak: { probe: stat('red', 'leakRate'), as: 'pct' } },
       why: 'Leak climbs to {leak}. Every point of recall you give up is paid in leaked entities; every point you buy is paid in over-redacted text and latency. There is no safe corner, only a chosen exposure.',
@@ -959,7 +960,9 @@ const AI17: Question = {
   blurb: 'Exact-prefix reuse: reads at 0.1×, writes at 1.25×. Break-even after one reuse - arithmetic, not magic.',
   start: () =>
     topo(
-      [client_('c', 10), inf('inf', 'Inference', { promptTokens: 4096, outputTokens: 100, promptFetchMs: 0, inputPricePer1M: 3 })],
+      // 20/s, not 10/s: at 90% hits a 10-call window is all hits a third of
+      // the time, so mean TTFT flickered to 0ms. 50/s saturates the GPU.
+      [client_('c', 20), inf('inf', 'Inference', { promptTokens: 4096, outputTokens: 100, promptFetchMs: 0, inputPricePer1M: 3 })],
       [edge('c', 'inf')],
     ),
   steps: [
@@ -973,7 +976,8 @@ const AI17: Question = {
         answer: 1,
       },
       act: patchAct('Prefix hit rate 90%', 'inf', { prefixCacheHitPct: 90 }),
-      watch: [{ when: [below(stat('inf', 'ttftMeanMs'), 60)], holdMs: 1000 }],
+      // ttftMeanMs reads 0 before the first call finishes; that is not a hit.
+      watch: [{ when: [at(stat('inf', 'ttftMeanMs'), 5), below(stat('inf', 'ttftMeanMs'), 60)], holdMs: 1000 }],
       figs: [
         fig(stat('inf', 'ttftMeanMs'), 'time to first token', 'ms'),
         fig(stat('inf', 'costRateUsd'), 'cost $/s', 'rate'),
@@ -1192,10 +1196,10 @@ const AI21: Question = {
         answer: 1,
       },
       act: patchAct('Offer 200 a second', 'c', { rps: 200 }),
-      watch: [{ when: [at({ of: 'failing' }, 0.15)], holdMs: 1500 }],
+      watch: [{ when: [at({ of: 'failing' }, 0.19), below({ of: 'failing' }, 0.27)], holdMs: 1500 }],
       figs: [fig({ of: 'failing' }, 'failing share', 'pct'), fig({ of: 'goodput' }, 'goodput/s', 'rate')],
       facts: { failing: { probe: { of: 'failing' }, as: 'pct' } },
-      why: 'Failing share is {failing} - the product of five 95%s. At 10 steps it is 0.95^10 ≈ 60% success, at 20 steps ≈ 36%: autonomy spends reliability exponentially, which is why predefined workflows come first.',
+      why: 'Failing share is {failing} - one minus the product of five 95%s. At 10 steps it is 0.95^10 ≈ 60% success, at 20 steps ≈ 36%: autonomy spends reliability exponentially, which is why predefined workflows come first.',
     }),
     step({
       id: 'fix-one-step',
@@ -1317,7 +1321,16 @@ const AI24: Question = {
     step({
       id: 'little-law',
       name: 'Little’s law, live',
-      banner: '300 calls/s hit the guardrail; its 4% false positives are about to land somewhere. One reviewer needs 12s per item (scaled down from minutes of real human review).',
+      banner: '300 calls/s hit the guardrail; its 4% false positives (12/s) go to human review. One reviewer needs 12s per item (scaled down from minutes of real human review).',
+      // The lesson this step joins may have left other rates behind.
+      setup: (t) => ({
+        ...t,
+        nodes: t.nodes.map((n) =>
+          n.id === 'c' ? { ...n, config: { ...n.config, rps: 300 } }
+            : n.id === 'gr' ? { ...n, config: { ...n.config, falsePositive: 0.04 } }
+              : n,
+        ),
+      }),
       predict: {
         ask: 'Reviewers needed to hold the line (12/s × 12s) ≈',
         choices: ['12', '144', '1,440'],
@@ -1328,11 +1341,19 @@ const AI24: Question = {
         label: 'Add review queue + reviewers',
         change: {
           kind: 'build',
+          // The guardrail drops what it flags rather than forwarding it, so
+          // the flagged stream enters as its own source at the same 12/s.
           build: (t) =>
-            appendAfter(t, 'gr', [
-              node('q', 'queue', 'Review Queue', { queueLimit: 100000 }),
-              node('rev', 'reviewqueue', 'Reviewers', { capacity: 1, serviceMs: 12000, reviewSec: 12 }),
-            ]),
+            layoutTopology({
+              ...t,
+              nodes: [
+                ...t.nodes,
+                node('fl', 'client', 'Flagged items (4% of 300/s)', { rps: 12, timeoutMs: 0 }),
+                node('q', 'queue', 'Review Queue', { queueLimit: 100000 }),
+                node('rev', 'reviewqueue', 'Reviewers', { capacity: 1, reviewSec: 12 }),
+              ],
+              edges: [...t.edges, edge('fl', 'q'), edge('q', 'rev')],
+            }),
         },
       },
       watch: [{ when: [at({ of: 'waiting', node: 'q' }, 50)], holdMs: 800 }],
@@ -1344,20 +1365,24 @@ const AI24: Question = {
         waiting: { probe: { of: 'waiting', node: 'q' }, as: 'count', peak: true },
         reviewed: { probe: stat('rev', 'reviewedRate'), as: 'rate' },
       },
-      why: 'Backlog peaks past {waiting} while one reviewer finishes {reviewed}/s. λ×W = 12/s × 12s = 144 reviewers at this scaled review time - with real 2-minute reviews it would be 1,440. Either the FPR or the review time has to move (AI-10’s dial); wishing is not a staffing plan.',
+      why: 'Backlog peaks past {waiting} while one reviewer finishes a single item every 12s. λ×W = 12/s × 12s = 144 reviewers at this scaled review time - with real 2-minute reviews it would be 1,440. Either the FPR or the review time has to move (AI-10’s dial); wishing is not a staffing plan.',
     }),
     step({
       id: 'staff-up',
       name: 'Staff up',
       banner: '200 reviewers at 12s each ≈ 16 reviews/s - finally ahead of the 12/s inflow.',
       act: patchAct('200 reviewers', 'rev', { capacity: 200 }),
-      // Completions land in 12s bursts (reviewers finish in cohorts), so the
-      // rate spikes and decays between cohorts — a 300ms hold on the burst
-      // is the honest tick, not a full second of sustained rate.
-      watch: [{ when: [at(stat('rev', 'reviewedRate'), 1)], holdMs: 300 }],
-      figs: [fig(stat('rev', 'reviewedRate'), 'reviewed/s', 'rate')],
-      facts: { reviewed: { probe: stat('rev', 'reviewedRate'), as: 'rate' } },
-      why: 'Reviewed rate {reviewed}/s matches 200 ÷ 12s. Staffing must sit above λ×W with headroom for variance - at exactly λ×W the queue still grows on every unlucky minute.',
+      // The first reviews finish 12s in; then completions track the inflow.
+      watch: [{ when: [at(stat('rev', 'reviewedRate'), 9), below({ of: 'waiting', node: 'q' }, 5)], holdMs: 1000 }],
+      figs: [
+        fig(stat('rev', 'reviewedRate'), 'reviewed/s', 'rate'),
+        fig({ of: 'waiting', node: 'q' }, 'items waiting', 'count'),
+      ],
+      facts: {
+        reviewed: { probe: stat('rev', 'reviewedRate'), as: 'rate' },
+        waiting: { probe: { of: 'waiting', node: 'q' }, as: 'count' },
+      },
+      why: 'Reviewers keep pace at {reviewed}/s with {waiting} waiting: 200 ÷ 12s ≈ 16.7/s of capacity against 12/s flagged. Staffing must sit above λ×W with headroom for variance - at exactly λ×W the queue still grows on every unlucky minute.',
     }),
   ],
 };
@@ -1652,20 +1677,41 @@ const M01: Question = {
     step({
       id: 'run-it-yourself',
       name: 'Run it yourself',
-      banner: 'Now leave the hosted API: the same 1,000/500-token calls on your own 8B GPU, streamed token by token.',
+      banner: 'Now leave the hosted API: the same 1,000/500-token calls on your own 8B GPU, streamed token by token, at 5 calls/s - one GPU, not a hosted fleet.',
       predict: {
         ask: 'First token vs finished, self-hosted 8B:',
         choices: ['~40ms vs ~2.4s', '~2.4s both', '~40ms both'],
         answer: 0,
       },
       ring: 'inf',
-      act: patchAct('Self-hosted + streaming', 'inf', {
-        inferenceMode: 'selfHosted',
-        stepScheduler: 'formula',
-        streamOutput: true,
-        promptTokens: 1000,
-        outputTokens: 500,
-      }),
+      // 50 calls/s of 2.5s decodes saturates one GPU (KV pool full, every
+      // call times out), so the step runs at a rate one GPU can hold.
+      act: {
+        label: 'Self-hosted + streaming',
+        change: {
+          kind: 'build',
+          build: (t) => ({
+            ...t,
+            nodes: t.nodes.map((n) =>
+              n.id === 'c'
+                ? { ...n, config: { ...n.config, rps: 5 } }
+                : n.id === 'inf'
+                  ? {
+                      ...n,
+                      config: {
+                        ...n.config,
+                        inferenceMode: 'selfHosted',
+                        stepScheduler: 'formula',
+                        streamOutput: true,
+                        promptTokens: 1000,
+                        outputTokens: 500,
+                      },
+                    }
+                  : n,
+            ),
+          }),
+        },
+      },
       watch: [{ when: [at(stat('inf', 'ttftMeanMs'), 25), at(stat('inf', 'totalMeanMs'), 1500)], holdMs: 1000 }],
       figs: [
         fig(stat('inf', 'ttftMeanMs'), 'time to first token', 'ms'),

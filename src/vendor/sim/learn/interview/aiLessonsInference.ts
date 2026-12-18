@@ -193,9 +193,9 @@ const C_KVCACHE: Question = {
     step({
       id: 'kv-evict',
       name: 'Fill the block pool',
-      banner: 'Each 1,500-token request needs 94 blocks (16 tokens/block) from a 500-block pool. Watch evictions start once the pool is full.',
+      banner: 'Each 1,500-token request needs 94 blocks (16 tokens/block) from a 500-block pool. A finished request leaves its blocks cached for reuse, so at 20 req/s the pool fills with cache in well under a second.',
       predict: {
-        ask: 'Once 5–6 requests fill the 500-block pool, what happens to new requests?',
+        ask: 'Once cached blocks fill the 500-block pool, what happens to new requests?',
         choices: ['The pool grows automatically', 'Old blocks are evicted to make room', 'Requests skip attention'],
         answer: 1,
       },
@@ -209,7 +209,7 @@ const C_KVCACHE: Question = {
         ev: { probe: stat('kv', 'evictionsPerS'), as: 'rate' },
         used: { probe: stat('kv', 'usedBlocks'), as: 'count' },
       },
-      why: 'With {used} blocks occupied, the manager evicts {ev}/s to admit new sequences. Evicting a prefix block means the next call with that prefix must recompute its prefill.',
+      why: 'Only {used} blocks are in active use, yet the manager evicts {ev}/s of cold cached blocks to admit new sequences. Evicting a prefix block means the next call with that prefix must recompute its prefill.',
     }),
     step({
       id: 'kv-shorter-context',
@@ -222,7 +222,8 @@ const C_KVCACHE: Question = {
       },
       ring: 'kv',
       act: patchAct('Context 1500 → 384 tok', 'kv', { promptTokens: 256, outputTokens: 128 }),
-      watch: [{ when: [below(stat('kv', 'evictionsPerS'), 600)], holdMs: 1000 }],
+      // The step reruns on an empty pool; wait for the cache to fill and churn.
+      watch: [{ when: [at(stat('kv', 'evictionsPerS'), 300), below(stat('kv', 'evictionsPerS'), 700)], holdMs: 1000 }],
       figs: [fig(stat('kv', 'evictionsPerS'), 'evictions/s', 'rate')],
       facts: { ev: { probe: stat('kv', 'evictionsPerS'), as: 'rate' } },
       why: 'Evictions drop to {ev}/s. KV memory pressure is proportional to total tokens in flight — shorter contexts directly buy back cache residency.',
@@ -382,7 +383,8 @@ const C_MODELROUTER: Question = {
         answer: 1,
       },
       ring: 'mr',
-      watch: [{ when: [at(stat('mr', 'easyRate'), 20), below(stat('mr', 'meanRouteMs'), 350)], holdMs: 1000 }],
+      // Slow calls finish 800ms late; wait until they are in the mean.
+      watch: [{ when: [at(stat('mr', 'easyRate'), 20), at(stat('mr', 'meanRouteMs'), 200), below(stat('mr', 'meanRouteMs'), 300)], holdMs: 1500 }],
       figs: [
         fig(stat('mr', 'easyRate'), 'easy/s', 'rate'),
         fig(stat('mr', 'hardRate'), 'hard/s', 'rate'),

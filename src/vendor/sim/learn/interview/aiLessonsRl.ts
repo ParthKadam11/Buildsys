@@ -501,7 +501,8 @@ const C_CURRICULUM: Question = {
       },
       ring: 'cur',
       act: patchAct('End difficulty 100% → 50%', 'cur', { endDifficultyPct: 50 }),
-      watch: [{ when: [below(stat('cur', 'currentDifficultyPct'), 55)], holdMs: 1000 }],
+      // The step reruns from episode 0, so wait for the ramp to reach the cap.
+      watch: [{ when: [at(stat('cur', 'currentDifficultyPct'), 48), below(stat('cur', 'currentDifficultyPct'), 51)], holdMs: 1000 }],
       figs: [fig(stat('cur', 'currentDifficultyPct'), 'difficulty %', 'count')],
       facts: { diff: { probe: stat('cur', 'currentDifficultyPct'), as: 'count' } },
       why: 'Difficulty settles at {diff}%. A good curriculum keeps the agent in the sweet spot where tasks are neither trivial nor impossible.',
@@ -560,7 +561,8 @@ const C_SELFPLAY: Question = {
       },
       ring: 'sp',
       act: patchAct('Win prob 75% → 30%', 'sp', { winProbPct: 30 }),
-      watch: [{ when: [below(stat('sp', 'currentElo'), 1550)], holdMs: 1000 }],
+      // The step reruns from 1500, so require a real fall below the start.
+      watch: [{ when: [below(stat('sp', 'currentElo'), 1480)], holdMs: 1000 }],
       figs: [
         fig(stat('sp', 'currentElo'), 'current Elo', 'count'),
         fig(stat('sp', 'winRate'), 'win rate', 'pct'),
