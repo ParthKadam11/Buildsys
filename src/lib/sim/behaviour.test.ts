@@ -2578,7 +2578,7 @@ describe("ai component inspector knobs reach the engine", () => {
   it("reward-shaper: countBased adds a bonus that decays with visits", () => {
     const snap = liveSnap(
       doc([node("client", "c"), withConfig(node("reward-shaper", "rs", 200), { shapingMode: "countBased", potentialScale: 1, stepPenalty: 0, sparseReward: 0 }), node("server", "s", 400)], [["c", "rs"], ["rs", "s"]]),
-      opts({ trafficRps: 50, durationSec: 6 }),
+      opts({ trafficRps: 50, durationSec: 12 }),
     );
     const mean = snap.nodes.rs?.shapedRewardMean ?? 0;
     expect(mean).toBeGreaterThan(0);

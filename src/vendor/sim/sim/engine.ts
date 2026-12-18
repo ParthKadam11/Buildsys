@@ -117,6 +117,12 @@ const DIURNAL_PEAK = 2;
 const RATE_WINDOW_MS = 1000;
 /** Number of buckets the rate window is split into. */
 const RATE_BUCKETS = 10;
+/* Buildsys patch: behaviour counters (countCustom/counterRate) average over
+   3s. In 0.9s a component sees only 20-45 events at lesson rates, so its
+   shares, scores and per-second readouts jittered by ±15% from sampling
+   alone. They feed stats only, never decisions. Traffic counters keep 1s so
+   spikes stay sharp and offered/goodput stay on one span. */
+const CUSTOM_RATE_BUCKETS = 30;
 /** How often a HistoryPoint is appended. */
 const HISTORY_INTERVAL_MS = 250;
 /** How many HistoryPoints are retained (~60s). */
@@ -478,13 +484,18 @@ class IdempotencyKeys {
  * ------------------------------------------------------------------ */
 
 class RateCounter {
-  private buckets = new Float64Array(RATE_BUCKETS);
-  private stamps = new Float64Array(RATE_BUCKETS).fill(-1);
+  private buckets: Float64Array;
+  private stamps: Float64Array;
   private bucketMs = RATE_WINDOW_MS / RATE_BUCKETS;
+
+  constructor(private readonly nBuckets: number = RATE_BUCKETS) {
+    this.buckets = new Float64Array(nBuckets);
+    this.stamps = new Float64Array(nBuckets).fill(-1);
+  }
 
   add(now: number, n: number): void {
     const stamp = Math.floor(now / this.bucketMs);
-    const idx = ((stamp % RATE_BUCKETS) + RATE_BUCKETS) % RATE_BUCKETS;
+    const idx = ((stamp % this.nBuckets) + this.nBuckets) % this.nBuckets;
     if (this.stamps[idx] !== stamp) {
       this.stamps[idx] = stamp;
       this.buckets[idx] = 0;
@@ -505,12 +516,12 @@ class RateCounter {
   rate(now: number): number {
     const current = Math.floor(now / this.bucketMs);
     let total = 0;
-    for (let i = 0; i < RATE_BUCKETS; i++) {
+    for (let i = 0; i < this.nBuckets; i++) {
       const age = current - this.stamps[i];
       // Sum only the fully elapsed buckets. age === 0 is the bucket still
       // filling: reading a partially elapsed bucket as if it were whole is
       // what makes a live rate flicker at the sampling boundary.
-      if (age > 0 && age < RATE_BUCKETS) {
+      if (age > 0 && age < this.nBuckets) {
         total += this.buckets[i];
       }
     }
@@ -522,7 +533,7 @@ class RateCounter {
     // the events could not have landed in (which under-reports every rate by
     // one bucket's worth). Every counter uses this same span, so goodput can
     // never exceed offered merely because one of them was briefly idle.
-    const elapsedBuckets = Math.max(1, Math.min(RATE_BUCKETS - 1, current));
+    const elapsedBuckets = Math.max(1, Math.min(this.nBuckets - 1, current));
     return (total * 1000) / (elapsedBuckets * this.bucketMs);
   }
 
@@ -4886,7 +4897,7 @@ export class Engine implements BehaviourCtx {
     }
     let counter = map.get(name);
     if (!counter) {
-      counter = new RateCounter();
+      counter = new RateCounter(CUSTOM_RATE_BUCKETS);
       map.set(name, counter);
     }
     counter.add(this.now, n);
@@ -5748,6 +5759,10 @@ function strongComponents(
 }
 
 function createNodeState(node: SimNode): NodeState {
+  /* Buildsys patch: per-node counters share the custom 3s window so ratios
+     a card divides (tokens or dollars per request, hit share) stay on one
+     span. Clients keep 1s: they draw the offered-traffic spikes lessons watch. */
+  const nb = node.kind === 'client' ? RATE_BUCKETS : CUSTOM_RATE_BUCKETS;
   return {
     id: node.id,
     kind: node.kind,
@@ -5768,13 +5783,13 @@ function createNodeState(node: SimNode): NodeState {
     busyMsAccum: 0,
     lastIntegrateMs: 0,
     utilization: 0,
-    arrivals: new RateCounter(),
-    completions: new RateCounter(),
-    errors: new RateCounter(),
-    sheds: new RateCounter(),
-    timeouts: new RateCounter(),
-    hits: new RateCounter(),
-    misses: new RateCounter(),
+    arrivals: new RateCounter(nb),
+    completions: new RateCounter(nb),
+    errors: new RateCounter(nb),
+    sheds: new RateCounter(nb),
+    timeouts: new RateCounter(nb),
+    hits: new RateCounter(nb),
+    misses: new RateCounter(nb),
     latency: new LatencyRing(),
     totalCompleted: 0,
     totalFailed: 0,
