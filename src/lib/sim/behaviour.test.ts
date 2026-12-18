@@ -2348,4 +2348,56 @@ describe("ai component latency and timing audit", () => {
     // from the batch still in flight downstream used to cut batches short.
     expect(snap.nodes.b?.meanBatchSize ?? 0).toBeCloseTo(4, 5);
   });
+
+  it("inference: a mid-run token edit releases exactly the KV each request reserved", () => {
+    for (const stepScheduler of ["steps", "formula"]) {
+      const topology = buildTopology(
+        doc([node("client", "c"), withConfig(node("inference-service", "inf", 200), { stepScheduler, promptTokens: 4000, outputTokens: 200 })], [["c", "inf"]]),
+        { trafficRps: 20 },
+      );
+      const engine = new Engine(topology, 42);
+      for (let t = 0; t < 3000; t += 100) engine.advance(100);
+      expect(engine.snapshot().nodes.inf?.kvOccupancy ?? 0, stepScheduler).toBeGreaterThan(0);
+      engine.updateNodeConfig("inf", { promptTokens: 100 });
+      engine.updateNodeConfig("c", { rps: 0 });
+      for (let t = 0; t < 30000; t += 100) engine.advance(100);
+      expect(engine.snapshot().nodes.inf?.kvOccupancy ?? 1, stepScheduler).toBe(0);
+    }
+  });
+
+  it("inference: prompts below minCacheableTokens never hit the prefix cache", () => {
+    const ttft = (minCacheableTokens: number) =>
+      liveSnap(
+        doc([node("client", "c"), withConfig(node("inference-service", "inf", 200), { stepScheduler: "formula", promptTokens: 4000, outputTokens: 8, prefixCacheHitPct: 100, minCacheableTokens })], [["c", "inf"]]),
+        opts({ trafficRps: 5, durationSec: 4 }),
+      ).nodes.inf?.ttftMeanMs ?? 0;
+    const cached = ttft(0);
+    const tooShort = ttft(8000);
+    // 8B / 4k / H100 fp16 / 0.4 MFU prefill ≈ 166 ms, skipped only on a hit.
+    expect(tooShort - cached).toBeGreaterThan(150);
+  });
+
+  it.each(["steps", "formula", "hosted"])("inference (%s): Self-RAG time before generation shows in TTFT and total", (mode) => {
+    const run = (selfRag: boolean) =>
+      liveSnap(
+        doc(
+          [
+            node("client", "c"),
+            withConfig(node("inference-service", "inf", 200), {
+              ...(mode === "hosted" ? { inferenceMode: "hosted", hostedLatencyMs: 100 } : { stepScheduler: mode }),
+              promptTokens: 256,
+              outputTokens: 8,
+              selfRag,
+              selfRagMs: 300,
+            }),
+          ],
+          [["c", "inf"]],
+        ),
+        opts({ trafficRps: 5, durationSec: 4 }),
+      ).nodes.inf;
+    const off = run(false);
+    const on = run(true);
+    expect((on?.ttftMeanMs ?? 0) - (off?.ttftMeanMs ?? 0)).toBeCloseTo(300, -1);
+    expect((on?.totalMeanMs ?? 0) - (off?.totalMeanMs ?? 0)).toBeCloseTo(300, -1);
+  });
 });

@@ -190,7 +190,10 @@ interface InfJob {
   queuedAt: number;
   firstTokenAt: number;
   cacheHit: boolean;
-  fetchMs: number;
+  /** Work before the first token outside the scheduler: fetch, Self-RAG, KV transfer, STT. */
+  preMs: number;
+  /** Work after the last token outside the scheduler: TTS. */
+  postMs: number;
 }
 
 interface InfExt {
@@ -210,6 +213,8 @@ interface InfExt {
   stepJobs: InfJob[];
   stepDur: number;
   queuedAt: WeakMap<ReqLike, number>;
+  /** KV bytes each running request reserved, released exactly on drain. */
+  reservedKv: WeakMap<ReqLike, number>;
 }
 
 function infExt(state: NodeStateLike): InfExt {
@@ -282,37 +287,28 @@ function startInf(
   const ext = infExt(state);
   ext.busy++;
   ext.activeSeqs++;
-  if (!hosted(state)) ext.activeKv += kvNeed(state);
+  // Buildsys patch: remember what this request reserved. Releasing
+  // kvNeed() re-read at drain time drifted the pool whenever token counts
+  // or the mode were edited mid-run: lowering them leaked capacity for
+  // good, raising them over-admitted.
+  const reserved = hosted(state) ? 0 : kvNeed(state);
+  ext.activeKv += reserved;
+  ext.reservedKv.set(req, reserved);
   const queuedAt = ext.queuedAt.get(req) ?? ctx.now;
   ext.queuedAt.delete(req);
   const queueWaitMs = Math.max(0, ctx.now - queuedAt);
 
-    const imageTokens = visualTokens(state);
-  const prompt = Math.max(0, num(state.config.promptTokens, 1000)) + imageTokens;
-  if (state.config.selfRag === true) {
-    ctx.addServiceDelay(req, Math.max(0, num(state.config.selfRagMs, 25)));
-  }
-  const mediaMs =
-    Math.max(0, num(state.config.audioSecPerReq, 0)) * Math.max(0, num(state.config.sttMsPerSec, 0)) +
-    Math.max(0, num(state.config.charsPerReq, 0)) * Math.max(0, num(state.config.ttsMsPerChar, 0));
-  if (mediaMs > 0) ctx.addServiceDelay(req, mediaMs);
-  if (state.config.phase === 'decode') {
-    const bytes = Math.max(0, num(state.config.promptTokens, 1000)) * kvBytesPerToken(cardOf(state));
-    const gbs = Math.max(0.001, num(state.config.interconnectGBs, 100));
-    ctx.addServiceDelay(req, (bytes / (gbs * 1e9)) * 1000);
-  }
+  const prompt = Math.max(0, num(state.config.promptTokens, 1000)) + visualTokens(state);
   const outTok = Math.max(0, num(state.config.outputTokens, 500));
   const mfu = Math.max(0.01, num(state.config.mfuPct, 40) / 100);
   const hitRoll = ctx.roll();
   const missRoll = ctx.roll();
-  const hitPct = clamp01(num(state.config.prefixCacheHitPct, 0) / 100);
-  const cacheHit = hitRoll < hitPct;
+  const cacheHit = hitRoll < prefixHitShare(state, prompt);
   const ttlMs = Math.max(0, num(state.config.promptCacheTtlSec, 60)) * 1000;
   const version = String(state.config.promptVersion ?? '@latest');
   const fetchMs = Math.max(0, num(state.config.promptFetchMs, 39));
   const cachedFresh = ctx.now - ext.promptCachedAt <= ttlMs && ext.promptVersionSeen === version;
   if (!cachedFresh && missRoll < 1) {
-    if (fetchMs > 0 && !stepsMode(state)) ctx.addServiceDelay(req, fetchMs);
     ext.promptCachedAt = ctx.now;
     if (ext.promptVersionSeen && ext.promptVersionSeen !== version) {
       ctx.countCustom(state, 'staleServes', 1);
@@ -321,8 +317,26 @@ function startInf(
   } else if (ext.promptVersionSeen && ext.promptVersionSeen !== version) {
     ctx.countCustom(state, 'staleServes', 1);
   }
-  let fetchAdd = 0;
-  if (!cachedFresh && fetchMs > 0) fetchAdd = fetchMs;
+
+  // Buildsys patch: work outside the model's own compute, split by which
+  // side of generation it sits on, so TTFT and total include it. Both
+  // used to omit it (fetch, Self-RAG, KV transfer and speech time were
+  // charged to the request but missing from every latency readout).
+  let preMs = !cachedFresh ? fetchMs : 0;
+  if (state.config.selfRag === true) preMs += Math.max(0, num(state.config.selfRagMs, 25));
+  preMs += Math.max(0, num(state.config.audioSecPerReq, 0)) * Math.max(0, num(state.config.sttMsPerSec, 0));
+  if (state.config.phase === 'decode') {
+    const bytes = prompt * kvBytesPerToken(cardOf(state));
+    const gbs = Math.max(0.001, num(state.config.interconnectGBs, 100));
+    preMs += (bytes / (gbs * 1e9)) * 1000;
+  }
+  const postMs =
+    Math.max(0, num(state.config.charsPerReq, 0)) * Math.max(0, num(state.config.ttsMsPerChar, 0));
+  ctx.addServiceDelay(req, preMs + postMs);
+
+  ctx.countCustom(state, 'starts', 1);
+  ctx.countCustom(state, 'inTokens', prompt);
+  ctx.countCustom(state, 'outTokens', outTok);
   if (hosted(state)) {
     const hostedMs = Math.max(0, num(state.config.hostedLatencyMs, 800));
     // Buildsys topology normally maps hostedLatencyMs onto serviceMs (gamma
@@ -330,12 +344,9 @@ function startInf(
     // draw would be 0ms - fall back to a deterministic surcharge so hosted
     // duration never collapses to instant.
     if (num(state.config.serviceMs, 0) <= 0 && hostedMs > 0) ctx.addServiceDelay(req, hostedMs);
-    ctx.countCustom(state, 'ttftMs', hostedMs + queueWaitMs);
+    ctx.countCustom(state, 'ttftMs', queueWaitMs + preMs + hostedMs);
     ctx.countCustom(state, 'tpotMs', 0);
-    ctx.countCustom(state, 'totalMs', hostedMs + queueWaitMs);
-    ctx.countCustom(state, 'starts', 1);
-    ctx.countCustom(state, 'inTokens', prompt);
-    ctx.countCustom(state, 'outTokens', outTok);
+    ctx.countCustom(state, 'totalMs', queueWaitMs + preMs + hostedMs + postMs);
     ctx.serveWithin(state, req, drained);
     return;
   }
@@ -345,9 +356,6 @@ function startInf(
   let prefillMs = prefillSeconds(card, prompt, tier, precision, mfu) * 1000;
   prefillMs *= cacheHit ? 0 : 1;
   if (stepsMode(state)) {
-    ctx.countCustom(state, 'starts', 1);
-    ctx.countCustom(state, 'inTokens', prompt);
-    ctx.countCustom(state, 'outTokens', outTok);
     ext.jobs.push({
       req,
       prompt,
@@ -361,13 +369,14 @@ function startInf(
       queuedAt,
       firstTokenAt: -1,
       cacheHit,
-      fetchMs: fetchAdd,
+      preMs,
+      postMs,
     });
     if (!ext.ticking) {
       ext.ticking = true;
       ext.stepJobs = ext.jobs.slice();
       ext.stepDur = stepMs(state, ext);
-      ctx.wakeAfter(state, req, fetchAdd + ext.stepDur);
+      ctx.wakeAfter(state, req, ext.stepDur);
     }
     return;
   }
@@ -379,13 +388,20 @@ function startInf(
   const factor = SPECULATIVE_FACTOR[draft] ?? 1;
   tpotMs = tpotMs / Math.max(1, factor);
   ctx.addServiceDelay(req, prefillMs + outTok * tpotMs);
-  ctx.countCustom(state, 'ttftMs', prefillMs + queueWaitMs);
+  ctx.countCustom(state, 'ttftMs', queueWaitMs + preMs + prefillMs);
   ctx.countCustom(state, 'tpotMs', tpotMs);
-  ctx.countCustom(state, 'totalMs', prefillMs + outTok * tpotMs + queueWaitMs);
-  ctx.countCustom(state, 'starts', 1);
-  ctx.countCustom(state, 'inTokens', prompt);
-  ctx.countCustom(state, 'outTokens', outTok);
+  ctx.countCustom(state, 'totalMs', queueWaitMs + preMs + prefillMs + outTok * tpotMs + postMs);
   ctx.serveWithin(state, req, drained);
+}
+
+/**
+ * Share of requests whose prefix is served from cache. A prompt below the
+ * provider's minimum cacheable length never hits.
+ */
+function prefixHitShare(state: NodeStateLike, promptTokens: number): number {
+  const minTok = Math.max(0, num(state.config.minCacheableTokens, 0));
+  if (promptTokens < minTok) return 0;
+  return clamp01(num(state.config.prefixCacheHitPct, 0) / 100);
 }
 
 function stepMs(state: NodeStateLike, ext: InfExt): number {
@@ -427,25 +443,32 @@ function finishJob(ctx: BehaviourCtx, state: NodeStateLike, job: InfJob): void {
   // TTFT is queue wait + prompt-fetch + scheduler prefill, measured to the
   // first token - not the idealised prefillMs alone, which understates
   // latency exactly when the scheduler is busy (the case TTFT exists for).
-  const ttft = job.firstTokenAt >= 0 ? job.firstTokenAt - job.queuedAt : ctx.now - job.queuedAt;
+  // The pre/post work is charged as service delay when the scheduler hands
+  // the request back, so it is added here to sit on the right side of the
+  // first and last token.
+  const scheduled = job.firstTokenAt >= 0 ? job.firstTokenAt - job.queuedAt : ctx.now - job.queuedAt;
+  const ttft = scheduled + job.preMs;
   const tpot = job.decodeSteps > 0 ? job.decodeSum / job.decodeSteps : 0;
+  const total = Math.max(0, ctx.now - job.queuedAt) + job.preMs + job.postMs;
   const ext = infExt(state);
   ext.finishedN++;
   ext.ttftSum += ttft;
   ext.tpotSum += tpot;
-  ext.totalSum += Math.max(0, ctx.now - job.startedAt);
+  ext.totalSum += total;
   ctx.countCustom(state, 'finished', 1);
   ctx.countCustom(state, 'ttftMs', ttft);
   ctx.countCustom(state, 'tpotMs', tpot);
-  ctx.countCustom(state, 'totalMs', Math.max(0, ctx.now - job.startedAt));
+  ctx.countCustom(state, 'totalMs', total);
   ctx.serveWithin(state, job.req, infDrained);
 }
 
-const infDrained = (ctx: BehaviourCtx, state: NodeStateLike, _req: ReqLike): void => {
+const infDrained = (ctx: BehaviourCtx, state: NodeStateLike, req: ReqLike): void => {
   const ext = infExt(state);
   if (ext.busy > 0) ext.busy--;
   if (ext.activeSeqs > 0) ext.activeSeqs--;
-  if (!hosted(state)) ext.activeKv = Math.max(0, ext.activeKv - kvNeed(state));
+  const reserved = ext.reservedKv.get(req) ?? 0;
+  ext.reservedKv.delete(req);
+  ext.activeKv = Math.max(0, ext.activeKv - reserved);
   while (ext.busy < seqCap(ctx, state) && ext.head < ext.queue.length) {
     const next = ext.queue[ext.head];
     ext.queue[ext.head] = null;
@@ -492,6 +515,7 @@ const inference: ComponentBehaviour = {
     stepJobs: [],
     stepDur: 0,
     queuedAt: new WeakMap(),
+    reservedKv: new WeakMap(),
   }),
 
   onDiscard(ctx, state) {
@@ -615,10 +639,11 @@ const inference: ComponentBehaviour = {
     let cost =
       (inn * num(state.config.inputPricePer1M, 0) + out * num(state.config.outputPricePer1M, 0)) / 1e6 +
       mediaCost;
-    if (!hosted(state) && num(state.config.prefixCacheHitPct, 0) > 0) {
+    const prompt = Math.max(0, num(state.config.promptTokens, 1000)) + visualTokens(state);
+    const hit = prefixHitShare(state, prompt);
+    if (!hosted(state) && hit > 0) {
       // Cache multipliers reprice ONLY the input-token portion; media costs
       // above stay added (reassigning the whole cost would drop them).
-      const hit = clamp01(num(state.config.prefixCacheHitPct, 0) / 100);
       const readM = num(state.config.cacheReadMultiplier, 0.1);
       const writeM = num(state.config.cacheWriteMultiplier, 1.25);
       const inPrice = num(state.config.inputPricePer1M, 0);
