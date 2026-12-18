@@ -99,8 +99,22 @@ fault sanitizer.
 ## Putting an MCP design on your canvas
 
 The server does not reach into a running browser. `create_design` returns
-a standard Buildsys workspace document; open it in `/workspace` any of
-these ways:
+a `designId` and a standard Buildsys workspace document. When the HTTP
+server has `MCP_PUBLIC_URL` (and `BUILDSYS_APP_URL`) set, as on beta, it
+also returns:
+
+- `openUrl` (`/open/<id>`): redirects to `/workspace?import=<file url>`,
+  which fetches the design and opens it on the canvas. The workspace only
+  imports from `*.buildsys.xyz` and local hosts.
+- `downloadUrl` (`/designs/<id>.json`): the design as a file to drop on the canvas.
+
+Hosts should hand these links to the user rather than retyping the
+document: a model copying 3-4KB of JSON by hand corrupts it easily. Pass
+`designId` to `simulate_design` / `validate_design` instead of re-sending
+the document. Designs live in server memory for 24h (max 500); a restart
+forgets them, so call `create_design` again.
+
+Otherwise open the document in `/workspace` any of these ways:
 
 - Drop a `.json` file onto the canvas.
 - Copy the JSON and paste it on the canvas (Ctrl/Cmd+V, outside a text field).

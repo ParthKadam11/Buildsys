@@ -2,6 +2,8 @@ import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
 import { afterEach, describe, expect, it } from "vitest";
 import { createMcpHttpApp, type McpGateEnv } from "../../../mcp/http-app";
+import { MCP_HANDLERS } from "./tools";
+import { parseWorkspaceImport } from "../workspace-import";
 
 const servers: Server[] = [];
 
@@ -52,5 +54,32 @@ describe("mcp pre-launch gate", () => {
   it("is open when the gate is off", async () => {
     const base = await start({});
     expect((await listTools(base)).status).toBe(200);
+  });
+});
+
+describe("mcp design links", () => {
+  it("serves a created design as a file and redirects /open to the workspace importer", async () => {
+    const previous = process.env.MCP_PUBLIC_URL;
+    process.env.MCP_PUBLIC_URL = "https://betamcp.buildsys.xyz";
+    try {
+      const created = MCP_HANDLERS.create_design({ name: "Doc RAG", nodes: [{ id: "u", type: "client" }, { id: "llm", type: "inference-service" }], edges: [{ from: "u", to: "llm" }] }) as { designId: string; openUrl: string; downloadUrl: string };
+      expect(created.openUrl).toBe(`https://betamcp.buildsys.xyz/open/${created.designId}`);
+      expect(created.downloadUrl).toBe(`https://betamcp.buildsys.xyz/designs/${created.designId}.json`);
+
+      const base = await start({ MCP_PRELAUNCH: "1", MCP_ACCESS_TOKEN: "t", MCP_PUBLIC_URL: "https://betamcp.buildsys.xyz", BUILDSYS_APP_URL: "https://beta.buildsys.xyz" });
+      const file = await fetch(`${base}/designs/${created.designId}.json`);
+      expect(file.status).toBe(200);
+      expect(file.headers.get("access-control-allow-origin")).toBe("*");
+      expect(parseWorkspaceImport(await file.text())).toMatchObject({ ok: true, source: "document" });
+
+      const open = await fetch(`${base}/open/${created.designId}`, { redirect: "manual" });
+      expect(open.status).toBe(302);
+      expect(open.headers.get("location")).toBe(`https://beta.buildsys.xyz/workspace?import=${encodeURIComponent(created.downloadUrl)}`);
+
+      expect((await fetch(`${base}/designs/nope.json`)).status).toBe(404);
+    } finally {
+      if (previous === undefined) delete process.env.MCP_PUBLIC_URL;
+      else process.env.MCP_PUBLIC_URL = previous;
+    }
   });
 });

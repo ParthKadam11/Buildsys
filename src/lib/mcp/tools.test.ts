@@ -23,6 +23,16 @@ function smallDesign() {
   }) as { document: WorkspaceDocument; warnings: string[] };
 }
 
+describe("mcp design ids", () => {
+  it("simulate_design and validate_design accept the designId from create_design", () => {
+    const { designId, document } = smallDesign() as unknown as { designId: string; document: WorkspaceDocument };
+    expect(designId).toMatch(/^[a-f0-9]{12}$/);
+    expect(validate({ designId })).toMatchObject({ ok: true });
+    expect(simulate({ designId, trafficRps: 20, durationSec: 5 })).toEqual(simulate({ document, trafficRps: 20, durationSec: 5 }));
+    expect(() => simulate({ designId: "missing" })).toThrow(/create_design again/);
+  });
+});
+
 describe("mcp rag chain", () => {
   type Sim = {
     summary: { p50Ms: number; successRate: number; explanations: string[] };

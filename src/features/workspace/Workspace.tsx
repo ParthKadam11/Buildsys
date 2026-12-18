@@ -851,6 +851,42 @@ export default function Workspace() {
 
   const isFileDrag = (e: DragEvent<HTMLElement>) => e.dataTransfer.types.includes("Files");
 
+  /* `/workspace?import=<url>` opens a design an MCP host shared as a link.
+     Only Buildsys and local hosts: the link arrives from chat. */
+  const linkImported = useRef(false);
+  useEffect(() => {
+    if (!hydrated || linkImported.current) return;
+    const params = new URLSearchParams(window.location.search);
+    const raw = params.get("import");
+    if (!raw) return;
+    linkImported.current = true;
+    params.delete("import");
+    const rest = params.toString();
+    window.history.replaceState(null, "", `${window.location.pathname}${rest ? `?${rest}` : ""}${window.location.hash}`);
+    let url: URL;
+    try {
+      url = new URL(raw);
+    } catch {
+      notify({ title: "Could not open the shared design", description: "The link is not a valid URL.", tone: "error" });
+      return;
+    }
+    const host = url.hostname;
+    const trusted = host === "buildsys.xyz" || host.endsWith(".buildsys.xyz") || host === "localhost" || host === "127.0.0.1";
+    if (!trusted || (url.protocol !== "https:" && url.protocol !== "http:")) {
+      notify({ title: "Could not open the shared design", description: `Designs can only be opened from Buildsys links, not ${host}.`, tone: "error" });
+      return;
+    }
+    fetch(url, { headers: { accept: "application/json" } })
+      .then((res) => {
+        if (!res.ok) throw new Error(res.status === 404 ? "The design has expired. Ask the assistant to create it again." : `The server answered ${res.status}.`);
+        return res.text();
+      })
+      .then((text) => importDesign(text, "the shared link"))
+      .catch((err: unknown) => {
+        notify({ title: "Could not open the shared design", description: err instanceof Error ? err.message : String(err), tone: "error" });
+      });
+  }, [hydrated, importDesign]);
+
   useEffect(() => {
     const onPaste = (e: ClipboardEvent) => {
       if (e.defaultPrevented) return;

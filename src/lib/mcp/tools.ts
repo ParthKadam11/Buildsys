@@ -54,6 +54,45 @@ function resolveType(raw: unknown): string {
   throw new Error(`unknown component type "${type}". Call list_components to see available types.`);
 }
 
+/* Designs from create_design, so a host passes a short designId instead of
+   re-sending (or retyping) the whole document. In memory: a restart or the
+   24h TTL forgets them, and create_design is cheap to call again. */
+const DESIGN_TTL_MS = 24 * 60 * 60 * 1000;
+const DESIGN_CAP = 500;
+const designs = new Map<string, { document: WorkspaceDocument; at: number }>();
+
+function storeDesign(document: WorkspaceDocument): string {
+  const id = globalThis.crypto.randomUUID().replace(/-/g, "").slice(0, 12);
+  designs.set(id, { document, at: Date.now() });
+  while (designs.size > DESIGN_CAP) designs.delete(designs.keys().next().value!);
+  return id;
+}
+
+export function storedDesign(id: string): WorkspaceDocument | undefined {
+  const hit = designs.get(id);
+  if (!hit) return undefined;
+  if (Date.now() - hit.at > DESIGN_TTL_MS) {
+    designs.delete(id);
+    return undefined;
+  }
+  return hit.document;
+}
+
+function designFromId(args: Args): Args {
+  const id = str(args.designId);
+  if (!id || args.document !== undefined || args.topology !== undefined) return args;
+  const document = storedDesign(id);
+  if (!document) throw new Error(`unknown or expired designId "${id}" - call create_design again`);
+  return { ...args, document };
+}
+
+/** Links for a stored design, when the HTTP transport knows its public URL. */
+function designLinks(id: string): { openUrl?: string; downloadUrl?: string } {
+  const base = typeof process !== "undefined" ? process.env.MCP_PUBLIC_URL?.replace(/\/+$/, "") : undefined;
+  if (!base) return {};
+  return { openUrl: `${base}/open/${id}`, downloadUrl: `${base}/designs/${id}.json` };
+}
+
 const objectSchema = (properties: Record<string, unknown>, required: string[] = []) => ({
   type: "object",
   properties,
@@ -80,7 +119,7 @@ export const MCP_TOOLS: readonly McpToolDefinition[] = [
   {
     name: "create_design",
     description:
-      "Create an Buildsys canvas design from nodes and edges. Node types accept registry types or vendor kinds; positions are laid out automatically when omitted. Returns the importable workspace document plus any warnings (invalid connections are skipped, not hidden). A node calls every downstream edge and waits for them, so a chain (embedding -> retriever -> reranker -> inference) adds up its latencies; a node with two downstream edges calls both in parallel. The retriever's denseQueryMs already models the vector search, so wire retriever -> vector-database only with denseQueryMs 0. Clients time out at config.timeoutMs (default 1000ms) - set it above your latency target so slow paths are measured rather than cut off.",
+      "Create an Buildsys canvas design from nodes and edges. Node types accept registry types or vendor kinds; positions are laid out automatically when omitted. Returns a designId, any warnings (invalid connections are skipped, not hidden) and the importable workspace document; over HTTP also openUrl (opens the design on the Buildsys canvas) and downloadUrl (the .json file). Give the user openUrl and downloadUrl exactly as returned - never retype or reformat the document JSON, it is easy to corrupt. Pass designId to simulate_design and validate_design instead of re-sending the document. A node calls every downstream edge and waits for them, so a chain (embedding -> retriever -> reranker -> inference) adds up its latencies; a node with two downstream edges calls both in parallel. The retriever's denseQueryMs already models the vector search, so wire retriever -> vector-database only with denseQueryMs 0. Clients time out at config.timeoutMs (default 1000ms) - set it above your latency target so slow paths are measured rather than cut off.",
     inputSchema: objectSchema(
       {
         name: { type: "string", description: "Design name shown in the workspace." },
@@ -103,6 +142,7 @@ export const MCP_TOOLS: readonly McpToolDefinition[] = [
     description:
       "Validate an Buildsys workspace document or a vendor topology: schema/kind errors, invalid connections, unreachable components, missing client. Returns {ok, errors, warnings}.",
     inputSchema: objectSchema({
+      designId: { type: "string", description: "designId returned by create_design (preferred over document)." },
       document: { type: "object", description: "Buildsys workspace document (as returned by create_design)." },
       topology: { type: "object", description: "Vendor topology {nodes, edges, faults?} as an alternative to document." },
     }),
@@ -110,8 +150,9 @@ export const MCP_TOOLS: readonly McpToolDefinition[] = [
   {
     name: "simulate_design",
     description:
-      "Simulate a design with the same engine as the canvas: offered load, duration and seed in; exact totals (completed/failed, failure reasons, p50/p95/p99), per-node table and the bottleneck out. Accepts document or topology. p50/p95/p99 cover completed requests only: judge a latency target together with successRate, never from p95 alone. A node's avgLatencyMs is its p50 including the downstream calls it waits on, so a node's own cost is its value minus its slowest child's.",
+      "Simulate a design with the same engine as the canvas: offered load, duration and seed in; exact totals (completed/failed, failure reasons, p50/p95/p99), per-node table and the bottleneck out. Accepts designId, document or topology. p50/p95/p99 cover completed requests only: judge a latency target together with successRate, never from p95 alone. A node's avgLatencyMs is its p50 including the downstream calls it waits on, so a node's own cost is its value minus its slowest child's.",
     inputSchema: objectSchema({
+      designId: { type: "string", description: "designId returned by create_design (preferred over document)." },
       document: { type: "object" },
       topology: { type: "object" },
       trafficRps: { type: "number", description: "Offered requests per second across all clients (default 100)." },
@@ -288,7 +329,8 @@ function createDesign(args: Args) {
   };
   const parsed = workspaceDocumentSchema.safeParse(document);
   if (!parsed.success) throw new Error(`created document is invalid: ${parsed.error.issues.map((i) => i.message).join("; ")}`);
-  return { document: parsed.data, warnings };
+  const designId = storeDesign(parsed.data);
+  return { designId, ...designLinks(designId), warnings, document: parsed.data };
 }
 
 function reachableFromClients(
@@ -375,7 +417,8 @@ function validateTopology(topology: unknown): { ok: boolean; errors: string[]; w
   return { ok: errors.length === 0, errors, warnings, droppedFaults, cleaned };
 }
 
-function validateDesign(args: Args) {
+function validateDesign(rawArgs: Args) {
+  const args = designFromId(rawArgs);
   if (args.topology !== undefined) {
     const { cleaned, ...rest } = validateTopology(args.topology);
     void cleaned;
@@ -385,7 +428,8 @@ function validateDesign(args: Args) {
   throw new Error("validate_design needs a document or a topology argument");
 }
 
-function simulateDesign(args: Args) {
+function simulateDesign(rawArgs: Args) {
+  const args = designFromId(rawArgs);
   const warnings: string[] = [];
   let document: WorkspaceDocument;
   if (args.topology !== undefined) {

@@ -11,7 +11,7 @@ import express, { type NextFunction, type Request, type Response } from "express
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
-import { MCP_HANDLERS, MCP_TOOLS } from "../src/lib/mcp/tools";
+import { MCP_HANDLERS, MCP_TOOLS, storedDesign } from "../src/lib/mcp/tools";
 
 const SERVER_INFO = { name: "buildsys", version: "0.1.0" };
 
@@ -103,6 +103,36 @@ export function createMcpHttpApp(env: McpGateEnv = process.env) {
       version: SERVER_INFO.version,
       ts: new Date().toISOString(),
     });
+  });
+
+  /* Designs are public by unguessable id: the link is what the user shares. */
+  app.get("/designs/:file", (req, res) => {
+    const id = String(req.params.file).replace(/\.json$/, "");
+    const doc = storedDesign(id);
+    res.set("Access-Control-Allow-Origin", "*");
+    if (!doc) {
+      res.status(404).json({ error: "Design not found or expired. Ask the assistant to create it again." });
+      return;
+    }
+    const slug = doc.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "design";
+    res.set("Content-Disposition", `attachment; filename="${slug}.json"`);
+    res.type("application/json").send(JSON.stringify(doc, null, 2));
+  });
+
+  app.get("/open/:id", (req, res) => {
+    const id = String(req.params.id);
+    const appUrl = env.BUILDSYS_APP_URL?.replace(/\/+$/, "");
+    const publicUrl = env.MCP_PUBLIC_URL?.replace(/\/+$/, "");
+    if (!storedDesign(id)) {
+      res.status(404).type("text/plain").send("Design not found or expired. Ask the assistant to create it again.");
+      return;
+    }
+    if (!appUrl || !publicUrl) {
+      res.status(404).type("text/plain").send("Opening designs is not configured on this server.");
+      return;
+    }
+    const file = `${publicUrl}/designs/${encodeURIComponent(id)}.json`;
+    res.redirect(302, `${appUrl}/workspace?import=${encodeURIComponent(file)}`);
   });
 
   const handleMcp = async (req: Request, res: Response) => {
