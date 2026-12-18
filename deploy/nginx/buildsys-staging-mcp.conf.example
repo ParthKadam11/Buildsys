@@ -1,4 +1,4 @@
-﻿# Buildsys beta MCP — 127.0.0.1:3041 (docker-compose.staging.yml, STAGING_MCP_PORT=3041)
+# Buildsys beta MCP — 127.0.0.1:3041 (docker-compose.staging.yml, STAGING_MCP_PORT=3041)
 # Open like the beta site (no bearer token). Kept out of search results via noindex.
 # Enable with: DOMAIN=betamcp.buildsys.xyz bash deploy/nginx/enable-buildsys-staging-mcp.sh
 
