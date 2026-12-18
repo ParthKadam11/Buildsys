@@ -22,6 +22,11 @@ pnpm mcp:http   # Streamable HTTP on :3100 (or MCP_HTTP_PORT)
 On the VPS, Docker Compose runs HTTP MCP on loopback
 `127.0.0.1:3031` (`buildsys-mcp` service). See `DEPLOY.md`.
 
+Beta: `docker-compose.staging.yml` runs `buildsys-mcp-staging` on
+`127.0.0.1:3041` with no bearer token, fronted by
+`deploy/nginx/enable-buildsys-staging-mcp.sh` at `https://betamcp.buildsys.xyz`.
+Staging deploys run from the `staging` branch and health-check both ports.
+
 ## Connect a host
 
 **Local stdio** (Claude Desktop, Claude Code, Cursor):

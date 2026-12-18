@@ -21,7 +21,8 @@ fi
 export PATH="/usr/bin:/bin:/usr/local/bin:${HOME}/.local/bin:${PATH}"
 BRANCH="${STAGING_BRANCH:-staging}"
 STAGING_PORT="${STAGING_PORT:-3040}"
-export STAGING_PORT
+STAGING_MCP_PORT="${STAGING_MCP_PORT:-3041}"
+export STAGING_PORT STAGING_MCP_PORT
 
 if [[ "${SKIP_GIT:-0}" != "1" ]]; then
   echo "==> fetch origin/${BRANCH}"
@@ -34,8 +35,9 @@ echo "==> staging at $(git rev-parse --short HEAD)"
 docker compose -f docker-compose.staging.yml up -d --build
 
 for _ in $(seq 1 45); do
-  if curl -fsS -m 3 -o /dev/null "http://127.0.0.1:${STAGING_PORT}/api/health"; then
-    echo "staging ok $(git rev-parse --short HEAD) on 127.0.0.1:${STAGING_PORT}"
+  if curl -fsS -m 3 -o /dev/null "http://127.0.0.1:${STAGING_PORT}/api/health" \
+    && curl -fsS -m 3 -o /dev/null "http://127.0.0.1:${STAGING_MCP_PORT}/health"; then
+    echo "staging ok $(git rev-parse --short HEAD) web 127.0.0.1:${STAGING_PORT} mcp 127.0.0.1:${STAGING_MCP_PORT}"
     exit 0
   fi
   sleep 2
