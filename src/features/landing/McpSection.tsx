@@ -14,13 +14,12 @@ import {
 import { SwapText } from "../../components/ui/swap-text";
 const MCP_URL = "https://mcp.buildsys.xyz";
 
-// Coding-agent avatar images from icons.lobehub.com (@lobehub/icons-static-avatar),
-// self-hosted under /lobe-icons.
+// Agent avatar icons, self-hosted under /agent-icons.
 const AGENTS = [
-  { tone: "claudecode", label: "Claude Code", src: "/lobe-icons/claudecode.webp" },
-  { tone: "codex", label: "Codex", src: "/lobe-icons/codex.webp" },
-  { tone: "cursor", label: "Cursor", src: "/lobe-icons/cursor.webp" },
-  { tone: "geminicli", label: "Gemini CLI", src: "/lobe-icons/geminicli.webp" },
+  { tone: "hermes", label: "Hermes", src: "/agent-icons/hermes.png" },
+  { tone: "grok", label: "Grok", src: "/agent-icons/grok.png" },
+  { tone: "muse", label: "Muse", src: "/agent-icons/muse.png" },
+  { tone: "claudecode", label: "Claude Code", src: "/agent-icons/claudecode.png" },
 ] as const;
 
 function AgentMark({
