@@ -166,6 +166,8 @@ const EV_MOVED = 10;
 const EV_HERD = 11;
 /** One caller of a herd spread over a window, firing at its own moment. */
 const EV_HERD_CALLER = 12;
+/** Buildsys patch: a buffering node's ack reaching its caller once the ack time has passed. */
+const EV_ACK = 13;
 
 interface Ev extends Timed {
   time: number;
@@ -1130,6 +1132,11 @@ export class Engine implements BehaviourCtx {
    * Rebuilt whenever faults or the topology change.
    */
   private cutEdges = new Set<string>();
+  /**
+   * Buildsys patch: where each fan-out set's least-loaded scan starts next,
+   * one past the edge it last picked, so equally loaded targets take turns.
+   */
+  private tieCursor = new WeakMap<readonly SimEdge[], number>();
   /** Reused snapshot array for active failures. */
   private snapFailures: ActiveFailure[] = [];
   /**
@@ -1619,6 +1626,7 @@ export class Engine implements BehaviourCtx {
       case EV_RETRY:
       case EV_BEHAVIOUR_WAKE:
       case EV_PAUSE_ADMIT:
+      case EV_ACK:
         break;
       case EV_PAUSE_ANSWER: {
         // Back to the list it came from, answer and all.
@@ -2940,6 +2948,17 @@ export class Engine implements BehaviourCtx {
       case EV_PAUSE_ANSWER:
         if (ev.req && ev.req.token === ev.token) this.deliverHeldAnswer(ev.req);
         break;
+      case EV_ACK:
+        if (ev.req && ev.req.token === ev.token && !ev.req.resolved) {
+          if (this.isCrashed(state.id)) {
+            state.errors.add(this.now, 1);
+            state.totalFailed++;
+            this.resolve(ev.req, false, 'crashed', ev.req.ownMs);
+          } else {
+            this.bookAck(state, ev.req, ev.req.ownMs);
+          }
+        }
+        break;
       default:
         break;
     }
@@ -2962,6 +2981,7 @@ export class Engine implements BehaviourCtx {
       case EV_SERVICE_DONE:
       case EV_LINK_ARRIVE:
       case EV_PAUSE_ADMIT:
+      case EV_ACK:
         if (!req.resolved) this.resolve(req, false, 'no-route', 0);
         break;
       case EV_PAUSE_ANSWER:
@@ -3305,11 +3325,19 @@ export class Engine implements BehaviourCtx {
 
     if (uniform) {
       // Least-loaded: fewest queued+busy relative to the slots of every live
-      // instance, ties by index. Dividing by one instance's capacity made a
-      // server running four copies look as full as one running a single copy.
+      // instance. Dividing by one instance's capacity made a server running
+      // four copies look as full as one running a single copy.
+      //
+      // Buildsys patch: ties take turns, as nginx least_conn and HAProxy
+      // leastconn do. Ties went to the lowest index, so at light load, when
+      // every backend is often idle, the first one took ~45% of a three-way
+      // split and its card read hotter than its identical peers.
       let best: SimEdge | null = null;
+      let bestIdx = -1;
       let bestLoad = Infinity;
-      for (let i = 0; i < out.length; i++) {
+      const start = (this.tieCursor.get(out) ?? 0) % out.length;
+      for (let k = 0; k < out.length; k++) {
+        const i = (start + k) % out.length;
         if (anyCut && cut.has(out[i].id)) continue;
         if (isDown(out[i].to)) continue;
         const target = this.nodes.get(out[i].to);
@@ -3325,8 +3353,10 @@ export class Engine implements BehaviourCtx {
         if (load < bestLoad) {
           bestLoad = load;
           best = out[i];
+          bestIdx = i;
         }
       }
+      if (bestIdx >= 0) this.tieCursor.set(out, bestIdx + 1);
       return best ?? out[firstLive];
     }
 
@@ -3776,10 +3806,7 @@ export class Engine implements BehaviourCtx {
     }
     state.waiting.push(msg);
 
-    state.completions.add(this.now, 1);
-    state.totalCompleted++;
-    state.latency.add(this.now, ackMs);
-    this.resolve(req, true, 'error', ackMs);
+    this.ackCaller(state, req, ackMs);
 
     // Wake any worker that feeds off this queue.
     this.wakeWorkersFor(state.id);
@@ -3856,6 +3883,27 @@ export class Engine implements BehaviourCtx {
       state.waiting.push(msg);
     }
 
+    this.ackCaller(state, req, ackMs);
+  }
+
+  /**
+   * Buildsys patch: answer the caller of a buffering node once its ack time
+   * has actually passed. Booking `ackMs` as latency while answering at once
+   * left the caller's own latency (which sums its children's) above what
+   * its client measured end to end. The message is already buffered, so
+   * consumers may start on it before the producer hears yes, as with a real
+   * broker that persists, then acks.
+   */
+  private ackCaller(state: NodeState, req: Req, ackMs: number): void {
+    if (ackMs > 0) {
+      req.ownMs = ackMs;
+      this.push(this.now + ackMs, EV_ACK, state.id, req, req.token);
+      return;
+    }
+    this.bookAck(state, req, 0);
+  }
+
+  private bookAck(state: NodeState, req: Req, ackMs: number): void {
     state.completions.add(this.now, 1);
     state.totalCompleted++;
     state.latency.add(this.now, ackMs);

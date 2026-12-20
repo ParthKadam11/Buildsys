@@ -132,13 +132,40 @@ describe("upstream engine numbers match hand-worked answers", () => {
     expect(r.stats("q").queued).toBe(0);
   });
 
-  it("a load balancer loses nothing across its backends", () => {
+  it("a load balancer splits evenly across identical idle backends and loses nothing", () => {
     const r = run(
       [client(150), ["l", "lb"], server("a"), server("b"), server("x")],
       [["c", "l"], ["l", "a"], ["l", "b"], ["l", "x"]],
     );
-    const sum = r.stats("a").totalCompleted + r.stats("b").totalCompleted + r.stats("x").totalCompleted;
+    const done = ["a", "b", "x"].map((id) => r.stats(id).totalCompleted);
+    const sum = done[0] + done[1] + done[2];
     expect(sum).toBe(r.stats("l").totalCompleted);
     expect(r.tally.completed).toBe(r.tally.arrived);
+    for (const n of done) expect(Math.abs(n / sum - 1 / 3)).toBeLessThan(0.02);
+  });
+
+  it("a queue's ack time is time its caller actually waits", () => {
+    // A 50ms ack behind a 20ms server: the server reads 70ms, and so must
+    // the client that waits on it. Its thread is held the whole 70ms, so 16
+    // slots keep ρ = 100 × 0.07 / 16 well under 1.
+    const r = run(
+      [client(100), server("s", { capacity: 16 }), ["q", "queue", { serviceMs: 50, serviceCv: 0 }], ["w", "worker", { capacity: 8, serviceMs: 20, serviceCv: 0 }]],
+      [["c", "s"], ["s", "q"], ["q", "w"]],
+    );
+    expect(r.stats("q").p50).toBe(50);
+    expect(r.stats("s").p50).toBe(70);
+    expect(r.p50).toBe(70);
+    expect(r.stats("w").throughput).toBeCloseTo(100, 0);
+  });
+
+  it("relaying buffers (retry queue, write-behind) charge their ack to the caller too", () => {
+    for (const kind of ["retryqueue", "writebehind"] as const) {
+      const r = run(
+        [client(20), [kind, kind, { serviceMs: 5, serviceCv: 0 }], server("t", { capacity: 64, serviceMs: 10 })],
+        [["c", kind], [kind, "t"]],
+      );
+      expect(r.p50).toBe(5);
+      expect(r.tally.completed).toBe(r.tally.arrived);
+    }
   });
 });
