@@ -61,6 +61,7 @@ import type { ClipboardSubgraph } from '../clipboard';
 import { arrowPath, previewPath, routeEdge } from './edgeRoute';
 import type { EdgeRoute, Pt, Rect } from './edgeRoute';
 import { MORPH_MS, blend, easeOut, polylineD, resample, shapeChanged } from './edgeMorph';
+import { nudgeRoutes, type NudgeInput } from './edgeNudge';
 import {
   beginPinch,
   dragThresholdFor,
@@ -8500,22 +8501,28 @@ export default function Canvas({
       const isOpen = detail === 2 && hasSnapshot && !collapsedIds.has(n.id);
       hitById.set(n.id, isOpen ? { ...base, h: base.h + DRAWER_H + 28 } : base);
     }
-    const m = new Map<string, EdgeRoute>();
+    const wires: NudgeInput[] = [];
     for (const ed of topology.edges) {
       const a = nodeById.get(ed.from);
       const b = nodeById.get(ed.to);
       if (!a || !b) continue;
       const obstacles: Rect[] = [];
       for (const [id, r] of hitById) if (id !== ed.from && id !== ed.to) obstacles.push(r);
-      m.set(
-        ed.id,
-        routeEdge(nodeRect(a), nodeRect(b), laneById.get(ed.id) ?? 0, obstacles, {
+      wires.push({
+        id: ed.id,
+        from: ed.from,
+        to: ed.to,
+        a: nodeRect(a),
+        b: nodeRect(b),
+        route: routeEdge(nodeRect(a), nodeRect(b), laneById.get(ed.id) ?? 0, obstacles, {
           a: hitById.get(ed.from),
           b: hitById.get(ed.to),
           prev: prev.get(ed.id)?.dir,
         }),
-      );
+      });
     }
+    // Buildsys patch: wires sharing a corridor merge into trunks or spread apart.
+    const m = nudgeRoutes(wires, [...hitById.values()]);
     prevEdgeRoutes.current = m;
     return m;
   }, [topology.nodes, topology.edges, nodeById, laneById, detail, hasSnapshot, collapsedIds]);

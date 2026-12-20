@@ -301,7 +301,7 @@ function simplify(pts: Pt[]): Pt[] {
 }
 
 /** Label on the middle of the longest interior leg (never an endpoint stub). */
-function labelOnPoly(pts: Pt[]): Pt {
+export function labelOnPoly(pts: Pt[]): Pt {
   if (pts.length <= 2) {
     const a = pts[0]!;
     const b = pts[pts.length - 1]!;
