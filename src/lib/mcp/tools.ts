@@ -373,7 +373,9 @@ function createDesign(args: Args) {
   const needsLayout = specs.some((s) => s.x === undefined || s.y === undefined);
   const pos = new Map<string, { x: number; y: number }>();
   if (needsLayout) {
-    const ROW_PITCH = 240;
+    // A card with its metrics drawer open is 224 tall; 300 leaves a 76px
+    // corridor so wires keep full clearance between stacked cards.
+    const ROW_PITCH = 300;
     const COL_GAP = 140;
     const estWidth = (label: string) => Math.min(340, Math.max(216, Math.ceil(label.length * 8.2 + 96)));
 

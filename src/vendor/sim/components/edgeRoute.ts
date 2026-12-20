@@ -168,18 +168,35 @@ function pickDir(a: Rect, b: Rect): EdgeDir {
   return dy >= 0 ? 'down' : 'up';
 }
 
-/**
- * Buildsys patch: obstacle-aware orthogonal detour helper.
- * Tests whether an axis-aligned polyline clears all padded obstacle boxes,
- * and if the direct route hits a card, tries clean 4-point and 6-point
- * orthogonal detours above/below (or left/right) of the blocking cards.
- */
-const OBS_PAD = 16;
+/* ------------------------------------------------------------------
+ * Buildsys patch: cards are hitboxes. A wire never touches or passes
+ * behind any card, its own endpoints included: it leaves and arrives
+ * through a straight stub, and the run between the stubs is an
+ * orthogonal A* search on the grid of card borders (plus clearance).
+ * ------------------------------------------------------------------ */
+
+/** Clearance kept between a wire and every card it does not enter. */
+export const CARD_CLEARANCE = 14;
+/** Straight run out of the source and into the target before any turn. */
+const STUB_OUT = CARD_CLEARANCE + 10;
+/** Extra cost per turn, so routes prefer fewer bends over marginally shorter ones. */
+const TURN_COST = 40;
+
+/** Optional full hitboxes for the two endpoint cards (e.g. with an open drawer). */
+export interface EndpointHitboxes {
+  a?: Rect;
+  b?: Rect;
+}
 
 function padRect(r: Rect, pad: number): Rect {
   return { x: r.x - pad, y: r.y - pad, w: r.w + pad * 2, h: r.h + pad * 2 };
 }
 
+function containsPt(r: Rect, p: Pt): boolean {
+  return p.x > r.x && p.x < r.x + r.w && p.y > r.y && p.y < r.y + r.h;
+}
+
+/** True when an axis-aligned segment enters the rect's interior. */
 function segHitsRect(p1: Pt, p2: Pt, r: Rect): boolean {
   if (Math.abs(p1.y - p2.y) < 0.01) {
     const y = p1.y;
@@ -197,276 +214,317 @@ function segHitsRect(p1: Pt, p2: Pt, r: Rect): boolean {
 
 function polyClear(pts: Pt[], obs: Rect[]): boolean {
   for (let i = 0; i < pts.length - 1; i++) {
-    const a = pts[i]!;
-    const b = pts[i + 1]!;
     for (const r of obs) {
-      if (segHitsRect(a, b, r)) return false;
+      if (segHitsRect(pts[i]!, pts[i + 1]!, r)) return false;
     }
   }
   return true;
 }
 
-function polyLength(pts: Pt[]): number {
-  let len = 0;
-  for (let i = 0; i < pts.length - 1; i++) {
-    len += Math.abs(pts[i + 1]!.x - pts[i]!.x) + Math.abs(pts[i + 1]!.y - pts[i]!.y);
+/**
+ * Clearances tried in order when the cards are packed too tight for the
+ * full one: a 28px gap between two cards closes at 14 but stays open at 8.
+ */
+const CLEARANCE_STEPS = [CARD_CLEARANCE, 8, 4, 1];
+
+/**
+ * Pad each card by `pad`, but never so much that a fixed point of the route
+ * (a stub end or anchor) is swallowed: fall back to the bare card, and drop
+ * a card only when the point is physically under it (cards dragged on top
+ * of one another), where no route can avoid it.
+ */
+function hitboxesAround(cards: Rect[], fixed: Pt[], pad = CARD_CLEARANCE): Rect[] {
+  const out: Rect[] = [];
+  for (const c of cards) {
+    const fit = [pad, ...CLEARANCE_STEPS.filter((s) => s < pad), 0]
+      .map((p) => padRect(c, p))
+      .find((r) => !fixed.some((p) => containsPt(r, p)));
+    if (fit) out.push(fit);
   }
-  return len;
+  return out;
 }
 
-function labelOnPoly(pts: Pt[]): Pt {
-  if (pts.length === 2) {
-    return { x: (pts[0]!.x + pts[1]!.x) / 2, y: (pts[0]!.y + pts[1]!.y) / 2 };
+/**
+ * Straight stub from `p` along (ux, uy): STUB_OUT long, but never more than
+ * halfway to the first card in its way, so the stub end sits mid-gap rather
+ * than inside (or against) a neighbour.
+ */
+function stubEnd(p: Pt, ux: number, uy: number, cards: Rect[]): Pt {
+  let free = Infinity;
+  for (const c of cards) {
+    if (ux !== 0) {
+      if (p.y <= c.y || p.y >= c.y + c.h) continue;
+      const d = ux > 0 ? c.x - p.x : p.x - (c.x + c.w);
+      if (d >= 0) free = Math.min(free, d);
+    } else {
+      if (p.x <= c.x || p.x >= c.x + c.w) continue;
+      const d = uy > 0 ? c.y - p.y : p.y - (c.y + c.h);
+      if (d >= 0) free = Math.min(free, d);
+    }
   }
-  // Pick the midpoint of the longest interior segment (never an endpoint stub).
-  let bestIdx = 1;
+  const len = Math.max(1, Math.min(STUB_OUT, free / 2));
+  return { x: p.x + ux * len, y: p.y + uy * len };
+}
+
+/** Remove zero-length legs and merge collinear runs. */
+function simplify(pts: Pt[]): Pt[] {
+  const out: Pt[] = [];
+  for (const p of pts) {
+    const last = out[out.length - 1];
+    if (last && Math.abs(last.x - p.x) < 0.01 && Math.abs(last.y - p.y) < 0.01) continue;
+    if (out.length >= 2) {
+      const a = out[out.length - 2]!;
+      const b = out[out.length - 1]!;
+      const sameX = Math.abs(a.x - b.x) < 0.01 && Math.abs(b.x - p.x) < 0.01;
+      const sameY = Math.abs(a.y - b.y) < 0.01 && Math.abs(b.y - p.y) < 0.01;
+      if (sameX || sameY) {
+        out[out.length - 1] = p;
+        continue;
+      }
+    }
+    out.push(p);
+  }
+  return out;
+}
+
+/** Label on the middle of the longest interior leg (never an endpoint stub). */
+function labelOnPoly(pts: Pt[]): Pt {
+  if (pts.length <= 2) {
+    const a = pts[0]!;
+    const b = pts[pts.length - 1]!;
+    return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+  }
+  let best = 1;
   let bestLen = -1;
   for (let i = 1; i < pts.length - 2; i++) {
     const len = Math.abs(pts[i + 1]!.x - pts[i]!.x) + Math.abs(pts[i + 1]!.y - pts[i]!.y);
     if (len > bestLen) {
       bestLen = len;
-      bestIdx = i;
+      best = i;
     }
   }
+  if (bestLen < 0) best = 0;
   return {
-    x: (pts[bestIdx]!.x + pts[bestIdx + 1]!.x) / 2,
-    y: (pts[bestIdx]!.y + pts[bestIdx + 1]!.y) / 2,
+    x: (pts[best]!.x + pts[best + 1]!.x) / 2,
+    y: (pts[best]!.y + pts[best + 1]!.y) / 2,
   };
 }
 
-function detourHorizontal(start: Pt, end: Pt, sign: number, obs: Rect[]): Pt[] | null {
-  const x1 = start.x + sign * EDGE_STUB;
-  const x2 = end.x - sign * EDGE_STUB;
-  const candidates: Pt[][] = [];
-
-  // 1. Try shifting the single vertical mid leg to clear channels.
-  const midXs = new Set<number>([x1, x2]);
-  for (const r of obs) {
-    midXs.add(r.x - 1);
-    midXs.add(r.x + r.w + 1);
+/** Minimal binary min-heap of [priority, value] pairs. */
+class MinHeap {
+  private keys: number[] = [];
+  private vals: number[] = [];
+  get size(): number {
+    return this.vals.length;
   }
-  for (const mx of midXs) {
-    if (sign > 0 ? mx > start.x && mx < end.x : mx < start.x && mx > end.x) {
-      candidates.push([start, { x: mx, y: start.y }, { x: mx, y: end.y }, end]);
+  push(key: number, val: number): void {
+    this.keys.push(key);
+    this.vals.push(val);
+    let i = this.vals.length - 1;
+    while (i > 0) {
+      const p = (i - 1) >> 1;
+      if (this.keys[p]! <= this.keys[i]!) break;
+      this.swap(i, p);
+      i = p;
     }
   }
-
-  // 2. Try 6-point detours above or below blocking obstacles in the horizontal span.
-  const spanLo = Math.min(start.x, end.x);
-  const spanHi = Math.max(start.x, end.x);
-  const inSpan = obs.filter((r) => r.x + r.w > spanLo && r.x < spanHi);
-  if (inSpan.length > 0) {
-    const ys = new Set<number>();
-    let minTop = Infinity;
-    let maxBot = -Infinity;
-    for (const r of inSpan) {
-      ys.add(r.y - 1);
-      ys.add(r.y + r.h + 1);
-      if (r.y < minTop) minTop = r.y;
-      if (r.y + r.h > maxBot) maxBot = r.y + r.h;
+  pop(): number {
+    const top = this.vals[0]!;
+    const lastK = this.keys.pop()!;
+    const lastV = this.vals.pop()!;
+    if (this.vals.length > 0) {
+      this.keys[0] = lastK;
+      this.vals[0] = lastV;
+      let i = 0;
+      for (;;) {
+        const l = i * 2 + 1;
+        const r = l + 1;
+        let m = i;
+        if (l < this.vals.length && this.keys[l]! < this.keys[m]!) m = l;
+        if (r < this.vals.length && this.keys[r]! < this.keys[m]!) m = r;
+        if (m === i) break;
+        this.swap(i, m);
+        i = m;
+      }
     }
-    ys.add(minTop - 1);
-    ys.add(maxBot + 1);
-    for (const dy of ys) {
-      candidates.push([
-        start,
-        { x: x1, y: start.y },
-        { x: x1, y: dy },
-        { x: x2, y: dy },
-        { x: x2, y: end.y },
-        end,
-      ]);
-    }
+    return top;
   }
-
-  let best: Pt[] | null = null;
-  let bestLen = Infinity;
-  for (const c of candidates) {
-    if (!polyClear(c, obs)) continue;
-    const len = polyLength(c);
-    if (len < bestLen) {
-      bestLen = len;
-      best = c;
-    }
+  private swap(i: number, j: number): void {
+    [this.keys[i], this.keys[j]] = [this.keys[j]!, this.keys[i]!];
+    [this.vals[i], this.vals[j]] = [this.vals[j]!, this.vals[i]!];
   }
-  return best ?? astarOrthogonal(start, end, obs);
-}
-
-function detourVertical(start: Pt, end: Pt, sign: number, obs: Rect[]): Pt[] | null {
-  const y1 = start.y + sign * EDGE_STUB;
-  const y2 = end.y - sign * EDGE_STUB;
-  const candidates: Pt[][] = [];
-
-  const midYs = new Set<number>([y1, y2]);
-  for (const r of obs) {
-    midYs.add(r.y - 1);
-    midYs.add(r.y + r.h + 1);
-  }
-  for (const my of midYs) {
-    if (sign > 0 ? my > start.y && my < end.y : my < start.y && my > end.y) {
-      candidates.push([start, { x: start.x, y: my }, { x: end.x, y: my }, end]);
-    }
-  }
-
-  const spanLo = Math.min(start.y, end.y);
-  const spanHi = Math.max(start.y, end.y);
-  const inSpan = obs.filter((r) => r.y + r.h > spanLo && r.y < spanHi);
-  if (inSpan.length > 0) {
-    const xs = new Set<number>();
-    let minLeft = Infinity;
-    let maxRight = -Infinity;
-    for (const r of inSpan) {
-      xs.add(r.x - 1);
-      xs.add(r.x + r.w + 1);
-      if (r.x < minLeft) minLeft = r.x;
-      if (r.x + r.w > maxRight) maxRight = r.x + r.w;
-    }
-    xs.add(minLeft - 1);
-    xs.add(maxRight + 1);
-    for (const dx of xs) {
-      candidates.push([
-        start,
-        { x: start.x, y: y1 },
-        { x: dx, y: y1 },
-        { x: dx, y: y2 },
-        { x: end.x, y: y2 },
-        end,
-      ]);
-    }
-  }
-
-  let best: Pt[] | null = null;
-  let bestLen = Infinity;
-  for (const c of candidates) {
-    if (!polyClear(c, obs)) continue;
-    const len = polyLength(c);
-    if (len < bestLen) {
-      bestLen = len;
-      best = c;
-    }
-  }
-  return best ?? astarOrthogonal(start, end, obs);
 }
 
 /**
- * Guaranteed obstacle-free orthogonal A* on the Hanan grid formed by
- * start, end, and the padded borders of all obstacle hitboxes.
+ * Orthogonal A* from `s` to `e` on the Hanan grid of the obstacle borders.
+ * State = grid point + incoming axis, so a turn is charged TURN_COST and
+ * the result has as few bends as the obstacles allow. `startAxis` is the
+ * axis the wire is already travelling on at `s`. Null when walled in.
  */
-function astarOrthogonal(start: Pt, end: Pt, obs: Rect[]): Pt[] | null {
-  const xsSet = new Set<number>([start.x, end.x]);
-  const ysSet = new Set<number>([start.y, end.y]);
+function astarOrthogonal(s: Pt, e: Pt, obs: Rect[], startAxis: 0 | 1): Pt[] | null {
+  const xsSet = new Set<number>([s.x, e.x]);
+  const ysSet = new Set<number>([s.y, e.y]);
   for (const r of obs) {
     xsSet.add(r.x - 1);
     xsSet.add(r.x + r.w + 1);
     ysSet.add(r.y - 1);
     ysSet.add(r.y + r.h + 1);
   }
-  const xs = [...xsSet].sort((a, b) => a - b);
-  const ys = [...ysSet].sort((a, b) => a - b);
+  const xs = [...xsSet].sort((p, q) => p - q);
+  const ys = [...ysSet].sort((p, q) => p - q);
   const nx = xs.length;
   const ny = ys.length;
-  const sx = xs.indexOf(start.x);
-  const sy = ys.indexOf(start.y);
-  const ex = xs.indexOf(end.x);
-  const ey = ys.indexOf(end.y);
+  const sx = xs.indexOf(s.x);
+  const sy = ys.indexOf(s.y);
+  const ex = xs.indexOf(e.x);
+  const ey = ys.indexOf(e.y);
   if (sx < 0 || sy < 0 || ex < 0 || ey < 0) return null;
+  for (const r of obs) if (containsPt(r, s) || containsPt(r, e)) return null;
 
-  const total = nx * ny;
-  const gScore = new Float64Array(total).fill(Infinity);
-  const parent = new Int32Array(total).fill(-1);
-  const closed = new Uint8Array(total);
-  const idx = (ix: number, iy: number) => iy * nx + ix;
-  const sIdx = idx(sx, sy);
-  const eIdx = idx(ex, ey);
-  gScore[sIdx] = 0;
+  // Two states per grid point: arrived travelling horizontally (0) or vertically (1).
+  const cells = nx * ny;
+  const g = new Float64Array(cells * 2).fill(Infinity);
+  const parent = new Int32Array(cells * 2).fill(-1);
+  const done = new Uint8Array(cells * 2);
+  const state = (ix: number, iy: number, axis: number) => (iy * nx + ix) * 2 + axis;
+  const h = (ix: number, iy: number) => Math.abs(xs[ix]! - e.x) + Math.abs(ys[iy]! - e.y);
 
-  const open: number[] = [sIdx];
-  const dirs = [
-    [1, 0],
-    [-1, 0],
-    [0, 1],
-    [0, -1],
-  ];
+  const heap = new MinHeap();
+  const s0 = state(sx, sy, startAxis);
+  g[s0] = 0;
+  heap.push(h(sx, sy), s0);
 
-  while (open.length > 0) {
-    let bestPos = 0;
-    let bestF = Infinity;
-    for (let i = 0; i < open.length; i++) {
-      const u = open[i]!;
-      const ux = u % nx;
-      const uy = (u - ux) / nx;
-      const f = gScore[u]! + Math.abs(xs[ux]! - end.x) + Math.abs(ys[uy]! - end.y);
-      if (f < bestF) {
-        bestF = f;
-        bestPos = i;
-      }
+  // Blocked-step cache: a grid step is tested against the obstacles once.
+  const blocked = new Map<number, boolean>();
+  const stepBlocked = (ax: number, ay: number, bx: number, by: number): boolean => {
+    const key = ax === bx ? (Math.min(ay, by) * nx + ax) * 2 + 1 : (ay * nx + Math.min(ax, bx)) * 2;
+    let hit = blocked.get(key);
+    if (hit === undefined) {
+      const p1 = { x: xs[ax]!, y: ys[ay]! };
+      const p2 = { x: xs[bx]!, y: ys[by]! };
+      hit = obs.some((r) => segHitsRect(p1, p2, r));
+      blocked.set(key, hit);
     }
-    const u = open[bestPos]!;
-    open[bestPos] = open[open.length - 1]!;
-    open.pop();
-    if (closed[u]) continue;
-    closed[u] = 1;
-    if (u === eIdx) break;
+    return hit;
+  };
 
-    const ux = u % nx;
-    const uy = (u - ux) / nx;
-    const p = parent[u]!;
-    const px = p >= 0 ? p % nx : -1;
-    const py = p >= 0 ? (p - px) / nx : -1;
-    const p1: Pt = { x: xs[ux]!, y: ys[uy]! };
-
-    for (const [dx, dy] of dirs) {
-      const vx = ux + dx!;
-      const vy = uy + dy!;
+  let goal = -1;
+  while (heap.size > 0) {
+    const u = heap.pop();
+    if (done[u]) continue;
+    done[u] = 1;
+    const cell = u >> 1;
+    const axis = u & 1;
+    const ux = cell % nx;
+    const uy = (cell - ux) / nx;
+    if (ux === ex && uy === ey) {
+      goal = u;
+      break;
+    }
+    const moves: Array<[number, number, number]> = [
+      [ux + 1, uy, 0],
+      [ux - 1, uy, 0],
+      [ux, uy + 1, 1],
+      [ux, uy - 1, 1],
+    ];
+    for (const [vx, vy, vAxis] of moves) {
       if (vx < 0 || vx >= nx || vy < 0 || vy >= ny) continue;
-      const v = idx(vx, vy);
-      if (closed[v]) continue;
-      const p2: Pt = { x: xs[vx]!, y: ys[vy]! };
-      let blocked = false;
-      for (const r of obs) {
-        if (segHitsRect(p1, p2, r)) {
-          blocked = true;
-          break;
-        }
-      }
-      if (blocked) continue;
-      const turnPenalty = p >= 0 && px !== vx && py !== vy ? 24 : 0;
-      const step = Math.abs(p2.x - p1.x) + Math.abs(p2.y - p1.y) + turnPenalty;
-      const cand = gScore[u]! + step;
-      if (cand < gScore[v]!) {
-        gScore[v] = cand;
+      const v = state(vx, vy, vAxis);
+      if (done[v]) continue;
+      if (stepBlocked(ux, uy, vx, vy)) continue;
+      const step = Math.abs(xs[vx]! - xs[ux]!) + Math.abs(ys[vy]! - ys[uy]!) + (vAxis !== axis ? TURN_COST : 0);
+      const cand = g[u]! + step;
+      if (cand < g[v]!) {
+        g[v] = cand;
         parent[v] = u;
-        open.push(v);
+        heap.push(cand + h(vx, vy), v);
       }
     }
   }
+  if (goal < 0) return null;
 
-  if (parent[eIdx] === -1) return null;
   const rev: Pt[] = [];
-  let cur = eIdx;
-  while (cur !== -1) {
-    const cx = cur % nx;
-    const cy = (cur - cx) / nx;
-    rev.push({ x: xs[cx]!, y: ys[cy]! });
-    cur = parent[cur]!;
+  for (let cur = goal; cur !== -1; cur = parent[cur]!) {
+    const cell = cur >> 1;
+    const cx = cell % nx;
+    rev.push({ x: xs[cx]!, y: ys[(cell - cx) / nx]! });
   }
   rev.reverse();
+  return rev;
+}
 
-  const simplified: Pt[] = [];
-  for (const pt of rev) {
-    if (simplified.length >= 2) {
-      const a = simplified[simplified.length - 2]!;
-      const b = simplified[simplified.length - 1]!;
-      const sameX = Math.abs(a.x - b.x) < 0.01 && Math.abs(b.x - pt.x) < 0.01;
-      const sameY = Math.abs(a.y - b.y) < 0.01 && Math.abs(b.y - pt.y) < 0.01;
-      if (sameX || sameY) {
-        simplified[simplified.length - 1] = pt;
-        continue;
-      }
+
+const DIRS: EdgeDir[] = ['right', 'left', 'down', 'up'];
+
+/** Anchors, default polyline and straight-run label for one exit/entry side. */
+interface Anchors {
+  dir: EdgeDir;
+  horizontal: boolean;
+  sign: 1 | -1;
+  start: Pt;
+  tip: Pt;
+  end: Pt;
+  points: Pt[];
+  label: Pt;
+}
+
+/**
+ * Leave `a` and enter `b` along `dir`. `clamp` (preferred side only) stops a
+ * squeezed corridor from sending the wire backwards into the source box;
+ * other sides are always detoured, so they keep their true anchors.
+ */
+function anchorsFor(dir: EdgeDir, a: Rect, b: Rect, A: Rect, B: Rect, off: number, clamp: boolean): Anchors {
+  const horizontal = dir === 'right' || dir === 'left';
+  const sign = dir === 'right' || dir === 'down' ? 1 : -1;
+  let start: Pt;
+  let tip: Pt;
+  let end: Pt;
+  let points: Pt[];
+  if (horizontal) {
+    start = { x: dir === 'right' ? a.x + a.w : a.x, y: a.y + a.h / 2 + off };
+    tip = { x: dir === 'right' ? b.x - TIP_BACKOFF : b.x + b.w + TIP_BACKOFF, y: b.y + b.h / 2 + off };
+    let endX = tip.x - sign * ARROW_INSET;
+    if (clamp && sign * (endX - start.x) < 0) endX = start.x;
+    end = { x: endX, y: tip.y };
+    if (Math.abs(end.y - start.y) < 1) {
+      points = [start, end];
+    } else {
+      // Vertical mid leg at the centre of the corridor: leave horizontally,
+      // run vertically, arrive horizontally.
+      const mid = (start.x + end.x) / 2;
+      points = [start, { x: mid, y: start.y }, { x: mid, y: end.y }, end];
     }
-    simplified.push(pt);
+  } else {
+    // Vertical exits leave below (or above) the WHOLE card, drawer included.
+    start = { x: a.x + a.w / 2 + off, y: dir === 'down' ? A.y + A.h : A.y };
+    tip = { x: b.x + b.w / 2 + off, y: dir === 'down' ? B.y - TIP_BACKOFF : B.y + B.h + TIP_BACKOFF };
+    let endY = tip.y - sign * ARROW_INSET;
+    if (clamp && sign * (endY - start.y) < 0) endY = start.y;
+    end = { x: tip.x, y: endY };
+    if (Math.abs(end.x - start.x) < 1) {
+      points = [start, end];
+    } else {
+      const mid = (start.y + end.y) / 2;
+      points = [start, { x: start.x, y: mid }, { x: end.x, y: mid }, end];
+    }
   }
-  return simplified;
+  const label = horizontal ? { x: (start.x + tip.x) / 2, y: start.y } : { x: start.x, y: (start.y + tip.y) / 2 };
+  return { dir, horizontal, sign, start, tip, end, points, label };
+}
+
+/**
+ * Straight stubs out of and into the cards, A* between them around every
+ * card (both endpoints included) kept `pad` clear; 0 means the bare cards.
+ */
+function detour(g: Anchors, cards: Rect[], pad: number): Pt[] | null {
+  const ux = g.horizontal ? g.sign : 0;
+  const uy = g.horizontal ? 0 : g.sign;
+  const s1 = stubEnd(g.start, ux, uy, cards);
+  const e1 = stubEnd(g.end, -ux, -uy, cards);
+  const obs =
+    pad > 0 ? hitboxesAround(cards, [s1, e1], pad) : cards.filter((c) => !containsPt(c, s1) && !containsPt(c, e1));
+  const inner = astarOrthogonal(s1, e1, obs, g.horizontal ? 0 : 1);
+  return inner ? simplify([g.start, ...inner, g.end]) : null;
 }
 
 /**
@@ -475,91 +533,70 @@ function astarOrthogonal(start: Pt, end: Pt, obs: Rect[]): Pt[] | null {
  * `lane` is 0 for a lone edge; a bidirectional pair passes -1 and +1 so the
  * two wires shift LANE_OFFSET to either side of the shared corridor instead
  * of overlapping into one line.
- * `obstacles` (optional) are other node rects to route around.
+ *
+ * `obstacles` are the OTHER cards' hitboxes; `hit` optionally gives the
+ * endpoint cards' full hitboxes (a card with its metrics drawer open is
+ * taller than its header box `a`/`b`, which still places the side ports).
+ * With obstacles the wire keeps CARD_CLEARANCE from every card, its own
+ * included, wherever the cards leave room to.
  */
-export function routeEdge(a: Rect, b: Rect, lane = 0, obstacles: Rect[] = []): EdgeRoute {
-  const dir = pickDir(a, b);
+export function routeEdge(
+  a: Rect,
+  b: Rect,
+  lane = 0,
+  obstacles: Rect[] = [],
+  hit: EndpointHitboxes = {},
+): EdgeRoute {
+  const A = hit.a ?? a;
+  const B = hit.b ?? b;
   const off = lane * LANE_OFFSET;
-  const horizontal = dir === 'right' || dir === 'left';
-  const paddedObs = obstacles.length > 0 ? obstacles.map((r) => padRect(r, OBS_PAD)) : [];
+  const preferred = pickDir(A, B);
+  const plain = anchorsFor(preferred, a, b, A, B, off, true);
+  const routed = (g: Anchors, pts: Pt[]): EdgeRoute => ({
+    d: roundedPath(pts, EDGE_RADIUS),
+    tip: g.tip,
+    dir: g.dir,
+    label: pts.length === 2 ? g.label : labelOnPoly(pts),
+    points: pts,
+  });
 
-  if (horizontal) {
-    const sign = dir === 'right' ? 1 : -1;
-    const start: Pt = {
-      x: dir === 'right' ? a.x + a.w : a.x,
-      y: a.y + a.h / 2 + off,
-    };
-    const tip: Pt = {
-      x: dir === 'right' ? b.x - TIP_BACKOFF : b.x + b.w + TIP_BACKOFF,
-      y: b.y + b.h / 2 + off,
-    };
-    // Where the LINE stops. Clamped so a squeezed corridor shortens the
-    // approach rather than sending the wire backwards into the source box.
-    let endX = tip.x - sign * ARROW_INSET;
-    if (sign * (endX - start.x) < 0) endX = start.x;
-    const end: Pt = { x: endX, y: tip.y };
+  if (obstacles.length === 0 && !hit.a && !hit.b) return routed(plain, plain.points);
 
-    let points: Pt[];
-    if (Math.abs(end.y - start.y) < 1) {
-      points = [start, end];
-    } else {
-      const mid = (start.x + end.x) / 2;
-      points = [start, { x: mid, y: start.y }, { x: mid, y: end.y }, end];
+  // A side is usable only when its anchors sit in the open, not under a
+  // neighbouring card (one parked flush against the entry side).
+  const usable = (g: Anchors): boolean =>
+    ![g.start, g.end, g.tip].some((p) => obstacles.some((o) => containsPt(o, p))) &&
+    !containsPt(A, g.end) &&
+    !containsPt(B, g.start);
+
+  // Fast path: the simple route already clears every card.
+  if (usable(plain)) {
+    const others = hitboxesAround(obstacles, [plain.start, plain.end]);
+    const mid = plain.points.slice(1, -1);
+    const own = [hit.a, hit.b].filter((r): r is Rect => r !== undefined);
+    if (polyClear(plain.points, others) && polyClear(mid.length >= 2 ? mid : [], own)) {
+      return routed(plain, plain.points);
     }
+  }
 
-    if (paddedObs.length > 0 && !polyClear(points, paddedObs)) {
-      const detour = detourHorizontal(start, end, sign, paddedObs);
-      if (detour) points = detour;
+  // Detour: the preferred side first, then the sides facing the target.
+  const dx = B.x + B.w / 2 - (A.x + A.w / 2);
+  const dy = B.y + B.h / 2 - (A.y + A.h / 2);
+  const toward = (d: EdgeDir) => (d === 'right' ? dx : d === 'left' ? -dx : d === 'down' ? dy : -dy);
+  const sides = [preferred, ...DIRS.filter((d) => d !== preferred).sort((p, q) => toward(q) - toward(p))]
+    .map((d) => (d === preferred ? plain : anchorsFor(d, a, b, A, B, off, false)))
+    .filter(usable);
+
+  const cards = [...obstacles, A, B];
+  // Widest clearance the layout leaves room for; packed cards step it down.
+  for (const pad of [...CLEARANCE_STEPS, 0]) {
+    for (const g of sides) {
+      const pts = detour(g, cards, pad);
+      if (pts) return routed(g, pts);
     }
-
-    return {
-      d: roundedPath(points, EDGE_RADIUS),
-      tip,
-      dir,
-      label:
-        points.length === 2
-          ? { x: (start.x + tip.x) / 2, y: start.y }
-          : labelOnPoly(points),
-      points,
-    };
   }
-
-  const sign = dir === 'down' ? 1 : -1;
-  const start: Pt = {
-    x: a.x + a.w / 2 + off,
-    y: dir === 'down' ? a.y + a.h : a.y,
-  };
-  const tip: Pt = {
-    x: b.x + b.w / 2 + off,
-    y: dir === 'down' ? b.y - TIP_BACKOFF : b.y + b.h + TIP_BACKOFF,
-  };
-  let endY = tip.y - sign * ARROW_INSET;
-  if (sign * (endY - start.y) < 0) endY = start.y;
-  const end: Pt = { x: tip.x, y: endY };
-
-  let points: Pt[];
-  if (Math.abs(end.x - start.x) < 1) {
-    points = [start, end];
-  } else {
-    const mid = (start.y + end.y) / 2;
-    points = [start, { x: start.x, y: mid }, { x: end.x, y: mid }, end];
-  }
-
-  if (paddedObs.length > 0 && !polyClear(points, paddedObs)) {
-    const detour = detourVertical(start, end, sign, paddedObs);
-    if (detour) points = detour;
-  }
-
-  return {
-    d: roundedPath(points, EDGE_RADIUS),
-    tip,
-    dir,
-    label:
-      points.length === 2
-        ? { x: start.x, y: (start.y + tip.y) / 2 }
-        : labelOnPoly(points),
-    points,
-  };
+  // Cards dragged on top of each other: nothing can avoid them.
+  return routed(plain, plain.points);
 }
 
 /**

@@ -59,7 +59,7 @@ import { useCoarsePointer } from '../useCoarsePointer';
 import { buildClipboardText, parseClipboardText } from '../clipboard';
 import type { ClipboardSubgraph } from '../clipboard';
 import { arrowPath, previewPath, routeEdge } from './edgeRoute';
-import type { EdgeRoute } from './edgeRoute';
+import type { EdgeRoute, Rect } from './edgeRoute';
 import {
   beginPinch,
   dragThresholdFor,
@@ -4243,7 +4243,7 @@ export const NodeView = memo(function NodeView({
   // A working node must never render an empty meter: 2px minimum whenever
   // load is non-zero. This is the geometric twin of the never-print-zero rule.
   const load = readout ? clamp(readout.load, 0, 1) : 0;
-  const W = node.w ?? cardWidthFor(node.kind);
+  const W = nodeWOf(node);
   const H = node.h ?? NODE_H;
   const meterY = H - 18;
   const portCy = H / 2;
@@ -6364,7 +6364,7 @@ export default function Canvas({
         // Highlight whichever section this node is about to land in, so the
         // grouping is visible before the drop rather than discovered after.
         const dragNode = topoRef.current.nodes.find((n) => n.id === id);
-        const dragW = dragNode ? cardWidthFor(dragNode.kind) : NODE_W;
+        const dragW = dragNode ? nodeWOf(dragNode) : NODE_W;
         setDropSection(
           sectionAtPoint(topoRef.current.annotations, nx + dragW / 2, ny + NODE_H / 2),
         );
@@ -8088,7 +8088,7 @@ export default function Canvas({
         for (const m of nodes) {
           minX = Math.min(minX, m.x);
           minY = Math.min(minY, m.y);
-          maxX = Math.max(maxX, m.x + cardWidthFor(m.kind));
+          maxX = Math.max(maxX, m.x + nodeWOf(m));
           maxY = Math.max(maxY, m.y + NODE_H);
         }
         const below = card.bottom + TITLE_GAP;
@@ -8419,23 +8419,26 @@ export default function Canvas({
    *  wires never touch or pass behind any component. */
   const hasSnapshot = snapshot !== null;
   const edgeRouteById = useMemo(() => {
-    const rects = topology.nodes.map((n) => {
+    const hitById = new Map<string, Rect>();
+    for (const n of topology.nodes) {
       const base = nodeRect(n);
       const isOpen = detail === 2 && hasSnapshot && !collapsedIds.has(n.id);
-      return {
-        id: n.id,
-        rect: isOpen ? { ...base, h: base.h + DRAWER_H + 28 } : base,
-      };
-    });
+      hitById.set(n.id, isOpen ? { ...base, h: base.h + DRAWER_H + 28 } : base);
+    }
     const m = new Map<string, EdgeRoute>();
     for (const ed of topology.edges) {
       const a = nodeById.get(ed.from);
       const b = nodeById.get(ed.to);
       if (!a || !b) continue;
-      const obstacles = rects
-        .filter((entry) => entry.id !== ed.from && entry.id !== ed.to)
-        .map((entry) => entry.rect);
-      m.set(ed.id, routeEdge(nodeRect(a), nodeRect(b), laneById.get(ed.id) ?? 0, obstacles));
+      const obstacles: Rect[] = [];
+      for (const [id, r] of hitById) if (id !== ed.from && id !== ed.to) obstacles.push(r);
+      m.set(
+        ed.id,
+        routeEdge(nodeRect(a), nodeRect(b), laneById.get(ed.id) ?? 0, obstacles, {
+          a: hitById.get(ed.from),
+          b: hitById.get(ed.to),
+        }),
+      );
     }
     return m;
   }, [topology.nodes, topology.edges, nodeById, laneById, detail, hasSnapshot, collapsedIds]);
@@ -8862,7 +8865,7 @@ export default function Canvas({
           style={{
             left: renameNode.x * view.k + view.x,
             top: renameNode.y * view.k + view.y,
-            width: cardWidthFor(renameNode.kind) * view.k,
+            width: nodeWOf(renameNode) * view.k,
             height: HEAD_H * view.k,
             fontSize: Math.max(11, 14 * view.k),
           }}
