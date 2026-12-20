@@ -23,7 +23,7 @@ import { defaultConfig } from "../../vendor/sim/sim/presets";
 import { formatElapsed } from "../../vendor/sim/components/format";
 import { clampLoad, loadToPos, posToLoad, workloadProfile } from "../../lib/sim/workload";
 import type { LearnHost } from "../../vendor/sim/learn/interview/useLearn";
-import { LATENCY_KINDS, carriedClientLoad, documentFromTopology } from "../../lib/sim/topology";
+import { LATENCY_KINDS, carriedClientLoad, documentFromTopology, supportsReplicas } from "../../lib/sim/topology";
 import { LessonLayer } from "../learn/LessonLayer";
 import { FindProblem } from "../learn/FindProblem";
 import { WhatHappenedPanel, WhatHappenedStatus } from "../learn/WhatHappened";
@@ -1706,7 +1706,12 @@ function Inspector(props: {
     props.onChange((current) => ({ ...current, data: { ...current.data, config: { ...current.data.config, [key]: value } } }));
   };
   const setResource = (key: "capacity" | "latencyMs" | "replicas", value: string | number) => {
-    props.onChange((current) => ({ ...current, data: { ...current.data, resources: { ...current.data.resources, [key]: value } } }));
+    props.onChange((current) => {
+      const nextConfig = key === "replicas" && "replicas" in current.data.config
+        ? { ...current.data.config, replicas: value }
+        : current.data.config;
+      return { ...current, data: { ...current.data, config: nextConfig, resources: { ...current.data.resources, [key]: value } } };
+    });
   };
 
   return (
@@ -1767,9 +1772,9 @@ function Inspector(props: {
 
         <AccordionSection title="Resources">
           <div className="inspector-fields">
-            <TextField label="Capacity" hint="A short note used by later simulation work." value={node.data.resources.capacity} placeholder="e.g. 4k requests per second" onChange={(e) => setResource("capacity", e.currentTarget.value)} />
+            <TextField label="Capacity note" hint="Display note only - simulation concurrency is set in Configuration above." value={node.data.resources.capacity} placeholder="e.g. 4k requests per second" onChange={(e) => setResource("capacity", e.currentTarget.value)} />
             <NumberField label="Typical latency" suffix="ms" value={node.data.resources.latencyMs} min={0} max={100000} disabled={!(theirKindFor(node.data.registryType) && LATENCY_KINDS.has(theirKindFor(node.data.registryType)!))} hint={theirKindFor(node.data.registryType) && LATENCY_KINDS.has(theirKindFor(node.data.registryType)!) ? undefined : "Not used by this component - its timing comes from Configuration above."} onChange={(e) => { const v = Number(e.currentTarget.value); if (Number.isFinite(v)) setResource("latencyMs", Math.round(v)); }} />
-            <NumberField label="Replicas" value={node.data.resources.replicas} min={1} max={100} onChange={(e) => { const v = Number(e.currentTarget.value); if (Number.isFinite(v)) setResource("replicas", Math.max(1, Math.round(v))); }} />
+            <NumberField label="Replicas" value={node.data.resources.replicas} min={1} max={100} disabled={!(theirKindFor(node.data.registryType) && supportsReplicas(theirKindFor(node.data.registryType)!))} hint={theirKindFor(node.data.registryType) && supportsReplicas(theirKindFor(node.data.registryType)!) ? undefined : "Not used by this component - it does not scale by replicas."} onChange={(e) => { const v = Number(e.currentTarget.value); if (Number.isFinite(v)) setResource("replicas", Math.max(1, Math.round(v))); }} />
           </div>
         </AccordionSection>
 

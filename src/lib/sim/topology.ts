@@ -1,3 +1,4 @@
+import { behaviourFor } from "../../vendor/sim/sim/behaviour";
 import { defaultConfig } from "../../vendor/sim/sim/presets";
 import type { FaultEvent, NodeConfig, NodeKind, SimNode, Topology } from "../../vendor/sim/sim/types";
 import type { WorkspaceDocument } from "../domain";
@@ -196,9 +197,16 @@ function faultEvents(faults: SimFault[]): FaultEvent[] {
 }
 
 function carriedRps(node: WorkspaceDocument["nodes"][number]): number | undefined {
+  const direct = node.data.config.rps;
+  if (typeof direct === "number" && Number.isFinite(direct) && direct >= 0) return direct;
   const bs = node.data.config.bsConfig as Record<string, unknown> | undefined;
   const rps = bs?.rps;
   return typeof rps === "number" && Number.isFinite(rps) && rps >= 0 ? rps : undefined;
+}
+
+/** True when the engine reads `instances` or `replicaCount` for this kind. */
+export function supportsReplicas(kind: NodeKind): boolean {
+  return kind === "replica" || behaviourFor(kind).scaleField === "instances";
 }
 
 /** Sum of the rates lesson-installed clients carry; 0 when none carries one. */
@@ -268,6 +276,12 @@ export function buildTopology(document: WorkspaceDocument, options: TopologyOpti
     if (num(cfg.keepWarmMs) !== undefined) config.keepWarmMs = Math.max(0, Math.round(num(cfg.keepWarmMs)!));
     if (num(cfg.maxConcurrency) !== undefined) config.maxConcurrency = Math.max(1, Math.round(num(cfg.maxConcurrency)!));
     if (num(cfg.partitions) !== undefined) config.partitions = Math.max(1, Math.round(num(cfg.partitions)!));
+    if (kind === "shard") {
+      const shards = num(cfg.shardCount) ?? num(cfg.partitions);
+      if (shards !== undefined) config.shardCount = Math.max(1, Math.round(shards));
+      if (num(cfg.hotKeyPct) !== undefined) config.hotKeyFraction = clamp01(num(cfg.hotKeyPct)! / 100);
+      else if (num(cfg.hotKeyFraction) !== undefined) config.hotKeyFraction = clamp01(num(cfg.hotKeyFraction)!);
+    }
     if (num(cfg.authFailRatePct) !== undefined) config.authFailRate = clamp01(num(cfg.authFailRatePct)! / 100);
     if (num(cfg.keySkew) !== undefined) config.keySkew = Math.min(2, Math.max(0, num(cfg.keySkew)!));
     if (num(cfg.herdSize) !== undefined) config.herdSize = Math.max(0, Math.round(num(cfg.herdSize)!));

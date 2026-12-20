@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { MCP_HANDLERS } from "./tools";
 import type { WorkspaceDocument } from "../domain";
+import { buildTopology, carriedClientLoad, supportsReplicas } from "../sim/topology";
 
 const create = MCP_HANDLERS.create_design;
 const simulate = MCP_HANDLERS.simulate_design;
@@ -168,5 +169,29 @@ describe("mcp tools", () => {
       nodes: document.nodes.map((n) => (n.id === "db" ? { ...n, data: { ...n.data, registryType: "nope" } } : n)),
     };
     expect(() => simulate({ document: mutated })).toThrow(/invalid document/);
+  });
+
+  it("create_design warns on unknown config keys, syncs replicas, carries trafficRps, and maps shard partitions", () => {
+    const res = create({
+      name: "Checked",
+      trafficRps: 2000,
+      nodes: [
+        { id: "u", type: "client" },
+        { id: "api", type: "server", config: { replicas: 12, bogusKey: 99 } },
+        { id: "db", type: "sharded-database", config: { partitions: 8 } },
+      ],
+      edges: [{ from: "u", to: "api" }, { from: "api", to: "db" }],
+    }) as { document: WorkspaceDocument; warnings: string[] };
+
+    expect(res.warnings.some((w) => w.includes('unknown config key "bogusKey"'))).toBe(true);
+    const apiNode = res.document.nodes.find((n) => n.id === "api")!;
+    expect(apiNode.data.resources.replicas).toBe(12);
+    expect(carriedClientLoad(res.document)).toBe(2000);
+
+    const topo = buildTopology(res.document, { trafficRps: 2000 });
+    const dbNode = topo.nodes.find((n) => n.id === "db")!;
+    expect(dbNode.config.shardCount).toBe(8);
+    expect(supportsReplicas("service")).toBe(true);
+    expect(supportsReplicas("shard")).toBe(false);
   });
 });

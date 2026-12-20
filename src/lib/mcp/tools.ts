@@ -133,6 +133,10 @@ export const MCP_TOOLS: readonly McpToolDefinition[] = [
           description: "Connections by node id: [{from, to}].",
           items: { type: "object", additionalProperties: true },
         },
+        trafficRps: {
+          type: "number",
+          description: "Optional starting Load slider rate (req/s) carried onto client nodes when opened on the canvas.",
+        },
       },
       ["nodes"],
     ),
@@ -228,10 +232,43 @@ function depths(
   return depth;
 }
 
+const KNOWN_TOPOLOGY_CONFIG_KEYS = new Set([
+  "bsConfig", "capacity", "serviceMs", "serviceCv", "queueLimit", "errorRatePct",
+  "lockMs", "readFractionPct", "replicationLagMs", "prefixRps", "coldStartMs",
+  "keepWarmMs", "maxConcurrency", "partitions", "shardCount", "hotKeyPct",
+  "hotKeyFraction", "authFailRatePct", "keySkew", "herdSize", "herdSpreadMs",
+  "replicas", "rateLimitRps", "burst", "errorThresholdPct", "windowSec",
+  "cooldownSec", "halfOpenProbes", "hitRatePct", "cacheKeys", "cacheTtlSec",
+  "budgetUsdPerWindow", "budgetWindowSec", "flushIntervalSec", "requestCostUsd",
+  "abuseBlockAbovePct", "abuseChallengeAbovePct", "challengeMs", "sampleRatePct",
+  "overheadMs", "trainingTokens", "epochs", "tokPerSecPerGpu", "pricePer1M",
+  "checkpointEveryFrac", "reviewSec", "escalateAfterSec", "accuracyPct",
+  "candidates", "keepTopK", "tokensPerPair", "msPerToken", "inputFailurePct",
+  "rerankFactor", "retrieverMode", "contextualEmbeddings", "baseFailurePct",
+  "denseQueryMs", "bm25QueryMs", "fusionMs", "indexSizeK", "recallTargetPct",
+  "vectorDims", "quantizationTier", "tokensPerRequest", "dims", "inferenceMode",
+  "modelCard", "precision", "gpuTier", "promptTokens", "outputTokens",
+  "kvPoolGiB", "maxBatchSeqs", "mfuPct", "speculativeDraft", "hostedLatencyMs",
+  "inputPricePer1M", "outputPricePer1M", "gpuHourUsd", "prefixCacheHitPct",
+  "prefixCacheDiscountPct", "minCacheableTokens", "promptCacheTtlSec",
+  "promptVersion", "promptFetchMs", "stepScheduler", "chunkedPrefillTokens",
+  "selfRag", "selfRagMs", "phase", "interconnectGBs", "gpusPerReplica",
+  "audioSecPerReq", "sttMsPerSec", "charsPerReq", "ttsMsPerChar", "imageCount",
+  "imageWidthPx", "imageHeightPx", "fanoutCount", "maxBatchSize", "maxWaitMs",
+  "minBatchSize", "formMs", "poolGiB", "blockTokens", "evictionPolicy",
+  "prefixResidencyTtlSec", "maxBlocks", "draftTokensPerStep", "acceptanceRatePct",
+  "draftMs", "verifyMs", "compressionRatio", "compressionMs", "qualityLossPct",
+  "routerMode", "easySharePct", "easyLatencyMs", "hardLatencyMs", "qualityGainPct",
+  "maxSubQueries", "decompositionLatencyMs", "classificationLatencyMs",
+  "retrievalSharePct", "generalSharePct", "calcSharePct", "timeoutMs", "rps",
+  "traffic", "trafficPeriodS", "burstSize",
+]);
+
 function createDesign(args: Args) {
   const rawNodes = arr(args.nodes ?? []);
   if (rawNodes.length === 0) throw new Error("create_design needs at least one node");
   const warnings: string[] = [];
+  const defaultTrafficRps = typeof args.trafficRps === "number" && Number.isFinite(args.trafficRps) && args.trafficRps >= 0 ? args.trafficRps : undefined;
 
   const counts = new Map<string, number>();
   const seenIds = new Set<string>();
@@ -245,11 +282,21 @@ function createDesign(args: Args) {
     if (seenIds.has(id)) throw new Error(`duplicate node id "${id}"`);
     seenIds.add(id);
     const def = getComponentDefinition(type)!;
+    const rawCfg = r.config && typeof r.config === "object" && !Array.isArray(r.config) ? (r.config as Record<string, unknown>) : {};
+    for (const k of Object.keys(rawCfg)) {
+      if (!(k in def.defaultConfig) && !KNOWN_TOPOLOGY_CONFIG_KEYS.has(k)) {
+        warnings.push(`node ${id} (${type}): unknown config key "${k}" (ignored by simulator)`);
+      }
+    }
+    const mergedCfg: Record<string, unknown> = { ...def.defaultConfig, ...rawCfg };
+    if (type === "client" && defaultTrafficRps !== undefined && mergedCfg.rps === undefined) {
+      mergedCfg.rps = defaultTrafficRps;
+    }
     return {
       id,
       type,
       label: str(r.label) ?? def.name,
-      config: { ...def.defaultConfig, ...(r.config && typeof r.config === "object" && !Array.isArray(r.config) ? (r.config as Record<string, unknown>) : {}) },
+      config: mergedCfg,
       x: typeof r.x === "number" && Number.isFinite(r.x) ? r.x : undefined,
       y: typeof r.y === "number" && Number.isFinite(r.y) ? r.y : undefined,
     };
@@ -307,10 +354,12 @@ function createDesign(args: Args) {
   const nodes: BuildsysNode[] = specs.map((s) => {
     const base = createNodeFromRegistry(s.type, s.id, pos.get(s.id) ?? { x: s.x ?? 80, y: s.y ?? 80 })!;
     const placed = pos.get(s.id);
+    const cfgReplicas = typeof s.config.replicas === "number" && Number.isFinite(s.config.replicas) && s.config.replicas >= 1 ? Math.round(s.config.replicas) : undefined;
+    const resources = cfgReplicas !== undefined ? { ...base.data.resources, replicas: cfgReplicas } : base.data.resources;
     return {
       ...base,
       position: placed ?? { x: s.x ?? 80, y: s.y ?? 80 },
-      data: { ...base.data, label: s.label, config: s.config },
+      data: { ...base.data, label: s.label, config: s.config, resources },
     };
   });
 
