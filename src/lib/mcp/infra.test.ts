@@ -555,7 +555,7 @@ services:
 });
 
 describe("MCP design_from_infra end-to-end", () => {
-  it("creates a valid, simulatable design from docker-compose.yml with cache-aside", () => {
+  it("creates a valid, simulatable design from docker-compose.yml with cache-aside", async () => {
     const compose = `
 services:
   api:
@@ -569,11 +569,11 @@ services:
   db:
     image: postgres:16
 `;
-    const created = MCP_HANDLERS.design_from_infra({
+    const created = (await MCP_HANDLERS.design_from_infra({
       name: "Demo Stack",
       trafficRps: 100,
       files: [{ path: "docker-compose.yml", content: compose }],
-    }) as {
+    })) as {
       designId: string;
       document: WorkspaceDocument;
       detectedServices: Array<{ id: string; type: string }>;

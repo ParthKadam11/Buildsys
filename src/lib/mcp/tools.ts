@@ -2,6 +2,7 @@ import { componentRegistry, getComponentDefinition } from "../registry";
 import { workspaceDocumentSchema, type BuildsysEdge, type BuildsysNode, type WorkspaceDocument } from "../domain";
 import { createNodeFromRegistry, isValidConnection } from "../workspace-actions";
 import { buildInfraDesignSpec, type InfraFile } from "./infra";
+import { fetchGithubInfraFiles } from "./github";
 import { simulateArchitecture, type SimFault } from "../sim/engine";
 import { documentFromTopology, OUR_TO_THEIRS, ourTypeForTheirKind, theirKindFor } from "../sim/topology";
 import { sanitizeFaults } from "../../vendor/sim/sim/faults";
@@ -170,13 +171,18 @@ export const MCP_TOOLS: readonly McpToolDefinition[] = [
   {
     name: "design_from_infra",
     description:
-      "Reverse-engineer a playable Buildsys architecture from a repository's infrastructure files (docker-compose.yml, compose.yaml, Kubernetes YAML manifests, nginx.conf / Caddyfile / haproxy.cfg, .env.example, package.json, requirements.txt, pyproject.toml). Pass every compose/k8s file plus any reverse-proxy config and .env.example for the most accurate connections. Returns a designId, openUrl, downloadUrl, detectedServices, connections (each edge with the evidence behind it; edges marked 'inferred' or 'assumed' are guesses to confirm with the user), skippedServices, assumptions, warnings, and document - ready to pass straight to simulate_design.",
+      "Reverse-engineer a playable Buildsys architecture from a repository's infrastructure files. Either pass `repoUrl` (a public github.com URL or owner/repo — fetches only compose/k8s/proxy/.env.example files, max 12 files, never clones or stores anything) OR pass `files` directly (`[{path, content}]`). Returns designId, openUrl, downloadUrl, detectedServices, connections (each edge with its evidence), skippedServices, fetchedFiles (when repoUrl is used), assumptions, warnings, and document - ready for simulate_design.",
     inputSchema: objectSchema(
       {
         name: { type: "string", description: "Optional repository or architecture name." },
+        repoUrl: {
+          type: "string",
+          description:
+            "Optional public GitHub repository URL (e.g. https://github.com/owner/repo or owner/repo). Fetches only infra/manifest files (max 12 files); nothing is stored.",
+        },
         files: {
           type: "array",
-          description: "Infrastructure/manifest files read from the repo: [{path, content}].",
+          description: "Optional infrastructure/manifest files read from the repo: [{path, content}]. Required if repoUrl is not given.",
           items: { type: "object", additionalProperties: true },
         },
         trafficRps: {
@@ -190,7 +196,7 @@ export const MCP_TOOLS: readonly McpToolDefinition[] = [
             "Optional docker compose profiles to treat as active (overrides COMPOSE_PROFILES found in a passed .env / .env.example).",
         },
       },
-      ["files"],
+      [],
     ),
   },
 ];
@@ -534,18 +540,32 @@ function simulateDesign(rawArgs: Args) {
   return { summary: result.summary, nodes: result.nodes, warnings };
 }
 
-function designFromInfra(args: Args) {
+async function designFromInfra(args: Args) {
+  const repoUrl = str(args.repoUrl);
   const rawFiles = arr(args.files ?? []);
-  if (rawFiles.length === 0) throw new Error("design_from_infra needs at least one file in files");
-  const files: InfraFile[] = rawFiles.map((raw) => {
+  if (!repoUrl && rawFiles.length === 0) {
+    throw new Error("design_from_infra needs either repoUrl (public GitHub URL) or files ([{path, content}])");
+  }
+
+  let files: InfraFile[] = rawFiles.map((raw) => {
     const r = record(raw);
     const path = str(r.path);
     const content = typeof r.content === "string" ? r.content : "";
     if (!path) throw new Error("each file in files must have a non-empty path");
     return { path, content };
   });
+
+  let defaultName = str(args.name);
+  let fetchedFiles: string[] | undefined;
+  if (repoUrl) {
+    const fetched = await fetchGithubInfraFiles(repoUrl);
+    files = [...fetched.files, ...files];
+    fetchedFiles = fetched.files.map((f) => f.path);
+    if (!defaultName) defaultName = fetched.repoLabel;
+  }
+
   const profiles = arr(args.profiles ?? []).filter((p): p is string => typeof p === "string");
-  const spec = buildInfraDesignSpec(files, str(args.name), { profiles });
+  const spec = buildInfraDesignSpec(files, defaultName, { profiles });
   const created = createDesign({
     name: spec.name,
     nodes: spec.nodes,
@@ -557,6 +577,7 @@ function designFromInfra(args: Args) {
     detectedServices: spec.detectedServices,
     connections: spec.connections,
     skippedServices: spec.skippedServices,
+    ...(fetchedFiles ? { fetchedFiles } : {}),
     assumptions: spec.assumptions,
   };
 }

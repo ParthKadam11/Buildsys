@@ -38,7 +38,7 @@ function replyError(id: string | number | null, code: number, message: string): 
   send({ jsonrpc: "2.0", id, error: { code, message } });
 }
 
-function handle(msg: RpcMessage): void {
+async function handle(msg: RpcMessage): Promise<void> {
   const { method, params } = msg;
   const id = msg.id ?? null;
   const isNotification = msg.id === undefined;
@@ -74,7 +74,7 @@ function handle(msg: RpcMessage): void {
           return;
         }
         try {
-          const result = handler(args);
+          const result = await handler(args);
           reply(id, { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] });
         } catch (err) {
           reply(id, {

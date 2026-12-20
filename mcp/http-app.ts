@@ -47,7 +47,7 @@ function createBuildsysMcpServer(): Server {
       };
     }
     try {
-      const result = handler(args);
+      const result = await handler(args);
       return {
         content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }],
       };
