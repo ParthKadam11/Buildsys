@@ -1,7 +1,8 @@
 /**
  * Reverse-engineers a Buildsys architecture from repository infrastructure
- * files (docker-compose.yml, Kubernetes manifests, package.json,
- * requirements.txt / pyproject.toml). Pure TypeScript, zero external deps.
+ * files (docker-compose.yml, Kubernetes manifests, nginx/Caddy/HAProxy configs,
+ * .env files, package.json, requirements.txt / pyproject.toml).
+ * Pure TypeScript, zero external deps.
  */
 
 export interface InfraFile {
@@ -120,6 +121,7 @@ function parseDockerCompose(content: string, source: string): RawService[] {
   let currentIndent = -1;
   let subSection: "" | "depends_on" | "deploy" | "environment" | "ports" | "links" = "";
   let subIndent = -1;
+  let depEntryIndent = -1;
 
   for (const rawLine of lines) {
     const stripped = rawLine.replace(/#.*$/, "");
@@ -162,6 +164,7 @@ function parseDockerCompose(content: string, source: string): RawService[] {
       services.push(current);
       subSection = "";
       subIndent = -1;
+      depEntryIndent = -1;
       continue;
     }
 
@@ -171,6 +174,7 @@ function parseDockerCompose(content: string, source: string): RawService[] {
     if (subSection && indent <= subIndent) {
       subSection = "";
       subIndent = -1;
+      depEntryIndent = -1;
     }
 
     const kv = trimmed.match(/^([a-zA-Z0-9_.-]+)\s*:\s*(.*)$/);
@@ -183,6 +187,7 @@ function parseDockerCompose(content: string, source: string): RawService[] {
       } else if (key === "depends_on") {
         subSection = "depends_on";
         subIndent = indent;
+        depEntryIndent = -1;
         if (val.startsWith("[") && val.endsWith("]")) {
           for (const dep of val.slice(1, -1).split(",")) {
             const d = dep.trim().replace(/^["']|["']$/g, "");
@@ -193,6 +198,7 @@ function parseDockerCompose(content: string, source: string): RawService[] {
       } else if (key === "links") {
         subSection = "links";
         subIndent = indent;
+        depEntryIndent = -1;
       } else if (key === "deploy") {
         subSection = "deploy";
         subIndent = indent;
@@ -214,8 +220,11 @@ function parseDockerCompose(content: string, source: string): RawService[] {
       const listItem = trimmed.match(/^-\s*["']?([a-zA-Z0-9_.-]+)/);
       if (listItem) {
         current.dependsOn.push(slugId(listItem[1].split(":")[0]));
-      } else if (kv && indent === subIndent + 2) {
-        current.dependsOn.push(slugId(kv[1]));
+      } else if (kv) {
+        if (depEntryIndent < 0) depEntryIndent = indent;
+        if (indent === depEntryIndent) {
+          current.dependsOn.push(slugId(kv[1]));
+        }
       }
     } else if (subSection === "deploy") {
       const rep = trimmed.match(/^replicas\s*:\s*(\d+)/);
@@ -234,20 +243,38 @@ function parseDockerCompose(content: string, source: string): RawService[] {
 }
 
 /**
- * Lightweight parser for Kubernetes YAML manifests (Deployment, StatefulSet, Ingress).
+ * Lightweight parser for Kubernetes YAML manifests (Deployment, StatefulSet,
+ * DaemonSet, Ingress, and Service selector mapping).
  */
-function parseKubernetesYaml(content: string, source: string): RawService[] {
+function parseKubernetesYaml(
+  content: string,
+  source: string,
+): { services: RawService[]; k8sServiceAliases: Map<string, string> } {
   const docs = content.split(/^---\s*$/m);
   const services: RawService[] = [];
+  const k8sServiceAliases = new Map<string, string>();
 
   for (const doc of docs) {
     const kindMatch = doc.match(/^\s*kind\s*:\s*(\w+)/m);
     if (!kindMatch) continue;
     const kind = kindMatch[1];
-    if (!["Deployment", "StatefulSet", "DaemonSet", "Ingress"].includes(kind)) continue;
 
     const nameMatch = doc.match(/metadata\s*:[\s\S]*?\n\s+name\s*:\s*["']?([a-zA-Z0-9_.-]+)/);
     const name = nameMatch ? nameMatch[1] : kind.toLowerCase();
+
+    if (kind === "Service") {
+      // Map Service name (e.g. "api-svc") to selector app label (e.g. "api")
+      const selectorMatch = doc.match(
+        /selector\s*:[\s\S]*?\n\s+(?:app|app\.kubernetes\.io\/name|name)\s*:\s*["']?([a-zA-Z0-9_.-]+)/,
+      );
+      if (selectorMatch) {
+        k8sServiceAliases.set(slugId(name), slugId(selectorMatch[1]));
+      }
+      continue;
+    }
+
+    if (!["Deployment", "StatefulSet", "DaemonSet", "Ingress"].includes(kind)) continue;
+
     const imageMatch = doc.match(/^\s*image\s*:\s*["']?([^\s"']+)/m);
     const replicasMatch = doc.match(/^\s*replicas\s*:\s*(\d+)/m);
 
@@ -274,7 +301,45 @@ function parseKubernetesYaml(content: string, source: string): RawService[] {
     });
   }
 
-  return services;
+  return { services, k8sServiceAliases };
+}
+
+/**
+ * Extract upstream target hostnames from nginx.conf, Caddyfile, or haproxy.cfg.
+ */
+function extractProxyTargets(content: string): string[] {
+  const targets = new Set<string>();
+  // nginx: proxy_pass http://api:8000; or server api:8000;
+  for (const m of content.matchAll(/(?:proxy_pass|fastcgi_pass|grpc_pass)\s+(?:https?|grpcs?):\/\/([a-zA-Z0-9_.-]+)/gi)) {
+    targets.add(slugId(m[1]));
+  }
+  // nginx upstream / haproxy backend: server api:8000 or server s1 api:8000
+  for (const m of content.matchAll(/^\s*server\s+(?:[a-zA-Z0-9_-]+\s+)?([a-zA-Z0-9_.-]+):\d+/gm)) {
+    targets.add(slugId(m[1]));
+  }
+  // Caddyfile: reverse_proxy api:3000 or reverse_proxy http://api:3000
+  for (const m of content.matchAll(/reverse_proxy\s+(?:https?:\/\/)?([a-zA-Z0-9_.-]+)(?::\d+)?/gi)) {
+    targets.add(slugId(m[1]));
+  }
+  return [...targets];
+}
+
+/**
+ * Check if `envText` references `targetId` as a host/URL (avoiding false positives on short names).
+ */
+function envReferencesHost(envLower: string, targetId: string): boolean {
+  const pattern = targetId.replace(/[-]/g, "[-_]");
+  // Strong signals: URL authority (://host, @host), host:port, or *_HOST=host / *_ADDR=host / *_SERVER=host
+  const strongRe = new RegExp(
+    `(?:://|@)${pattern}(?:[:/\\s,"']|$)|(?:_host|_addr|_server|_endpoint|_url)\\s*[:=]\\s*["']?(?:[a-z+]+://)?${pattern}(?:[:/\\s,"']|$)|\\b${pattern}:\\d{2,5}\\b`,
+  );
+  if (strongRe.test(envLower)) return true;
+  // For longer service names (>= 4 chars), also allow =host or : host
+  if (targetId.length >= 4) {
+    const mediumRe = new RegExp(`(?:=|:)\\s*["']?${pattern}(?:[:/\\s,"']|$)`);
+    if (mediumRe.test(envLower)) return true;
+  }
+  return false;
 }
 
 /**
@@ -332,15 +397,20 @@ function parseAppManifest(content: string, path: string): RawService[] {
 export function buildInfraDesignSpec(files: InfraFile[], name?: string): InfraDesignSpec {
   const assumptions: string[] = [];
   const rawServices: RawService[] = [];
+  const k8sAliases = new Map<string, string>();
 
   const composeOrK8s = files.filter((f) => /\.(ya?ml)$/i.test(f.path));
   const manifests = files.filter((f) => /(package\.json|requirements\.txt|pyproject\.toml)$/i.test(f.path));
+  const proxyConfigs = files.filter((f) => /(nginx\.conf|caddyfile|haproxy\.cfg|default\.conf)$/i.test(f.path));
+  const envFiles = files.filter((f) => /(^|\/)\.env(\.example|\.sample|\.local)?$/i.test(f.path));
 
   for (const f of composeOrK8s) {
     if (/^\s*services\s*:/m.test(f.content)) {
       rawServices.push(...parseDockerCompose(f.content, f.path));
     } else if (/^\s*apiVersion\s*:/m.test(f.content)) {
-      rawServices.push(...parseKubernetesYaml(f.content, f.path));
+      const parsed = parseKubernetesYaml(f.content, f.path);
+      rawServices.push(...parsed.services);
+      for (const [k, v] of parsed.k8sServiceAliases) k8sAliases.set(k, v);
     }
   }
 
@@ -400,8 +470,16 @@ export function buildInfraDesignSpec(files: InfraFile[], name?: string): InfraDe
     });
   }
 
-  // Wire edges from explicit depends_on and env-var host references
-  const edges: Array<{ from: string; to: string }> = [];
+  // Helper to resolve K8s Service alias -> Deployment id
+  const resolveTarget = (rawTarget: string): string | null => {
+    if (byId.has(rawTarget)) return rawTarget;
+    const aliased = k8sAliases.get(rawTarget);
+    if (aliased && byId.has(aliased)) return aliased;
+    return null;
+  };
+
+  // Wire edges from explicit depends_on, env-var host references, proxy configs, and .env files
+  let edges: Array<{ from: string; to: string }> = [];
   const seenEdge = new Set<string>();
   const addEdge = (from: string, to: string) => {
     if (from === to) return;
@@ -410,35 +488,122 @@ export function buildInfraDesignSpec(files: InfraFile[], name?: string): InfraDe
     seenEdge.add(k);
     edges.push({ from, to });
   };
+  const removeEdge = (from: string, to: string) => {
+    const k = `${from}->${to}`;
+    if (!seenEdge.has(k)) return;
+    seenEdge.delete(k);
+    edges = edges.filter((e) => !(e.from === from && e.to === to));
+  };
 
   for (const svc of allServices) {
     for (const dep of svc.dependsOn) {
-      if (byId.has(dep)) addEdge(svc.id, dep);
+      const target = resolveTarget(dep);
+      if (target) addEdge(svc.id, target);
     }
     if (svc.envText) {
       const envLower = svc.envText.toLowerCase();
       for (const other of allServices) {
         if (other.id === svc.id || other.id.length < 2) continue;
-        // Match hostname references like redis://redis:6379, http://api:8080, DB_HOST=postgres
-        const hostRe = new RegExp(`(?://|@|=|\\b)${other.id.replace(/[-]/g, "[-_]")}(?:[:/\\s,"']|$)`);
-        if (hostRe.test(envLower)) {
+        if (envReferencesHost(envLower, other.id)) {
           addEdge(svc.id, other.id);
+        }
+      }
+      // Also check K8s Service aliases mentioned in envText
+      for (const [alias, targetId] of k8sAliases) {
+        if (targetId === svc.id || !byId.has(targetId)) continue;
+        if (envReferencesHost(envLower, alias)) {
+          addEdge(svc.id, targetId);
         }
       }
     }
   }
 
-  // Wire Client -> entrypoints (gateways/LBs first, else public servers, else roots with in-degree 0)
-  const inDegree = new Map<string, number>();
-  for (const svc of allServices) inDegree.set(svc.id, 0);
-  for (const e of edges) inDegree.set(e.to, (inDegree.get(e.to) ?? 0) + 1);
-
+  // Enrich gateway/LB edges from nginx.conf / Caddyfile / haproxy.cfg
   const gateways = allServices.filter((s) => {
     const t = typeById.get(s.id);
     return t === "api-gateway" || t === "load-balancer";
   });
-  const publicServers = allServices.filter((s) => s.isPublic && typeById.get(s.id) === "server");
-  const rootServers = allServices.filter((s) => (inDegree.get(s.id) ?? 0) === 0 && typeById.get(s.id) === "server");
+  if (proxyConfigs.length > 0 && gateways.length > 0) {
+    for (const pf of proxyConfigs) {
+      const targets = extractProxyTargets(pf.content);
+      for (const t of targets) {
+        const resolved = resolveTarget(t);
+        if (resolved) {
+          for (const gw of gateways) addEdge(gw.id, resolved);
+        }
+      }
+    }
+  }
+
+  // Enrich server edges from .env / .env.example if provided
+  if (envFiles.length > 0) {
+    const combinedEnv = envFiles.map((f) => f.content.toLowerCase()).join("\n");
+    const servers = allServices.filter((s) => typeById.get(s.id) === "server");
+    for (const srv of servers) {
+      for (const other of allServices) {
+        if (other.id === srv.id || other.id.length < 2) continue;
+        if (envReferencesHost(combinedEnv, other.id)) {
+          addEdge(srv.id, other.id);
+        }
+      }
+    }
+  }
+
+  // Semantic data-flow refinement 1:
+  // Workers consume FROM message-queues and stream-brokers (depends_on is startup order, not data flow).
+  const reversedQueueEdges: string[] = [];
+  for (const e of [...edges]) {
+    const fromType = typeById.get(e.from);
+    const toType = typeById.get(e.to);
+    if (fromType === "worker" && (toType === "message-queue" || toType === "stream-broker")) {
+      removeEdge(e.from, e.to);
+      addEdge(e.to, e.from);
+      reversedQueueEdges.push(`${e.to} → ${e.from}`);
+    }
+  }
+  if (reversedQueueEdges.length > 0) {
+    assumptions.push(
+      `Reversed worker startup dependencies to consumer data-flow edges (${reversedQueueEdges.join(", ")}).`,
+    );
+  }
+
+  // Semantic data-flow refinement 2:
+  // Cache-aside / read-through: when a service connects to a cache AND a database,
+  // route database traffic through the cache so cache hits actually shield the database.
+  const cacheRouted: string[] = [];
+  for (const svc of allServices) {
+    const svcType = typeById.get(svc.id);
+    if (svcType !== "server" && svcType !== "worker" && svcType !== "api-gateway") continue;
+    const outTargets = edges.filter((e) => e.from === svc.id).map((e) => e.to);
+    const caches = outTargets.filter((id) => typeById.get(id) === "cache");
+    const dbs = outTargets.filter((id) => typeById.get(id) === "database");
+    if (caches.length === 1 && dbs.length >= 1) {
+      const cacheId = caches[0];
+      for (const dbId of dbs) {
+        removeEdge(svc.id, dbId);
+        addEdge(cacheId, dbId);
+        cacheRouted.push(`${svc.id} → ${cacheId} → ${dbId}`);
+      }
+    }
+  }
+  if (cacheRouted.length > 0) {
+    assumptions.push(
+      `Inferred cache-aside routing (${cacheRouted.join(", ")}) so cache misses flow to the database.`,
+    );
+  }
+
+  // Wire Client -> entrypoints (gateways/LBs first, else public servers, else roots with in-degree 0)
+  // Ignore observability scrapers when computing in-degree so Prometheus doesn't hide root servers.
+  const inDegree = new Map<string, number>();
+  for (const svc of allServices) inDegree.set(svc.id, 0);
+  for (const e of edges) {
+    if (typeById.get(e.from) === "observability") continue;
+    inDegree.set(e.to, (inDegree.get(e.to) ?? 0) + 1);
+  }
+
+  const nonObs = allServices.filter((s) => typeById.get(s.id) !== "observability");
+  const publicServers = nonObs.filter((s) => s.isPublic && typeById.get(s.id) === "server");
+  const rootServers = nonObs.filter((s) => (inDegree.get(s.id) ?? 0) === 0 && typeById.get(s.id) === "server");
 
   const entrypoints =
     gateways.length > 0
@@ -447,7 +612,9 @@ export function buildInfraDesignSpec(files: InfraFile[], name?: string): InfraDe
         ? publicServers
         : rootServers.length > 0
           ? rootServers
-          : [allServices[0]];
+          : nonObs.length > 0
+            ? [nonObs[0]]
+            : [allServices[0]];
 
   for (const ep of entrypoints) {
     addEdge("client", ep.id);

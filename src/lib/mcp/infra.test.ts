@@ -21,7 +21,7 @@ describe("classifyService", () => {
 });
 
 describe("buildInfraDesignSpec", () => {
-  it("parses docker-compose.yml with replicas, depends_on, and env references", () => {
+  it("parses docker-compose.yml with cache-aside routing and worker consumer direction", () => {
     const compose = `
 services:
   nginx:
@@ -66,12 +66,18 @@ services:
     const edgeSet = new Set(spec.edges.map((e) => `${e.from}->${e.to}`));
     expect(edgeSet.has("client->nginx")).toBe(true);
     expect(edgeSet.has("nginx->api")).toBe(true);
-    expect(edgeSet.has("api->postgres")).toBe(true);
+    // Cache-aside: api -> redis -> postgres (not api -> postgres directly)
     expect(edgeSet.has("api->redis")).toBe(true);
+    expect(edgeSet.has("redis->postgres")).toBe(true);
+    expect(edgeSet.has("api->postgres")).toBe(false);
+    // Queue consumer direction: api -> rabbitmq -> worker -> postgres
     expect(edgeSet.has("api->rabbitmq")).toBe(true);
+    expect(edgeSet.has("rabbitmq->worker")).toBe(true);
+    expect(edgeSet.has("worker->rabbitmq")).toBe(false);
+    expect(edgeSet.has("worker->postgres")).toBe(true);
   });
 
-  it("parses Kubernetes multi-doc YAML manifests", () => {
+  it("resolves Kubernetes Service selector aliases from Ingress to Deployment", () => {
     const k8s = `
 apiVersion: networking.k8s.io/v1
 kind: Ingress
@@ -83,7 +89,15 @@ spec:
         paths:
           - backend:
               service:
-                name: api
+                name: api-svc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: api-svc
+spec:
+  selector:
+    app: api
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -123,6 +137,38 @@ spec:
     expect(edgeSet.has("api->db")).toBe(true);
   });
 
+  it("extracts proxy_pass targets from nginx.conf and handles 4-space compose depends_on objects", () => {
+    const compose = `
+services:
+    nginx:
+        image: nginx:alpine
+        ports:
+            - "80:80"
+    api:
+        image: myorg/api:latest
+        depends_on:
+            db:
+                condition: service_healthy
+    db:
+        image: postgres:16
+`;
+    const nginxConf = `
+server {
+  location /api {
+    proxy_pass http://api:8000;
+  }
+}
+`;
+    const spec = buildInfraDesignSpec([
+      { path: "docker-compose.yml", content: compose },
+      { path: "nginx.conf", content: nginxConf },
+    ]);
+    const edgeSet = new Set(spec.edges.map((e) => `${e.from}->${e.to}`));
+    expect(edgeSet.has("client->nginx")).toBe(true);
+    expect(edgeSet.has("nginx->api")).toBe(true);
+    expect(edgeSet.has("api->db")).toBe(true);
+  });
+
   it("falls back to package.json dependencies when no compose or k8s files exist", () => {
     const pkg = JSON.stringify({
       name: "@acme/rag-api",
@@ -142,11 +188,16 @@ spec:
     expect(types.has("database")).toBe(true);
     expect(types.has("inference-service")).toBe(true);
     expect(types.has("vector-database")).toBe(true);
+    // Cache-aside also applies to package.json fallback: app -> cache -> database
+    const edgeSet = new Set(spec.edges.map((e) => `${e.from}->${e.to}`));
+    expect(edgeSet.has("app->cache")).toBe(true);
+    expect(edgeSet.has("cache->database")).toBe(true);
+    expect(edgeSet.has("app->database")).toBe(false);
   });
 });
 
 describe("MCP design_from_infra end-to-end", () => {
-  it("creates a valid, simulatable design from docker-compose.yml", () => {
+  it("creates a valid, simulatable design from docker-compose.yml with cache-aside", () => {
     const compose = `
 services:
   api:
@@ -174,7 +225,7 @@ services:
 
     expect(created.designId).toBeTruthy();
     expect(created.detectedServices.length).toBe(3);
-    expect(created.assumptions.length).toBeGreaterThan(0);
+    expect(created.assumptions.some((a) => a.includes("cache-aside"))).toBe(true);
 
     const sim = MCP_HANDLERS.simulate_design({
       designId: created.designId,
