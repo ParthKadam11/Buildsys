@@ -170,7 +170,7 @@ export const MCP_TOOLS: readonly McpToolDefinition[] = [
   {
     name: "design_from_infra",
     description:
-      "Reverse-engineer a playable Buildsys architecture from a repository's infrastructure files (docker-compose.yml, compose.yaml, Kubernetes YAML manifests, package.json, requirements.txt, pyproject.toml). Returns a designId, openUrl, downloadUrl, detectedServices, assumptions, warnings, and document - ready to pass straight to simulate_design to stress-test the user's real stack.",
+      "Reverse-engineer a playable Buildsys architecture from a repository's infrastructure files (docker-compose.yml, compose.yaml, Kubernetes YAML manifests, nginx.conf / Caddyfile / haproxy.cfg, .env.example, package.json, requirements.txt, pyproject.toml). Pass every compose/k8s file plus any reverse-proxy config and .env.example for the most accurate connections. Returns a designId, openUrl, downloadUrl, detectedServices, connections (each edge with the evidence behind it; edges marked 'inferred' or 'assumed' are guesses to confirm with the user), skippedServices, assumptions, warnings, and document - ready to pass straight to simulate_design.",
     inputSchema: objectSchema(
       {
         name: { type: "string", description: "Optional repository or architecture name." },
@@ -182,6 +182,12 @@ export const MCP_TOOLS: readonly McpToolDefinition[] = [
         trafficRps: {
           type: "number",
           description: "Optional starting Load slider rate (req/s) carried onto the client node (default 100).",
+        },
+        profiles: {
+          type: "array",
+          items: { type: "string" },
+          description:
+            "Optional docker compose profiles to treat as active (overrides COMPOSE_PROFILES found in a passed .env / .env.example).",
         },
       },
       ["files"],
@@ -538,7 +544,8 @@ function designFromInfra(args: Args) {
     if (!path) throw new Error("each file in files must have a non-empty path");
     return { path, content };
   });
-  const spec = buildInfraDesignSpec(files, str(args.name));
+  const profiles = arr(args.profiles ?? []).filter((p): p is string => typeof p === "string");
+  const spec = buildInfraDesignSpec(files, str(args.name), { profiles });
   const created = createDesign({
     name: spec.name,
     nodes: spec.nodes,
@@ -548,6 +555,8 @@ function designFromInfra(args: Args) {
   return {
     ...created,
     detectedServices: spec.detectedServices,
+    connections: spec.connections,
+    skippedServices: spec.skippedServices,
     assumptions: spec.assumptions,
   };
 }
