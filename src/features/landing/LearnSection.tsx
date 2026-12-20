@@ -32,8 +32,10 @@ const SCENE_NODES = [
 
 const formatPercent = (value: number) => `${value}%`;
 
-export default function LearnSection() {
+/** `cachedDbLoadPct`: engine-measured database load with the cache, as a share of the load without it. */
+export default function LearnSection({ cachedDbLoadPct }: { cachedDbLoadPct: number | null }) {
   const [cacheOn, setCacheOn] = useState(true);
+  const dbLoadPct = cacheOn ? cachedDbLoadPct : 100;
   const { barRef, pillRef, setItemRef } = useSlidingPill(cacheOn ? 1 : 0, 2);
 
   return (
@@ -112,13 +114,15 @@ export default function LearnSection() {
                 Cache on
               </button>
             </div>
-            <div className="landing-learn-meter">
-              <span className="landing-learn-meter-label">DB load</span>
-              <span className="landing-learn-meter-track" aria-hidden="true">
-                <span className="landing-learn-meter-fill" style={{ transform: `scaleX(${cacheOn ? 0.18 : 1})` }} />
-              </span>
-              <SubtleNumber className="landing-learn-meter-value" value={cacheOn ? 18 : 100} format={formatPercent} />
-            </div>
+            {dbLoadPct !== null ? (
+              <div className="landing-learn-meter">
+                <span className="landing-learn-meter-label">DB load</span>
+                <span className="landing-learn-meter-track" aria-hidden="true">
+                  <span className="landing-learn-meter-fill" style={{ transform: `scaleX(${dbLoadPct / 100})` }} />
+                </span>
+                <SubtleNumber className="landing-learn-meter-value" value={dbLoadPct} format={formatPercent} />
+              </div>
+            ) : null}
           </div>
         </div>
       </div>

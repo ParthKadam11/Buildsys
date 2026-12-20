@@ -79,6 +79,8 @@ import {
 import { BrandMark } from "../../components/brand/BrandMark";
 import { MorphText } from "../../components/ui/morph-text";
 import { componentRegistry } from "../../lib/registry";
+import { routeEdge } from "../../vendor/sim/components/edgeRoute";
+import { HERO_DEFAULT_RPS, type HeroNodeId, type HeroPoint } from "./heroPoints";
 import LibrarySection from "./LibrarySection";
 import McpSection from "./McpSection";
 import LearnSection from "./LearnSection";
@@ -95,19 +97,18 @@ interface ShotNode {
   type: string;
   name: string;
   icon: LucideIcon;
-  util: number;
-  min: number;
-  max: number;
   cx: number;
   cy: number;
   hideOnSmall?: boolean;
 }
 
 const SHOT_NODES: ReadonlyArray<ShotNode> = [
-  { id: "client", type: "client", name: "Client", icon: Monitor, util: 64, min: 40, max: 85, cx: 14, cy: 42 },
-  { id: "server", type: "server", name: "Server", icon: Server, util: 93, min: 62, max: 98, cx: 50, cy: 56 },
-  { id: "database", type: "database", name: "Database", icon: Database, util: 38, min: 20, max: 70, cx: 86, cy: 42 },
+  { id: "client", type: "client", name: "Client", icon: Monitor, cx: 14, cy: 42 },
+  { id: "server", type: "server", name: "Server", icon: Server, cx: 50, cy: 56 },
+  { id: "database", type: "database", name: "Database", icon: Database, cx: 86, cy: 42 },
 ];
+
+const formatShotRate = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(n % 1000 === 0 ? 0 : 1)}k` : String(n));
 
 export const SHOT_ICONS: Record<string, LucideIcon> = {
   Monitor,
@@ -182,39 +183,19 @@ const LIBRARY_ROWS = componentRegistry.map((entry) => ({
   icon: SHOT_ICONS[entry.icon] ?? Box,
 }));
 
-function ProductShot() {
+function ProductShot({ points }: { points: HeroPoint[] }) {
   const [playing, setPlaying] = useState(false);
   const [selected, setSelected] = useState("server");
-  const [utils, setUtils] = useState<Record<string, number>>(() =>
-    Object.fromEntries(SHOT_NODES.map((node) => [node.id, node.util])),
-  );
-
-  useEffect(() => {
-    if (!playing) return;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const timer = window.setInterval(() => {
-      if (document.hidden) return;
-      setUtils((prev) => {
-        const next = { ...prev };
-        for (const node of SHOT_NODES) {
-          const current = prev[node.id] ?? node.util;
-          const drift = Math.round((Math.random() * 2 - 1) * 2);
-          // Mean-revert toward each node's resting utilization so the
-          // numbers breathe gently instead of wandering at startup.
-          const revert = Math.round((node.util - current) * 0.3);
-          next[node.id] = Math.max(node.min, Math.min(node.max, current + drift + revert));
-        }
-        return next;
-      });
-    }, 1200);
-    return () => window.clearInterval(timer);
-  }, [playing]);
-
-  const serverUtil = utils["server"] ?? 93;
-  const p95 = Math.round(77 + serverUtil * 0.7);
-  const failing = serverUtil > 95 ? (serverUtil - 95) / 3 + 0.3 : 0.3;
+  const defaultIndex = Math.max(0, points.findIndex((p) => p.rps === HERO_DEFAULT_RPS));
+  const [loadIndex, setLoadIndex] = useState(defaultIndex);
+  const lastIndex = Math.max(0, points.length - 1);
+  const point = points[Math.min(loadIndex, lastIndex)];
+  const loadPct = lastIndex > 0 ? (loadIndex / lastIndex) * 100 : 0;
+  const readout = (id: string) => (point ? `${formatShotRate(point.perSec[id as HeroNodeId] ?? 0)}/s` : "-");
+  const utilOf = (id: string) => point?.util[id as HeroNodeId] ?? 0;
+  const strained = (id: string) => !!point && point.failingPct >= 1 && point.bottleneck === id;
   const selectedDef = componentRegistry.find((entry) => entry.type === selected);
-  const [canvasSize, setCanvasSize] = useState({ width: 0, height: 0, nodeWidth: 0 });
+  const [canvasSize, setCanvasSize] = useState({ width: 0, height: 0, nodeWidth: 0, nodeHeight: 0 });
 
   useIsomorphicLayoutEffect(() => {
     const el = canvasRef.current;
@@ -222,7 +203,12 @@ function ProductShot() {
     const update = () => {
       const rect = el.getBoundingClientRect();
       const node = el.querySelector<HTMLElement>(".landing-shot-node");
-      setCanvasSize({ width: rect.width, height: rect.height, nodeWidth: node?.offsetWidth ?? 0 });
+      setCanvasSize({
+        width: rect.width,
+        height: rect.height,
+        nodeWidth: node?.offsetWidth ?? 0,
+        nodeHeight: node?.offsetHeight ?? 0,
+      });
     };
     update();
     const observer = new ResizeObserver(update);
@@ -230,14 +216,14 @@ function ProductShot() {
     return () => observer.disconnect();
   }, []);
 
-  const [loadPct, setLoadPct] = useState(38);
   const sliderRef = useRef<HTMLDivElement>(null);
   const sliderDragRef = useRef(false);
 
   const setLoadFromClientX = (clientX: number) => {
     const rect = sliderRef.current?.getBoundingClientRect();
-    if (!rect) return;
-    setLoadPct(Math.max(0, Math.min(100, ((clientX - rect.left) / rect.width) * 100)));
+    if (!rect || lastIndex === 0) return;
+    const f = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+    setLoadIndex(Math.round(f * lastIndex));
   };
 
   const onSliderPointerDown = (event: PointerEvent<HTMLDivElement>) => {
@@ -257,19 +243,19 @@ function ProductShot() {
   };
 
   const onSliderKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    const step = event.shiftKey ? 10 : 2;
+    const step = event.shiftKey ? 3 : 1;
     if (event.key === "ArrowLeft" || event.key === "ArrowDown") {
       event.preventDefault();
-      setLoadPct((value) => Math.max(0, value - step));
+      setLoadIndex((value) => Math.max(0, value - step));
     } else if (event.key === "ArrowRight" || event.key === "ArrowUp") {
       event.preventDefault();
-      setLoadPct((value) => Math.min(100, value + step));
+      setLoadIndex((value) => Math.min(lastIndex, value + step));
     } else if (event.key === "Home") {
       event.preventDefault();
-      setLoadPct(0);
+      setLoadIndex(0);
     } else if (event.key === "End") {
       event.preventDefault();
-      setLoadPct(100);
+      setLoadIndex(lastIndex);
     }
   };
   const [positions, setPositions] = useState<Record<string, { x: number; y: number }>>(() =>
@@ -352,7 +338,7 @@ function ProductShot() {
         </span>
         <span className="landing-shot-transport">
           <span className="landing-shot-transport-load">
-            Load <strong>100 req/s</strong>
+            Load <strong>{point ? `${formatShotRate(point.rps)} req/s` : "-"}</strong>
           </span>
           <div
             className="landing-shot-slider"
@@ -360,10 +346,10 @@ function ProductShot() {
             role="slider"
             tabIndex={0}
             aria-label="Offered load preview"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={Math.round(loadPct)}
-            aria-valuetext={`${Math.round(loadPct)}%`}
+            aria-valuemin={points[0]?.rps ?? 0}
+            aria-valuemax={points[lastIndex]?.rps ?? 0}
+            aria-valuenow={point?.rps ?? 0}
+            aria-valuetext={point ? `${point.rps} requests per second` : "No measurements"}
             style={{ "--shot-load": `${loadPct}%` } as CSSProperties}
             onPointerDown={onSliderPointerDown}
             onPointerMove={onSliderPointerMove}
@@ -374,15 +360,15 @@ function ProductShot() {
             <span />
           </div>
           <span className="landing-shot-metric">
-            p95 <strong>{p95} ms</strong>
+            p95 <strong>{point ? `${point.p95Ms} ms` : "-"}</strong>
           </span>
           <span className="landing-shot-metric shot-hide-sm">
-            failing <strong>{failing.toFixed(1)}%</strong>
+            failing <strong>{point ? `${point.failingPct.toFixed(1)}%` : "-"}</strong>
           </span>
           <button
             type="button"
             className="landing-shot-play"
-            aria-label={playing ? "Pause live simulation" : "Play live simulation"}
+            aria-label={playing ? "Stop traffic animation" : "Animate traffic"}
             aria-pressed={playing}
             onClick={() => setPlaying((value) => !value)}
           >
@@ -443,16 +429,16 @@ function ProductShot() {
               const w = canvasSize.width;
               const h = canvasSize.height;
               const nodeW = canvasSize.nodeWidth || Math.min(140, Math.max(88, w * 0.18));
-              const sx = (a.x / 100) * w + nodeW / 2;
-              const sy = (a.y / 100) * h;
-              const tx = (b.x / 100) * w - nodeW / 2 - 2;
-              const ty = (b.y / 100) * h;
-              const dx = Math.max(24, (tx - sx) * 0.45);
-              const path = `M ${sx} ${sy} C ${sx + dx} ${sy}, ${tx - dx} ${ty}, ${tx} ${ty}`;
-              const label =
-                from.id === "client"
-                  ? `${Math.round(200 + (utils[from.id] ?? from.util) * 1.9)}/s`
-                  : `${utils[from.id] ?? from.util}%`;
+              const nodeH = canvasSize.nodeHeight || 52;
+              const rectAt = (p: { x: number; y: number }) => ({
+                x: (p.x / 100) * w - nodeW / 2,
+                y: (p.y / 100) * h - nodeH / 2,
+                w: nodeW,
+                h: nodeH,
+              });
+              const route = routeEdge(rectAt(a), rectAt(b));
+              const path = route.d;
+              const label = readout(node.id);
               const hide = from.hideOnSmall || node.hideOnSmall;
               return (
                 <g key={node.id} className={hide ? "shot-edge-hide" : undefined}>
@@ -475,7 +461,7 @@ function ProductShot() {
                     strokeWidth="2.4"
                     strokeLinecap="round"
                   />
-                  <text className="landing-shot-wire-label" x={(sx + tx) / 2} y={(sy + ty) / 2 - 7} textAnchor="middle">
+                  <text className="landing-shot-wire-label" x={route.label.x} y={route.label.y - 7} textAnchor="middle">
                     {label}
                   </text>
                 </g>
@@ -513,17 +499,12 @@ function ProductShot() {
                     <span className="landing-shot-port" data-side="right" aria-hidden="true" />
                   )}
                   <div className="landing-shot-node-readout">
-                    <span>
-                      {node.id === "client"
-                        ? `${Math.round(200 + (utils[node.id] ?? node.util) * 1.9)}/s`
-                        : `${utils[node.id] ?? node.util}%`}
-                    </span>
-                    <span className="landing-shot-meter">
-                      <span
-                        data-warn={(utils[node.id] ?? node.util) > 90 || undefined}
-                        style={{ width: `${utils[node.id] ?? node.util}%` }}
-                      />
-                    </span>
+                    <span>{readout(node.id)}</span>
+                    {node.id !== "client" && (
+                      <span className="landing-shot-meter" title={`${utilOf(node.id)}% busy`}>
+                        <span data-warn={strained(node.id) || undefined} style={{ width: `${utilOf(node.id)}%` }} />
+                      </span>
+                    )}
                   </div>
                 </button>
               </Fragment>
@@ -556,7 +537,7 @@ function ProductShot() {
   );
 }
 
-export default function Landing() {
+export default function Landing({ heroPoints, cachedDbLoadPct }: { heroPoints: HeroPoint[]; cachedDbLoadPct: number | null }) {
   const [copied, setCopied] = useState(false);
   const copiedTimer = useRef<number | null>(null);
 
@@ -628,18 +609,19 @@ export default function Landing() {
               </span>
             </div>
             <div className="landing-shot-wrap" role="region" aria-label="Interactive workspace preview">
-              <ProductShot />
+              <ProductShot points={heroPoints} />
             </div>
             <p className="landing-sr-only">
               Preview of the Buildsys workspace: component library, architecture canvas, inspector, and
-              simulation dock.
+              simulation dock. The load, p95, failure and throughput figures were measured by the Buildsys
+              engine for this three-component design at each load level.
             </p>
           </div>
         </section>
 
         <LibrarySection />
         <McpSection />
-        <LearnSection />
+        <LearnSection cachedDbLoadPct={cachedDbLoadPct} />
         <FaqSection />
       </main>
       <Footer />
