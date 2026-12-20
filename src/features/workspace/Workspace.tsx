@@ -16,6 +16,7 @@ import { componentCategories } from "../../lib/domain";
 import { componentRegistry, getComponentDefinition } from "../../lib/registry";
 import { createBrowserWorkspaceStorage, type WorkspaceStorageAdapter } from "../../lib/storage";
 import { createBuildsysEdge, createNodeFromRegistry, duplicateSelectedNodes, isValidConnection } from "../../lib/workspace-actions";
+import { createExampleArchitecture } from "../../lib/example";
 import { parseWorkspaceImport } from "../../lib/workspace-import";
 import { useWorkspaceStore } from "../../store/workspace";
 import { SimAdapter, ourTypeForTheirKind, theirKindFor, type SimHandle, type SimMetrics } from "../canvas/SimAdapter";
@@ -1204,8 +1205,19 @@ export default function Workspace() {
                     <div className="canvas-onboarding">
                       <span className="onboarding-icon" aria-hidden="true"><Workflow size={18} /></span>
                       <h2>Start with a component</h2>
-                      <p>Drag a component from the library, or use its Add button. Drag from a handle to connect two. To open a saved or MCP design, drop or paste its JSON here.</p>
+                      <p>Open the example to press play right away, or add components from the library and drag from a handle to connect two. To open a saved or MCP design, drop or paste its JSON here.</p>
                       <div className="onboarding-actions">
+                        <Button variant="primary" onClick={() => {
+                          const example = createExampleArchitecture();
+                          useWorkspaceStore.getState().setDocument({ ...documentState, name: example.name, nodes: example.nodes, edges: example.edges, onboardingDismissed: true });
+                          useWorkspaceStore.getState().addActivity({ kind: "loaded", message: "Opened the example web architecture. Press play to run it." });
+                        }}>Open the example</Button>
+                        {libraryCollapsed ? (
+                          <Button variant="secondary" onClick={() => {
+                            setLibraryCollapsed(false);
+                            if (typeof window !== "undefined" && window.innerWidth < 600) setInspectorCollapsed(true);
+                          }}>Add components</Button>
+                        ) : null}
                         <Button variant="ghost" onClick={() => useWorkspaceStore.getState().setOnboardingDismissed(true)}>Dismiss</Button>
                       </div>
                       <p className="onboarding-keys">Press <kbd>Ctrl</kbd>+<kbd>/</kbd> for shortcuts. <kbd>F</kbd> fits the view.</p>
