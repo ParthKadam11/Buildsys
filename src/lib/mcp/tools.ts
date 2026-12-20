@@ -1,6 +1,7 @@
 import { componentRegistry, getComponentDefinition } from "../registry";
 import { workspaceDocumentSchema, type BuildsysEdge, type BuildsysNode, type WorkspaceDocument } from "../domain";
 import { createNodeFromRegistry, isValidConnection } from "../workspace-actions";
+import { buildInfraDesignSpec, type InfraFile } from "./infra";
 import { simulateArchitecture, type SimFault } from "../sim/engine";
 import { documentFromTopology, OUR_TO_THEIRS, ourTypeForTheirKind, theirKindFor } from "../sim/topology";
 import { sanitizeFaults } from "../../vendor/sim/sim/faults";
@@ -165,6 +166,26 @@ export const MCP_TOOLS: readonly McpToolDefinition[] = [
       timeoutMs: { type: "number", description: "Global downstream timeout override, 0 = per-node defaults. Does not apply to clients; set the client node's config.timeoutMs instead." },
       maxRetries: { type: "number", description: "Global retry override." },
     }),
+  },
+  {
+    name: "design_from_infra",
+    description:
+      "Reverse-engineer a playable Buildsys architecture from a repository's infrastructure files (docker-compose.yml, compose.yaml, Kubernetes YAML manifests, package.json, requirements.txt, pyproject.toml). Returns a designId, openUrl, downloadUrl, detectedServices, assumptions, warnings, and document - ready to pass straight to simulate_design to stress-test the user's real stack.",
+    inputSchema: objectSchema(
+      {
+        name: { type: "string", description: "Optional repository or architecture name." },
+        files: {
+          type: "array",
+          description: "Infrastructure/manifest files read from the repo: [{path, content}].",
+          items: { type: "object", additionalProperties: true },
+        },
+        trafficRps: {
+          type: "number",
+          description: "Optional starting Load slider rate (req/s) carried onto the client node (default 100).",
+        },
+      },
+      ["files"],
+    ),
   },
 ];
 
@@ -507,12 +528,37 @@ function simulateDesign(rawArgs: Args) {
   return { summary: result.summary, nodes: result.nodes, warnings };
 }
 
+function designFromInfra(args: Args) {
+  const rawFiles = arr(args.files ?? []);
+  if (rawFiles.length === 0) throw new Error("design_from_infra needs at least one file in files");
+  const files: InfraFile[] = rawFiles.map((raw) => {
+    const r = record(raw);
+    const path = str(r.path);
+    const content = typeof r.content === "string" ? r.content : "";
+    if (!path) throw new Error("each file in files must have a non-empty path");
+    return { path, content };
+  });
+  const spec = buildInfraDesignSpec(files, str(args.name));
+  const created = createDesign({
+    name: spec.name,
+    nodes: spec.nodes,
+    edges: spec.edges,
+    trafficRps: args.trafficRps,
+  });
+  return {
+    ...created,
+    detectedServices: spec.detectedServices,
+    assumptions: spec.assumptions,
+  };
+}
+
 export type McpHandler = (args: Args) => unknown;
 
 export const MCP_HANDLERS: Record<string, McpHandler> = {
   list_components: listComponents,
   get_component: getComponent,
   create_design: createDesign,
+  design_from_infra: designFromInfra,
   validate_design: validateDesign,
   simulate_design: simulateDesign,
 };
