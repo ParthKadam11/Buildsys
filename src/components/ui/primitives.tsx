@@ -169,11 +169,14 @@ interface NumberFieldProps extends Omit<React.InputHTMLAttributes<HTMLInputEleme
   hint?: string;
 }
 
-export function NumberField({ label, suffix, error, hint, id, className, ...props }: NumberFieldProps) {
+export function NumberField({ label, suffix, error, hint, id, className, value, onChange, onBlur, ...props }: NumberFieldProps) {
   const generatedId = useId();
   const inputId = id ?? generatedId;
   const descriptionId = `${inputId}-description`;
   const errorId = `${inputId}-error`;
+  const [draft, setDraft] = useState<string | null>(null);
+  const displayed = draft !== null ? draft : (value ?? "");
+
   return (
     <div className="ui-field">
       <label htmlFor={inputId}>{label}</label>
@@ -182,6 +185,20 @@ export function NumberField({ label, suffix, error, hint, id, className, ...prop
           {...props}
           id={inputId}
           type="number"
+          value={displayed}
+          onChange={(e) => {
+            const raw = e.currentTarget.value;
+            // Strip leading zeros on integers ("0100" -> "100") while keeping "0" and decimals ("0.5").
+            const normalized = raw.replace(/^(-?)0+(\d)/, "$1$2");
+            setDraft(normalized);
+            if (normalized === "" || normalized === "-" || normalized === "." || normalized === "-.") return;
+            if (normalized !== raw) e.currentTarget.value = normalized;
+            onChange?.(e);
+          }}
+          onBlur={(e) => {
+            setDraft(null);
+            onBlur?.(e);
+          }}
           className={clsx("ui-input ui-number-input", className)}
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? errorId : hint ? descriptionId : undefined}
