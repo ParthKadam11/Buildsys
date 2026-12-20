@@ -207,8 +207,17 @@ export function cardWidthFor(kind: NodeKind): number {
   }
 }
 
+/* Buildsys patch: grow card width to fit long component labels (up to 340px)
+   so names like "Productcatalogservice" or "Langfuse Ai Gateway" stay readable
+   on the canvas instead of shrinking into a fixed 216px box. */
+const MAX_AUTO_CARD_W = 340;
+
 export function nodeWOf(n: SimNode): number {
-  return n.w ?? cardWidthFor(n.kind);
+  if (n.w !== undefined) return n.w;
+  const base = cardWidthFor(n.kind);
+  if (!n.label) return base;
+  const needed = Math.ceil(measureText(n.label, NAME_STYLE) + PAD_X * 2 + CHIP_W + NAME_GAP + MARK_RESERVE + 28);
+  return Math.min(MAX_AUTO_CARD_W, Math.max(base, needed));
 }
 
 export function nodeHOf(n: SimNode): number {

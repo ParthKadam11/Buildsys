@@ -367,20 +367,50 @@ function createDesign(args: Args) {
     edges.push({ id: `e-${from}-${to}`, source: from, target: to, type: "buildsys", data: { protocol: "HTTP" } });
   }
 
-  // Automatic layout for nodes without a position: columns by depth.
+  // Automatic layout for nodes without a position: columns by depth,
+  // barycenter-ordered to reduce edge crossings, with generous spacing so
+  // edges and expanded drawers don't stack on top of each other.
   const needsLayout = specs.some((s) => s.x === undefined || s.y === undefined);
   const pos = new Map<string, { x: number; y: number }>();
   if (needsLayout) {
+    const ROW_PITCH = 240;
+    const COL_GAP = 140;
+    const estWidth = (label: string) => Math.min(340, Math.max(216, Math.ceil(label.length * 8.2 + 96)));
+
     const depth = depths(specs, edges);
     const cols = new Map<number, SpecNode[]>();
     for (const s of specs) {
       const d = depth.get(s.id) ?? 0;
       cols.set(d, [...(cols.get(d) ?? []), s]);
     }
+
+    const parentsOf = new Map<string, string[]>();
+    for (const e of edges) {
+      const list = parentsOf.get(e.target) ?? [];
+      list.push(e.source);
+      parentsOf.set(e.target, list);
+    }
+
+    const sortedDepths = [...cols.keys()].sort((a, b) => a - b);
     const tallest = Math.max(1, ...[...cols.values()].map((c) => c.length));
-    for (const [d, col] of cols) {
-      const lift = ((tallest - col.length) * 170) / 2;
-      col.forEach((s, i) => pos.set(s.id, { x: 80 + d * 300, y: 80 + lift + i * 170 }));
+    let cursorX = 80;
+
+    for (const d of sortedDepths) {
+      const col = cols.get(d)!;
+      if (d > 0) {
+        const bary = (id: string) => {
+          const ys = (parentsOf.get(id) ?? [])
+            .map((p) => pos.get(p)?.y)
+            .filter((y): y is number => y !== undefined);
+          return ys.length > 0 ? ys.reduce((a, b) => a + b, 0) / ys.length : Number.POSITIVE_INFINITY;
+        };
+        col.sort((a, b) => bary(a.id) - bary(b.id));
+      }
+
+      const lift = ((tallest - col.length) * ROW_PITCH) / 2;
+      col.forEach((s, i) => pos.set(s.id, { x: cursorX, y: 80 + lift + i * ROW_PITCH }));
+      const colMaxW = Math.max(216, ...col.map((s) => estWidth(s.label)));
+      cursorX += colMaxW + COL_GAP;
     }
   }
 
