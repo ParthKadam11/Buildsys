@@ -123,14 +123,11 @@ export function createMcpHttpApp(env: McpGateEnv = process.env) {
     const id = String(req.params.id);
     const appUrl = env.BUILDSYS_APP_URL?.replace(/\/+$/, "");
     const publicUrl = env.MCP_PUBLIC_URL?.replace(/\/+$/, "");
-    if (!storedDesign(id)) {
-      res.status(404).type("text/plain").send("Design not found or expired. Ask the assistant to create it again.");
-      return;
-    }
     if (!appUrl || !publicUrl) {
-      res.status(404).type("text/plain").send("Opening designs is not configured on this server.");
+      res.status(404).type("text/plain").send(storedDesign(id) ? "Opening designs is not configured on this server." : "Design not found or expired. Ask the assistant to create it again.");
       return;
     }
+    /* Expired ids still redirect: the workspace fetches the 404 and explains it in the app. */
     const file = `${publicUrl}/designs/${encodeURIComponent(id)}.json`;
     res.redirect(302, `${appUrl}/workspace?import=${encodeURIComponent(file)}`);
   });
