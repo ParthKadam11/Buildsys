@@ -81,6 +81,9 @@ const TIP_BACKOFF = 2;
  */
 const AXIS_MIN_GAP = TIP_BACKOFF + ARROW_INSET + 2;
 
+/** Extra side corridor a held vertical route needs before it turns horizontal. */
+const DIR_HOLD = 32;
+
 /**
  * Perpendicular shift, in world px, for each lane of a bidirectional pair.
  * Two opposite edges get lanes -1 and +1, so their wires (and arrowheads)
@@ -157,7 +160,15 @@ export function roundedPath(pts: Pt[], radius: number): string {
  *     Nothing can avoid crossing them, so route along the dominant centre
  *     delta and keep the shape sane and finite.
  */
-function pickDir(a: Rect, b: Rect): EdgeDir {
+function pickDir(a: Rect, b: Rect, prev?: EdgeDir): EdgeDir {
+  // Buildsys patch: hysteresis. While a card is dragged across the
+  // threshold, a vertical route holds until the side corridor is DIR_HOLD
+  // wider than the minimum, so the wire does not flip on every pixel.
+  if (prev === 'down' || prev === 'up') {
+    const held = prev === 'down' ? b.y - (a.y + a.h) : a.y - (b.y + b.h);
+    const side = Math.max(b.x - (a.x + a.w), a.x - (b.x + b.w));
+    if (held >= AXIS_MIN_GAP && side < AXIS_MIN_GAP + DIR_HOLD) return prev;
+  }
   if (b.x - (a.x + a.w) >= AXIS_MIN_GAP) return 'right';
   if (a.x - (b.x + b.w) >= AXIS_MIN_GAP) return 'left';
   if (b.y - (a.y + a.h) >= AXIS_MIN_GAP) return 'down';
@@ -186,6 +197,8 @@ const TURN_COST = 40;
 export interface EndpointHitboxes {
   a?: Rect;
   b?: Rect;
+  /** The side this wire arrived from last time, so a drag does not flicker it. */
+  prev?: EdgeDir;
 }
 
 function padRect(r: Rect, pad: number): Rect {
@@ -550,7 +563,7 @@ export function routeEdge(
   const A = hit.a ?? a;
   const B = hit.b ?? b;
   const off = lane * LANE_OFFSET;
-  const preferred = pickDir(A, B);
+  const preferred = pickDir(A, B, hit.prev);
   const plain = anchorsFor(preferred, a, b, A, B, off, true);
   const routed = (g: Anchors, pts: Pt[]): EdgeRoute => ({
     d: roundedPath(pts, EDGE_RADIUS),

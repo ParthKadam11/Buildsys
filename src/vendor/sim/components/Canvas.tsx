@@ -59,7 +59,8 @@ import { useCoarsePointer } from '../useCoarsePointer';
 import { buildClipboardText, parseClipboardText } from '../clipboard';
 import type { ClipboardSubgraph } from '../clipboard';
 import { arrowPath, previewPath, routeEdge } from './edgeRoute';
-import type { EdgeRoute, Rect } from './edgeRoute';
+import type { EdgeRoute, Pt, Rect } from './edgeRoute';
+import { MORPH_MS, blend, easeOut, polylineD, resample, shapeChanged } from './edgeMorph';
 import {
   beginPinch,
   dragThresholdFor,
@@ -2902,6 +2903,8 @@ const EdgeView = memo(function EdgeView({
   );
   const route = precomputedRoute ?? fallbackRoute;
   const d = route.d;
+  const groupRef = useRef<SVGGElement>(null);
+  useRouteMorph(groupRef, route);
 
   /**
    * A wire that cannot carry traffic is never drawn as if it might.
@@ -2975,6 +2978,7 @@ const EdgeView = memo(function EdgeView({
 
   return (
     <g
+      ref={groupRef}
       className={`cv-edge${selected ? ' is-selected' : ''}${
         active ? ' is-active' : ''
       }${control ? ' is-control' : ''} is-state-${state} is-${
@@ -3094,6 +3098,75 @@ const EdgeView = memo(function EdgeView({
     </g>
   );
 });
+
+/** The paths that draw the wire itself; the arrowhead is placed from `route.tip`. */
+const WIRE_PATHS = '.cv-edge-hit, .cv-edge-glow, .cv-edge-line, .cv-edge-flow, .cv-break-wire';
+
+/**
+ * Buildsys patch: a wire that changes shape glides into its new route over
+ * MORPH_MS (`--dur-slow`, `--ease-out`) instead of jumping. Frames are
+ * written straight to the path elements, never through React state, and
+ * each one is pinned to the live endpoints, so a wire stays attached 1:1 to
+ * a card being dragged. A new shape mid-glide retargets from what is on
+ * screen. Reduced motion swaps instantly.
+ */
+function useRouteMorph(groupRef: RefObject<SVGGElement | null>, route: EdgeRoute): void {
+  const prevRef = useRef<EdgeRoute | null>(null);
+  const routeRef = useRef(route);
+  const morph = useRef<{ from: Pt[]; start: number; shown: Pt[]; raf: number } | null>(null);
+
+  useLayoutEffect(() => {
+    const prev = prevRef.current;
+    prevRef.current = route;
+    routeRef.current = route;
+    const g = groupRef.current;
+    if (!g || !prev || prev === route) return;
+
+    const paint = (pts: Pt[] | null) => {
+      const d = pts ? polylineD(pts) : routeRef.current.d;
+      g.querySelectorAll<SVGPathElement>(WIRE_PATHS).forEach((p) => p.setAttribute('d', d));
+    };
+    const frame = () => {
+      const m = morph.current;
+      if (!m) return;
+      const t = (performance.now() - m.start) / MORPH_MS;
+      if (t >= 1) {
+        morph.current = null;
+        paint(null);
+        return;
+      }
+      m.shown = blend(m.from, resample(routeRef.current.points), easeOut(t));
+      paint(m.shown);
+      m.raf = requestAnimationFrame(frame);
+    };
+
+    const changed = shapeChanged(prev, route);
+    const running = morph.current;
+    if (!changed) {
+      // Same shape following its endpoints: an in-flight glide keeps going
+      // toward the moved route; React has just repainted it, so restore the frame.
+      if (running) {
+        const t = Math.min(1, (performance.now() - running.start) / MORPH_MS);
+        running.shown = blend(running.from, resample(route.points), easeOut(t));
+        paint(running.shown);
+      }
+      return;
+    }
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    const from = running ? running.shown : resample(prev.points);
+    if (running) cancelAnimationFrame(running.raf);
+    morph.current = { from, start: performance.now(), shown: from, raf: 0 };
+    paint(blend(from, resample(route.points), 0));
+    morph.current.raf = requestAnimationFrame(frame);
+  }, [groupRef, route]);
+
+  useEffect(
+    () => () => {
+      if (morph.current) cancelAnimationFrame(morph.current.raf);
+    },
+    [],
+  );
+}
 
 /* ------------------------------------------------------------------ *
  * Annotations: sections and notes
@@ -8418,7 +8491,9 @@ export default function Canvas({
    *  Uses each card's full rendered hitbox (including open metrics drawer) so
    *  wires never touch or pass behind any component. */
   const hasSnapshot = snapshot !== null;
+  const prevEdgeRoutes = useRef<Map<string, EdgeRoute>>(new Map());
   const edgeRouteById = useMemo(() => {
+    const prev = prevEdgeRoutes.current;
     const hitById = new Map<string, Rect>();
     for (const n of topology.nodes) {
       const base = nodeRect(n);
@@ -8437,9 +8512,11 @@ export default function Canvas({
         routeEdge(nodeRect(a), nodeRect(b), laneById.get(ed.id) ?? 0, obstacles, {
           a: hitById.get(ed.from),
           b: hitById.get(ed.to),
+          prev: prev.get(ed.id)?.dir,
         }),
       );
     }
+    prevEdgeRoutes.current = m;
     return m;
   }, [topology.nodes, topology.edges, nodeById, laneById, detail, hasSnapshot, collapsedIds]);
 
