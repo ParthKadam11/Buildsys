@@ -8414,9 +8414,19 @@ export default function Canvas({
       : reducedMotion
         ? 'still'
         : 'moving';
-  /** Obstacle-aware routes shared by EdgeView, TrafficDots, and label layout. */
+  /** Obstacle-aware routes shared by EdgeView, TrafficDots, and label layout.
+   *  Uses each card's full rendered hitbox (including open metrics drawer) so
+   *  wires never touch or pass behind any component. */
+  const hasSnapshot = snapshot !== null;
   const edgeRouteById = useMemo(() => {
-    const rects = topology.nodes.map((n) => ({ id: n.id, rect: nodeRect(n) }));
+    const rects = topology.nodes.map((n) => {
+      const base = nodeRect(n);
+      const isOpen = detail === 2 && hasSnapshot && !collapsedIds.has(n.id);
+      return {
+        id: n.id,
+        rect: isOpen ? { ...base, h: base.h + DRAWER_H + 28 } : base,
+      };
+    });
     const m = new Map<string, EdgeRoute>();
     for (const ed of topology.edges) {
       const a = nodeById.get(ed.from);
@@ -8428,7 +8438,7 @@ export default function Canvas({
       m.set(ed.id, routeEdge(nodeRect(a), nodeRect(b), laneById.get(ed.id) ?? 0, obstacles));
     }
     return m;
-  }, [topology.nodes, topology.edges, nodeById, laneById]);
+  }, [topology.nodes, topology.edges, nodeById, laneById, detail, hasSnapshot, collapsedIds]);
 
   /** Request paths the dots travel: the same routes EdgeView draws. */
   const dotWires = useMemo(() => {

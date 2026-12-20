@@ -289,7 +289,7 @@ function detourHorizontal(start: Pt, end: Pt, sign: number, obs: Rect[]): Pt[] |
       best = c;
     }
   }
-  return best;
+  return best ?? astarOrthogonal(start, end, obs);
 }
 
 function detourVertical(start: Pt, end: Pt, sign: number, obs: Rect[]): Pt[] | null {
@@ -345,7 +345,128 @@ function detourVertical(start: Pt, end: Pt, sign: number, obs: Rect[]): Pt[] | n
       best = c;
     }
   }
-  return best;
+  return best ?? astarOrthogonal(start, end, obs);
+}
+
+/**
+ * Guaranteed obstacle-free orthogonal A* on the Hanan grid formed by
+ * start, end, and the padded borders of all obstacle hitboxes.
+ */
+function astarOrthogonal(start: Pt, end: Pt, obs: Rect[]): Pt[] | null {
+  const xsSet = new Set<number>([start.x, end.x]);
+  const ysSet = new Set<number>([start.y, end.y]);
+  for (const r of obs) {
+    xsSet.add(r.x - 1);
+    xsSet.add(r.x + r.w + 1);
+    ysSet.add(r.y - 1);
+    ysSet.add(r.y + r.h + 1);
+  }
+  const xs = [...xsSet].sort((a, b) => a - b);
+  const ys = [...ysSet].sort((a, b) => a - b);
+  const nx = xs.length;
+  const ny = ys.length;
+  const sx = xs.indexOf(start.x);
+  const sy = ys.indexOf(start.y);
+  const ex = xs.indexOf(end.x);
+  const ey = ys.indexOf(end.y);
+  if (sx < 0 || sy < 0 || ex < 0 || ey < 0) return null;
+
+  const total = nx * ny;
+  const gScore = new Float64Array(total).fill(Infinity);
+  const parent = new Int32Array(total).fill(-1);
+  const closed = new Uint8Array(total);
+  const idx = (ix: number, iy: number) => iy * nx + ix;
+  const sIdx = idx(sx, sy);
+  const eIdx = idx(ex, ey);
+  gScore[sIdx] = 0;
+
+  const open: number[] = [sIdx];
+  const dirs = [
+    [1, 0],
+    [-1, 0],
+    [0, 1],
+    [0, -1],
+  ];
+
+  while (open.length > 0) {
+    let bestPos = 0;
+    let bestF = Infinity;
+    for (let i = 0; i < open.length; i++) {
+      const u = open[i]!;
+      const ux = u % nx;
+      const uy = (u - ux) / nx;
+      const f = gScore[u]! + Math.abs(xs[ux]! - end.x) + Math.abs(ys[uy]! - end.y);
+      if (f < bestF) {
+        bestF = f;
+        bestPos = i;
+      }
+    }
+    const u = open[bestPos]!;
+    open[bestPos] = open[open.length - 1]!;
+    open.pop();
+    if (closed[u]) continue;
+    closed[u] = 1;
+    if (u === eIdx) break;
+
+    const ux = u % nx;
+    const uy = (u - ux) / nx;
+    const p = parent[u]!;
+    const px = p >= 0 ? p % nx : -1;
+    const py = p >= 0 ? (p - px) / nx : -1;
+    const p1: Pt = { x: xs[ux]!, y: ys[uy]! };
+
+    for (const [dx, dy] of dirs) {
+      const vx = ux + dx!;
+      const vy = uy + dy!;
+      if (vx < 0 || vx >= nx || vy < 0 || vy >= ny) continue;
+      const v = idx(vx, vy);
+      if (closed[v]) continue;
+      const p2: Pt = { x: xs[vx]!, y: ys[vy]! };
+      let blocked = false;
+      for (const r of obs) {
+        if (segHitsRect(p1, p2, r)) {
+          blocked = true;
+          break;
+        }
+      }
+      if (blocked) continue;
+      const turnPenalty = p >= 0 && px !== vx && py !== vy ? 24 : 0;
+      const step = Math.abs(p2.x - p1.x) + Math.abs(p2.y - p1.y) + turnPenalty;
+      const cand = gScore[u]! + step;
+      if (cand < gScore[v]!) {
+        gScore[v] = cand;
+        parent[v] = u;
+        open.push(v);
+      }
+    }
+  }
+
+  if (parent[eIdx] === -1) return null;
+  const rev: Pt[] = [];
+  let cur = eIdx;
+  while (cur !== -1) {
+    const cx = cur % nx;
+    const cy = (cur - cx) / nx;
+    rev.push({ x: xs[cx]!, y: ys[cy]! });
+    cur = parent[cur]!;
+  }
+  rev.reverse();
+
+  const simplified: Pt[] = [];
+  for (const pt of rev) {
+    if (simplified.length >= 2) {
+      const a = simplified[simplified.length - 2]!;
+      const b = simplified[simplified.length - 1]!;
+      const sameX = Math.abs(a.x - b.x) < 0.01 && Math.abs(b.x - pt.x) < 0.01;
+      const sameY = Math.abs(a.y - b.y) < 0.01 && Math.abs(b.y - pt.y) < 0.01;
+      if (sameX || sameY) {
+        simplified[simplified.length - 1] = pt;
+        continue;
+      }
+    }
+    simplified.push(pt);
+  }
+  return simplified;
 }
 
 /**
