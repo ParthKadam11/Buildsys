@@ -2355,7 +2355,7 @@ function ConfigFields({ schemaKey, config, onChange, kind }: { schemaKey: string
   if (kind === "decomposer") {
     return (
       <div className="inspector-fields">
-        {numField("promptTokens", "Query size", "tok", 1, 100000, 100, "Sub-queries = min(max, ⌈size ÷ 100⌉). 100 tokens per hop is an assumption.")}
+        {numField("promptTokens", "Query size", "tok", 1, 100000, 300, "Sub-queries = min(max, ⌈size ÷ 100⌉). 300 tokens (three hops) is an assumption; at 100 tokens every query split into one.")}
         {numField("maxSubQueries", "Max sub-queries", undefined, 1, 20, 3, "Most sub-queries per query.")}
         {numField("decompositionLatencyMs", "Decomposition time", "ms", 0, 10000, 50, "Assumption - no sourced latency.")}
       </div>

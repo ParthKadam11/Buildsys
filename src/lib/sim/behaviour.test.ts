@@ -1349,6 +1349,31 @@ describe("more reliability and pattern behaviours", () => {
     expect(snap.nodes.inf?.inFlight ?? 0).toBeLessThanOrEqual(3);
   });
 
+  it("inference: instances share the batch, so a fleet completes what one GPU cannot", () => {
+    const run = (instances: number) =>
+      liveSnap(
+        doc(
+          [
+            node("client", "c"),
+            withConfig(node("inference-service", "inf", 200), {
+              inferenceMode: "selfHosted",
+              promptTokens: 1000,
+              outputTokens: 200,
+              kvPoolGiB: 60,
+              replicas: instances,
+            }),
+          ],
+          [["c", "inf"]],
+        ),
+        opts({ trafficRps: 40, durationSec: 30 }),
+      );
+    const one = run(1);
+    const four = run(4);
+    expect(one.nodes.inf?.errorRate ?? 0).toBeGreaterThan(0.1);
+    expect(four.nodes.inf?.errorRate ?? 1).toBeLessThan(0.02);
+    expect(four.nodes.inf?.throughput ?? 0).toBeGreaterThan(30);
+  });
+
   it("inference: prefill 8B 4k is 0.166s ±10% at low load", () => {
     const snap = liveSnap(
       doc(
@@ -2295,10 +2320,18 @@ describe("applied-ai authenticity audit fixes", () => {
 
   it("query-decomposer: subQueriesPerQuery is per-query, not subQueries/sec", () => {
     const snap = liveSnap(
-      doc([node("client", "c"), withConfig(node("query-decomposer", "qd", 200), { maxSubQueries: 4, decompositionLatencyMs: 5 }), node("server", "s", 400)], [["c", "qd"], ["qd", "s"]]),
+      doc([node("client", "c"), withConfig(node("query-decomposer", "qd", 200), { promptTokens: 100, maxSubQueries: 4, decompositionLatencyMs: 5 }), node("server", "s", 400)], [["c", "qd"], ["qd", "s"]]),
       opts({ trafficRps: 10, durationSec: 4 }),
     );
     expect(snap.nodes.qd?.subQueriesPerQuery ?? 0).toBeCloseTo(1, 1);
+  });
+
+  it("query-decomposer: the max applies at defaults (300 tokens, max 3)", () => {
+    const snap = liveSnap(
+      doc([node("client", "c"), withConfig(node("query-decomposer", "qd", 200), { decompositionLatencyMs: 5 }), node("server", "s", 400)], [["c", "qd"], ["qd", "s"]]),
+      opts({ trafficRps: 10, durationSec: 4 }),
+    );
+    expect(snap.nodes.qd?.subQueriesPerQuery ?? 0).toBeCloseTo(3, 1);
   });
 
   it("multi-agent-env: roundRobin multiplies step latency by nAgents", () => {
@@ -2343,7 +2376,7 @@ describe("applied-ai authenticity audit fixes", () => {
     expect((chunk.nodes.ch?.chunksPerS ?? 0) / (chunk.nodes.ch?.docsPerS ?? 1)).toBeCloseTo(5, 1);
 
     const decomp = liveSnap(
-      doc([node("client", "c"), withConfig(node("query-decomposer", "qd", 200), { maxSubQueries: 4, decompositionLatencyMs: 5 }), node("server", "s", 400)], [["c", "qd"], ["qd", "s"]]),
+      doc([node("client", "c"), withConfig(node("query-decomposer", "qd", 200), { promptTokens: 100, maxSubQueries: 4, decompositionLatencyMs: 5 }), node("server", "s", 400)], [["c", "qd"], ["qd", "s"]]),
       opts({ trafficRps: 10, durationSec: 4 }),
     );
     expect(decomp.nodes.qd?.queriesPerS ?? 0).toBeGreaterThan(5);

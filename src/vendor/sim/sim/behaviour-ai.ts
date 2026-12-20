@@ -392,8 +392,10 @@ function startInf(
   }
   const kv = kvBytesPerToken(card);
   const batch = Math.max(1, ext.activeSeqs);
+  // Buildsys patch: per-instance share of the batch (see instancesOf).
+  const perInstance = batch / instancesOf(state);
   let tpotMs =
-    decodeStepSeconds(card, precision, tier, batch, batch * prompt * kv, mfu) * 1000;
+    decodeStepSeconds(card, precision, tier, perInstance, perInstance * prompt * kv, mfu) * 1000;
   const draft = state.config.speculativeDraft ?? 'off';
   const factor = SPECULATIVE_FACTOR[draft] ?? 1;
   tpotMs = tpotMs / Math.max(1, factor);
@@ -414,11 +416,23 @@ function prefixHitShare(state: NodeStateLike, promptTokens: number): number {
   return clamp01(num(state.config.prefixCacheHitPct, 0) / 100);
 }
 
+/**
+ * Buildsys patch: instances share the batch. KV capacity already scaled with
+ * the instance count (kvCap), but the step used to charge the whole batch to
+ * one GPU, so four instances admitted a batch one GPU could never step and
+ * nothing finished. Each instance now runs its share of the tokens and KV
+ * reads; every instance still streams the full weights each step.
+ */
+function instancesOf(state: NodeStateLike): number {
+  return Math.min(512, Math.max(1, Math.floor(num(state.config.instances, 1))));
+}
+
 function stepMs(state: NodeStateLike, ext: InfExt): number {
   const card = cardOf(state);
   const precision = precOf(state);
   const tier = tierOf(state);
   const mfu = Math.max(0.01, num(state.config.mfuPct, 40) / 100);
+  const n = instancesOf(state);
   const chunkCap = Math.max(0, Math.floor(num(state.config.chunkedPrefillTokens, 0)));
   let prefillTok = 0;
   let decodeTok = 0;
@@ -439,8 +453,9 @@ function stepMs(state: NodeStateLike, ext: InfExt): number {
     kvBytes += (job.prefilled + job.decoded) * kv;
   }
   const tokens = Math.max(1, prefillTok + decodeTok);
+  // Buildsys patch: per-instance share of the batch (see instancesOf).
   let step =
-    decodeStepSeconds(card, precision, tier, tokens, kvBytes, mfu) * 1000;
+    decodeStepSeconds(card, precision, tier, tokens / n, kvBytes / n, mfu) * 1000;
   if (prefillTok > 0 && decodeTok === 0) step = Math.max(step, prefillOnlyMs);
   else if (prefillTok > 0) step = Math.max(step, prefillOnlyMs);
   const draft = state.config.speculativeDraft ?? 'off';
@@ -2183,7 +2198,10 @@ const chunker: ComponentBehaviour = {
 
 function subQueryCount(state: NodeStateLike): number {
   const maxSub = Math.max(1, Math.floor(num(state.config.maxSubQueries, 3)));
-  const promptTokens = Math.max(1, num(state.config.promptTokens, 100));
+  // Buildsys patch: the fallback was 100 tokens, which is one sub-query at
+  // any maxSubQueries, so the cap never applied on a default node. 300 is an
+  // assumption (three hops), matching the inspector default.
+  const promptTokens = Math.max(1, num(state.config.promptTokens, 300));
   return Math.min(maxSub, Math.ceil(promptTokens / 100));
 }
 
