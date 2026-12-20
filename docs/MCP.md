@@ -87,6 +87,7 @@ local `tsx` install resolves.
 | `create_design` | Compose a design from `{id?, type, label?, config?, x?, y?}` nodes and `{from, to}` edges. Types accept registry names or vendor kinds; positions auto-layout by depth when omitted. Invalid edges are skipped and reported in `warnings`. Returns the Buildsys workspace document. |
 | `validate_design` | Check a workspace document or a vendor topology: schema/kind errors, dropped fault entries, invalid connections, unreachable components, missing client. Returns `{ok, errors, warnings}`. |
 | `simulate_design` | Run the batch engine on a document or topology: `trafficRps`, `durationSec`, `seed`, optional timeout/retry overrides and fault schedule. Returns exact totals (offered/completed/failed, failure reasons, p50/p95/p99), the per-node table, bottleneck and any warnings. |
+| `design_from_infra` | Reverse-engineer a design from infra files: pass `repoUrl` (a public github.com repo, optionally `/tree/<branch>/<subpath>`) or `files: [{path, content}]`, plus optional `profiles` and `trafficRps`. Returns the design (`designId`, `openUrl`, `downloadUrl`) with `detectedServices`, `connections` (each edge with its evidence), `skippedServices`, `fetchedFiles` when `repoUrl` was used, and `assumptions`. |
 
 Typical loop: `list_components` to pick parts, `get_component` for the
 details, `create_design` to compose, `validate_design` to check,
@@ -95,6 +96,44 @@ or queue) and re-simulate. All designs are validated on the way in -
 unknown types, dangling edges and malformed fault entries come back as
 named errors the model can fix, in the same spirit as the engine's own
 fault sanitizer.
+
+## Simulating a real repository
+
+`design_from_infra` turns infrastructure files into a design, then
+`simulate_design` measures it. It reads these inputs:
+
+- **`repoUrl`** (public github.com only): lists the repository tree and fetches
+  at most 12 infra files: compose, Kubernetes manifests (in
+  `k8s/`, `kubernetes/`, `deploy/`, `manifests/`, `release/`), proxy configs,
+  `.env.example`, and root `package.json` / `requirements.txt` only when there
+  is no compose or Kubernetes file. Paths under `node_modules`, `tests`,
+  `examples`, `docs` and similar are ignored. Nothing is cloned, indexed or stored.
+- **`files`** (`[{path, content}]`): the same kinds of files, supplied directly.
+  Use this for private repos or local checkouts.
+- **`profiles`**: compose profiles to treat as active. If omitted, the
+  `COMPOSE_PROFILES` value in a passed env file is used.
+
+How connections are inferred, strongest evidence first:
+
+1. `depends_on` and Kubernetes `Service` selectors (`evidence: depends_on`).
+2. Upstreams in nginx, Caddy or HAProxy configs (`proxy upstream in <file>`).
+3. Host references in environment values or `env_file` contents
+   (`env host reference`, `host in <file>`).
+4. Guesses, labelled `inferred` or `assumed`: a service reading through a
+   cache to a database (cache-aside), and a gateway with no upstream config
+   fronting every server. Confirm these before trusting the numbers.
+
+Other rules: a worker that depends on Redis is treated as a job queue, not a
+cache, and its edges run queue → worker. Init and migration jobs, admin
+tools (pgAdmin, Kibana, and similar), load generators, and services behind an
+inactive profile are left out and listed in `skippedServices`. Load generators
+are replaced by the synthetic client.
+
+Known limits: Helm charts and Kustomize overlays are not rendered; service
+roles are classified from names and images, so unusual names can be
+misclassified; connections that only exist in application source code (for
+example a hard-coded URL) are not visible; and services that read env files
+that were not provided appear unwired, with an assumption that names them.
 
 ## Putting an MCP design on your canvas
 
