@@ -1,6 +1,7 @@
 import { componentRegistry, getComponentDefinition } from "../registry";
 import { workspaceDocumentSchema, type BuildsysEdge, type BuildsysNode, type WorkspaceDocument } from "../domain";
 import { createNodeFromRegistry, isValidConnection } from "../workspace-actions";
+import { spreadOverlappingCards } from "../spread-cards";
 import { buildInfraDesignSpec, type InfraFile } from "./infra";
 import { fetchGithubInfraFiles } from "./github";
 import { simulateArchitecture, type SimFault } from "../sim/engine";
@@ -416,7 +417,7 @@ function createDesign(args: Args) {
     }
   }
 
-  const nodes: BuildsysNode[] = specs.map((s) => {
+  const placedNodes: BuildsysNode[] = specs.map((s) => {
     const base = createNodeFromRegistry(s.type, s.id, pos.get(s.id) ?? { x: s.x ?? 80, y: s.y ?? 80 })!;
     const placed = pos.get(s.id);
     const cfgReplicas = typeof s.config.replicas === "number" && Number.isFinite(s.config.replicas) && s.config.replicas >= 1 ? Math.round(s.config.replicas) : undefined;
@@ -427,6 +428,8 @@ function createDesign(args: Args) {
       data: { ...base.data, label: s.label, config: s.config, resources },
     };
   });
+  // Agents pick coordinates without knowing a card grows to fit its name.
+  const nodes = spreadOverlappingCards(placedNodes);
 
   if (!specs.some((s) => s.type === "client")) {
     warnings.push("the design has no client node - add one so traffic has a source");

@@ -22,6 +22,24 @@ function touches(points: Pt[], r: Rect, pad = 0): boolean {
 /** Interior legs only: the first and last legs are the stubs on the endpoint ports. */
 const interior = (pts: Pt[]) => (pts.length > 2 ? pts.slice(1, -1) : []);
 
+describe("routeEdge bends only when it has to", () => {
+  it("draws one straight run between cards that face each other at different heights", () => {
+    for (const dy of [5, 30, 60]) {
+      const r = routeEdge(card(0, 200), card(500, 200 + dy));
+      expect(r.points).toHaveLength(2);
+      expect(r.points[0]!.y).toBe(r.points[1]!.y);
+    }
+    const down = routeEdge(card(0, 0), card(70, 400));
+    expect(down.points).toHaveLength(2);
+    expect(down.points[0]!.x).toBe(down.points[1]!.x);
+  });
+
+  it("still bends when the cards do not face each other", () => {
+    const r = routeEdge(card(0, 0), card(500, 300));
+    expect(r.points.length).toBeGreaterThan(2);
+  });
+});
+
 describe("routeEdge treats cards as hitboxes", () => {
   it("goes around a card sitting directly between source and target", () => {
     const a = card(0, 200);

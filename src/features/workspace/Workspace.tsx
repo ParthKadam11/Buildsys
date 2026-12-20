@@ -17,6 +17,7 @@ import { componentRegistry, getComponentDefinition } from "../../lib/registry";
 import { createBrowserWorkspaceStorage, type WorkspaceStorageAdapter } from "../../lib/storage";
 import { createBuildsysEdge, createNodeFromRegistry, duplicateSelectedNodes, isValidConnection } from "../../lib/workspace-actions";
 import { createExampleArchitecture } from "../../lib/example";
+import { spreadOverlappingCards } from "../../lib/spread-cards";
 import { parseWorkspaceImport } from "../../lib/workspace-import";
 import { useWorkspaceStore } from "../../store/workspace";
 import { SimAdapter, ourTypeForTheirKind, theirKindFor, type SimHandle, type SimMetrics } from "../canvas/SimAdapter";
@@ -231,7 +232,7 @@ export default function Workspace() {
     void storage.load().then((result) => {
       if (cancelled) return;
       if (result.status === "ok") {
-        useWorkspaceStore.getState().replaceDocument(result.document);
+        useWorkspaceStore.getState().replaceDocument({ ...result.document, nodes: spreadOverlappingCards(result.document.nodes) });
         setSelectedIds(result.document.selectedNodeId ? [result.document.selectedNodeId] : []);
         useWorkspaceStore.getState().addActivity({ kind: "loaded", message: `Workspace "${result.document.name}" loaded from this browser.` });
         useWorkspaceStore.getState().setSaveStatus("saved");
@@ -836,7 +837,7 @@ export default function Workspace() {
       return;
     }
     const s = useWorkspaceStore.getState();
-    s.setDocument(result.document);
+    s.setDocument({ ...result.document, nodes: spreadOverlappingCards(result.document.nodes) });
     setSelectedIds([]);
     setSelectedEdgeIds([]);
     setFitSignal((n) => n + 1);

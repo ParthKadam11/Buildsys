@@ -190,8 +190,8 @@ function pickDir(a: Rect, b: Rect, prev?: EdgeDir): EdgeDir {
 export const CARD_CLEARANCE = 14;
 /** Straight run out of the source and into the target before any turn. */
 const STUB_OUT = CARD_CLEARANCE + 10;
-/** Extra cost per turn, so routes prefer fewer bends over marginally shorter ones. */
-const TURN_COST = 40;
+/** Extra cost per turn: a detour takes up to this many px more run to save one bend. */
+const TURN_COST = 120;
 
 /** Optional full hitboxes for the two endpoint cards (e.g. with an open drawer). */
 export interface EndpointHitboxes {
@@ -469,6 +469,24 @@ function astarOrthogonal(s: Pt, e: Pt, obs: Rect[], startAxis: 0 | 1): Pt[] | nu
 
 const DIRS: EdgeDir[] = ['right', 'left', 'down', 'up'];
 
+/** Inset from a card's corner that a wire may slide its attach point to. */
+const FACE_INSET = 20;
+
+/**
+ * Buildsys patch: a bend only when the cards do not face each other. When
+ * the two spans along the exit side overlap, both ends attach at one shared
+ * coordinate inside the overlap (nearest the centres' midpoint), so the wire
+ * is a single straight run instead of a jog between two centres. Null when
+ * the spans do not overlap by enough to keep the attach points off corners.
+ */
+function facing(p1: number, len1: number, p2: number, len2: number): number | null {
+  const lo = Math.max(p1, p2) + FACE_INSET;
+  const hi = Math.min(p1 + len1, p2 + len2) - FACE_INSET;
+  if (lo > hi) return null;
+  const mid = (p1 + len1 / 2 + p2 + len2 / 2) / 2;
+  return Math.round(Math.min(hi, Math.max(lo, mid)));
+}
+
 /** Anchors, default polyline and straight-run label for one exit/entry side. */
 interface Anchors {
   dir: EdgeDir;
@@ -494,8 +512,9 @@ function anchorsFor(dir: EdgeDir, a: Rect, b: Rect, A: Rect, B: Rect, off: numbe
   let end: Pt;
   let points: Pt[];
   if (horizontal) {
-    start = { x: dir === 'right' ? a.x + a.w : a.x, y: a.y + a.h / 2 + off };
-    tip = { x: dir === 'right' ? b.x - TIP_BACKOFF : b.x + b.w + TIP_BACKOFF, y: b.y + b.h / 2 + off };
+    const shared = facing(a.y, a.h, b.y, b.h);
+    start = { x: dir === 'right' ? a.x + a.w : a.x, y: (shared ?? a.y + a.h / 2) + off };
+    tip = { x: dir === 'right' ? b.x - TIP_BACKOFF : b.x + b.w + TIP_BACKOFF, y: (shared ?? b.y + b.h / 2) + off };
     let endX = tip.x - sign * ARROW_INSET;
     if (clamp && sign * (endX - start.x) < 0) endX = start.x;
     end = { x: endX, y: tip.y };
@@ -509,8 +528,9 @@ function anchorsFor(dir: EdgeDir, a: Rect, b: Rect, A: Rect, B: Rect, off: numbe
     }
   } else {
     // Vertical exits leave below (or above) the WHOLE card, drawer included.
-    start = { x: a.x + a.w / 2 + off, y: dir === 'down' ? A.y + A.h : A.y };
-    tip = { x: b.x + b.w / 2 + off, y: dir === 'down' ? B.y - TIP_BACKOFF : B.y + B.h + TIP_BACKOFF };
+    const shared = facing(a.x, a.w, b.x, b.w);
+    start = { x: (shared ?? a.x + a.w / 2) + off, y: dir === 'down' ? A.y + A.h : A.y };
+    tip = { x: (shared ?? b.x + b.w / 2) + off, y: dir === 'down' ? B.y - TIP_BACKOFF : B.y + B.h + TIP_BACKOFF };
     let endY = tip.y - sign * ARROW_INSET;
     if (clamp && sign * (endY - start.y) < 0) endY = start.y;
     end = { x: tip.x, y: endY };

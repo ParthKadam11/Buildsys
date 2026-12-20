@@ -1,8 +1,8 @@
 import type { BuildsysEdge, BuildsysNode, WorkspaceDocument } from "./domain";
 
-/** Grid pitch for 216×104 cards: a 64px horizontal and 56px vertical gutter. */
+/** Grid pitch for 216px cards: a 64px gutter across, and 28px below a card's open 252px drawer. */
 const COL = 280;
-const ROW = 260;
+const ROW = 280;
 const at = (col: number, row: number) => ({ x: 80 + col * COL, y: 80 + row * ROW });
 
 /**
