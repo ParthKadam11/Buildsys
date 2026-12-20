@@ -174,7 +174,13 @@ function pickDir(a: Rect, b: Rect, prev?: EdgeDir): EdgeDir {
     const wasV = prev === 'down' || prev === 'up';
     const wasH = prev === 'right' || prev === 'left';
     const lean = H_LEAN * (wasV ? 1 / AXIS_HOLD : wasH ? AXIS_HOLD : 1);
-    return v > h * lean ? vDir : hDir;
+    if (v > h * lean) return vDir;
+    // A side gap too narrow for two readable stubs makes a tall Z of slivers;
+    // leave from the top or bottom when that gap is the wider one.
+    const hGap = Math.max(b.x - (a.x + a.w), a.x - (b.x + b.w));
+    const vGap = Math.max(b.y - (a.y + a.h), a.y - (b.y + b.h));
+    const narrow = 2 * ELBOW_MIN + (wasV ? DIR_HOLD : 0);
+    return hGap < narrow && vGap > hGap ? vDir : hDir;
   }
   if (hDir) return hDir;
   if (vDir) return vDir;
@@ -843,8 +849,10 @@ export function routeEdge(
     !containsPt(B, g.start);
 
   const cards = [...obstacles, A, B];
-  // Fast path: the simple route already clears every card. Fewest bends
-  // win, as in Excalidraw: straight, then one corner, then a Z.
+  // Fast path: the simple route already clears every card. Like an
+  // Excalidraw arrow bound where it was grabbed, a wire keeps to the visible
+  // ports: straight, then the port-to-port Z for side-by-side cards; one
+  // corner first only for steep pairs, where it still lands on the in-port.
   const plainClear = (): boolean => {
     if (!usable(plain)) return false;
     const others = hitboxesAround(obstacles, [plain.start, plain.end]);
@@ -852,7 +860,7 @@ export function routeEdge(
     const own = [hit.a, hit.b].filter((r): r is Rect => r !== undefined);
     return polyClear(plain.points, others) && polyClear(mid.length >= 2 ? mid : [], own);
   };
-  if (plain.points.length === 2 && plainClear()) return routed(plain, plain.points);
+  if ((plain.points.length === 2 || plain.horizontal) && plainClear()) return routed(plain, plain.points);
   if (lane === 0 && !plain.band) {
     const e = elbowShape(a, b, A, B, cards, hit.prevPoints);
     if (e) {
@@ -869,7 +877,7 @@ export function routeEdge(
       };
     }
   }
-  if (plain.points.length !== 2 && plainClear()) return routed(plain, plain.points);
+  if (!plain.horizontal && plain.points.length !== 2 && plainClear()) return routed(plain, plain.points);
 
   // Detour: the preferred side first, then the sides facing the target.
   const dx = B.x + B.w / 2 - (A.x + A.w / 2);
@@ -896,6 +904,34 @@ export function routeEdge(
   }
   // Cards dragged on top of each other: nothing can avoid them.
   return routed(plain, plain.points);
+}
+
+/**
+ * Buildsys patch: wires route against each card's RESERVED box (open drawer
+ * included) so zooming or pressing Play never reroutes them, but the drawer
+ * is often drawn shorter (no chips, zoomed out, no run yet), which left a
+ * wire leaving or entering the bottom floating below the card. Stretch that
+ * end leg to the bottom edge actually drawn; the route's shape is unchanged.
+ * Each pair is [reserved bottom y, drawn bottom y] for the source and target.
+ */
+export function attachToDrawn(r: EdgeRoute, a: [number, number], b: [number, number]): EdgeRoute {
+  const pts = r.points.map((p) => ({ ...p }));
+  let tip = r.tip;
+  let changed = false;
+  const first = pts[0]!;
+  const second = pts[1];
+  if (a[1] < a[0] && Math.abs(first.y - a[0]) < 0.5 && second && Math.abs(second.x - first.x) < 0.01 && second.y > first.y) {
+    first.y = a[1];
+    changed = true;
+  }
+  if (r.dir === 'up' && b[1] < b[0] && Math.abs(r.tip.y - (b[0] + TIP_BACKOFF)) < 0.5) {
+    tip = { x: r.tip.x, y: b[1] + TIP_BACKOFF };
+    pts[pts.length - 1]!.y = tip.y + ARROW_INSET;
+    changed = true;
+  }
+  if (!changed) return r;
+  const label = pts.length === 2 ? { x: (pts[0]!.x + tip.x) / 2, y: (pts[0]!.y + tip.y) / 2 } : r.label;
+  return { ...r, d: roundedPath(pts, EDGE_RADIUS), tip, label, points: pts };
 }
 
 /**

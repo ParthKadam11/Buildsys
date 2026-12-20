@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CARD_CLEARANCE, routeEdge, type Pt, type Rect } from "./edgeRoute";
+import { CARD_CLEARANCE, attachToDrawn, routeEdge, type Pt, type Rect } from "./edgeRoute";
 
 const card = (x: number, y: number, w = 216, h = 104): Rect => ({ x, y, w, h });
 
@@ -61,8 +61,26 @@ describe("routeEdge bends only when it has to", () => {
     expect(r.points.length).toBeGreaterThan(2);
   });
 
-  it("joins diagonal cards with one corner, arriving on the target's side", () => {
-    const b = card(500, 300);
+  it("keeps side-by-side cards on their ports: out the right, into the left", () => {
+    const r = routeEdge(card(0, 0), card(500, 300));
+    expect(r.points[0]).toEqual({ x: 216, y: 52 });
+    expect(r.dir).toBe("right");
+    expect(r.tip).toEqual({ x: 498, y: 352 });
+  });
+
+  it("leaves from the bottom instead of drawing a tall Z of short stubs", () => {
+    // Measured in the browser: a 46px side gap and open drawers gave two 19px stubs.
+    const a = card(0, 0);
+    const b = card(262, 396);
+    const r = routeEdge(a, b, 0, [], { a: { ...a, h: 252 }, b: { ...b, h: 252 } });
+    expect(r.points).toHaveLength(3);
+    expect(r.points[0]).toEqual({ x: 108, y: 252 });
+    expect(r.dir).toBe("right");
+    expect(r.tip.y).toBe(448);
+  });
+
+  it("joins a steep diagonal with one corner, arriving on the target's in-port", () => {
+    const b = card(300, 500);
     const r = routeEdge(card(0, 0), b);
     expect(r.points).toHaveLength(3);
     expect(r.dir).toBe("right");
@@ -82,12 +100,36 @@ describe("routeEdge bends only when it has to", () => {
 
   it("keeps its elbow while the target is dragged a little", () => {
     const a = card(0, 0);
-    let prev = routeEdge(a, card(500, 300));
+    let prev = routeEdge(a, card(300, 500));
     for (let s = 1; s <= 6; s++) {
-      const r = routeEdge(a, card(500 - s * 8, 300 - s * 4), 0, [], { prev: prev.dir, prevPoints: prev.points });
+      const r = routeEdge(a, card(300 - s * 8, 500 - s * 4), 0, [], { prev: prev.dir, prevPoints: prev.points });
       expect(r.points).toHaveLength(3);
       prev = r;
     }
+  });
+});
+
+describe("attachToDrawn", () => {
+  it("stretches a bottom exit and a bottom arrival to the drawer actually drawn", () => {
+    // Reserved boxes 252 tall; drawn cards 224 (drawer without chips).
+    const a = card(0, 0);
+    const b = card(0, 600);
+    const down = routeEdge(a, b, 0, [], { a: { ...a, h: 252 }, b: { ...b, h: 252 } });
+    expect(down.points[0]!.y).toBe(252);
+    const out = attachToDrawn(down, [252, 224], [852, 824]);
+    expect(out.points[0]!.y).toBe(224);
+    expect(out.tip).toEqual(down.tip);
+
+    const up = routeEdge(b, a, 0, [], { a: { ...b, h: 252 }, b: { ...a, h: 252 } });
+    expect(up.dir).toBe("up");
+    const into = attachToDrawn(up, [852, 824], [252, 104]);
+    expect(into.tip.y).toBe(106);
+    expect(into.points.at(-1)!.y).toBe(114);
+  });
+
+  it("leaves a wire alone when the card is drawn at its reserved height", () => {
+    const r = routeEdge(card(0, 0), card(500, 0));
+    expect(attachToDrawn(r, [104, 104], [104, 104])).toBe(r);
   });
 });
 

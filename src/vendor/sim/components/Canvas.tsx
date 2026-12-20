@@ -58,7 +58,7 @@ import { measureText, resetTextMetrics, truncateToWidth } from './textMetrics';
 import { useCoarsePointer } from '../useCoarsePointer';
 import { buildClipboardText, parseClipboardText } from '../clipboard';
 import type { ClipboardSubgraph } from '../clipboard';
-import { arrowPath, previewPath, routeEdge } from './edgeRoute';
+import { arrowPath, attachToDrawn, previewPath, routeEdge } from './edgeRoute';
 import type { EdgeRoute, Pt, Rect } from './edgeRoute';
 import { MORPH_MS, blend, easeOut, polylineD, resample, shapeChanged } from './edgeMorph';
 import { nudgeRoutes, type NudgeInput } from './edgeNudge';
@@ -8492,16 +8492,19 @@ export default function Canvas({
    *  Uses each card's full rendered hitbox (including open metrics drawer) so
    *  wires never touch or pass behind any component. */
   const prevEdgeRoutes = useRef<Map<string, EdgeRoute>>(new Map());
-  const edgeRouteById = useMemo(() => {
-    const prev = prevEdgeRoutes.current;
-    const hitById = new Map<string, Rect>();
+  const hitById = useMemo(() => {
+    const m = new Map<string, Rect>();
     for (const n of topology.nodes) {
       const base = nodeRect(n);
       // Buildsys patch: route against the open drawer whatever the zoom or run
       // state, so zooming or pressing Play never reroutes a wire by itself.
       const isOpen = !collapsedIds.has(n.id);
-      hitById.set(n.id, isOpen ? { ...base, h: base.h + DRAWER_H + 28 } : base);
+      m.set(n.id, isOpen ? { ...base, h: base.h + DRAWER_H + 28 } : base);
     }
+    return m;
+  }, [topology.nodes, collapsedIds]);
+  const edgeRouteById = useMemo(() => {
+    const prev = prevEdgeRoutes.current;
     const wires: NudgeInput[] = [];
     for (const ed of topology.edges) {
       const a = nodeById.get(ed.from);
@@ -8527,19 +8530,63 @@ export default function Canvas({
     const m = nudgeRoutes(wires, [...hitById.values()]);
     prevEdgeRoutes.current = m;
     return m;
-  }, [topology.nodes, topology.edges, nodeById, laneById, collapsedIds]);
+  }, [topology.edges, nodeById, laneById, hitById]);
+
+  /** Drawer height each card is drawn with right now (NodeView's rule), 0 when closed. */
+  const prevDrawers = useRef<Map<string, number>>(new Map());
+  const drawnDrawerById = useMemo(() => {
+    const m = new Map<string, number>();
+    if (detail === 2 && snapshot) {
+      for (const n of topology.nodes) {
+        const s = snapshot.nodes[n.id];
+        if (!s || collapsedIds.has(n.id)) continue;
+        const r = readoutFor(n.kind, s, n.config, backlogById?.get(n.id) ?? 0, routeById.get(n.id) ?? null);
+        m.set(n.id, DRAWER_H + (r.chips?.length ? 28 : 0));
+      }
+    }
+    // Same heights, same map: wires re-render only when a drawer really changes.
+    const prev = prevDrawers.current;
+    if (prev.size === m.size && [...m].every(([id, h]) => prev.get(id) === h)) return prev;
+    prevDrawers.current = m;
+    return m;
+  }, [detail, snapshot, topology.nodes, collapsedIds, backlogById, routeById]);
+
+  /** [reserved, drawn] bottom edge of a card, for attachToDrawn. */
+  const drawnBottoms = useCallback(
+    (id: string): [number, number] | null => {
+      const n = nodeById.get(id);
+      const hit = hitById.get(id);
+      if (!n || !hit) return null;
+      const base = nodeRect(n);
+      return [hit.y + hit.h, base.y + base.h + (drawnDrawerById.get(id) ?? 0)];
+    },
+    [nodeById, hitById, drawnDrawerById],
+  );
+
+  /** Routes with their bottom ends stretched to the card edge actually drawn. */
+  const drawnRouteById = useMemo(() => {
+    const m = new Map<string, EdgeRoute>();
+    for (const ed of topology.edges) {
+      const r = edgeRouteById.get(ed.id);
+      if (!r) continue;
+      const a = drawnBottoms(ed.from);
+      const b = drawnBottoms(ed.to);
+      m.set(ed.id, a && b ? attachToDrawn(r, a, b) : r);
+    }
+    return m;
+  }, [topology.edges, edgeRouteById, drawnBottoms]);
 
   /** Request paths the dots travel: the same routes EdgeView draws. */
   const dotWires = useMemo(() => {
     const out: DotWire[] = [];
     for (const ed of topology.edges) {
       if (controlEdges.has(ed.id)) continue;
-      const r = edgeRouteById.get(ed.id);
+      const r = drawnRouteById.get(ed.id);
       if (!r) continue;
       out.push({ id: ed.id, points: r.points, label: r.label });
     }
     return out;
-  }, [topology.edges, controlEdges, edgeRouteById]);
+  }, [topology.edges, controlEdges, drawnRouteById]);
 
   /**
    * De-conflicted vertical offsets for edge rate labels, keyed by edge id.
@@ -8557,7 +8604,7 @@ export default function Canvas({
     if (!showEdgeLabels) return m;
     const buckets = new Map<string, number>();
     for (const ed of topology.edges) {
-      const r = edgeRouteById.get(ed.id);
+      const r = drawnRouteById.get(ed.id);
       if (!r) continue;
       const control = controlEdges.has(ed.id);
       const flow = snapshot?.edgeFlow[ed.id] ?? 0;
@@ -8575,7 +8622,7 @@ export default function Canvas({
       if (n > 0) m.set(ed.id, n * 10);
     }
     return m;
-  }, [showEdgeLabels, topology.edges, edgeRouteById, controlEdges, snapshot]);
+  }, [showEdgeLabels, topology.edges, drawnRouteById, controlEdges, snapshot]);
 
   /**
    * The link gesture currently in flight, from either mechanism. Drag and
@@ -8661,9 +8708,21 @@ export default function Canvas({
   if (previewFrom) {
     const snapNode = snapTarget ? nodeById.get(snapTarget) : undefined;
     if (snapNode) {
-      // Snapped: show the wire exactly where the real edge will route,
-      // extended to the arrow tip since the preview draws no head.
-      const r = routeEdge(nodeRect(previewFrom), nodeRect(snapNode));
+      // Snapped: show the wire exactly where the real edge will route (same
+      // hitboxes, neighbours, lane and drawn ends), extended to the arrow tip
+      // since the preview draws no head.
+      const from = previewFrom.id;
+      const to = snapNode.id;
+      const obstacles: Rect[] = [];
+      for (const [id, r] of hitById) if (id !== from && id !== to) obstacles.push(r);
+      const reverse = topology.edges.some((e) => e.from === to && e.to === from);
+      const routed = routeEdge(nodeRect(previewFrom), nodeRect(snapNode), reverse ? (from < to ? -1 : 1) : 0, obstacles, {
+        a: hitById.get(from),
+        b: hitById.get(to),
+      });
+      const a = drawnBottoms(from);
+      const b = drawnBottoms(to);
+      const r = a && b ? attachToDrawn(routed, a, b) : routed;
       previewD = `${r.d} L${r.tip.x},${r.tip.y}`;
     } else if (link) {
       previewD = previewPath(nodeRect(previewFrom), link.x, link.y);
@@ -8759,7 +8818,7 @@ export default function Canvas({
                     breakMark={breakMarks?.get(ed.id)}
                     retryRate={edgeTallyById.get(ed.id)?.retry ?? 0}
                     lostShare={edgeTallyById.get(ed.id)?.lost ?? null}
-                    route={edgeRouteById.get(ed.id)}
+                    route={drawnRouteById.get(ed.id)}
                   />
                 );
               })}
