@@ -34,6 +34,28 @@ describe("routeEdge bends only when it has to", () => {
     expect(down.points[0]!.x).toBe(down.points[1]!.x);
   });
 
+  it("finds a clear straight run inside the shared span instead of wiggling around a neighbour", () => {
+    const a = card(0, 331);
+    const b = card(1000, 314);
+    const grazing = card(380, 379);
+    const r = routeEdge(a, b, 0, [grazing]);
+    expect(r.points).toHaveLength(2);
+    expect(r.tip.y).toBe(r.points[1]!.y);
+    expect(touches(r.points, grazing, CARD_CLEARANCE - 1)).toBe(false);
+  });
+
+  it("holds a blocked wire's bend line while the blocker slides along, instead of chasing it", () => {
+    const a = card(0, 0);
+    const b = card(900, 400);
+    let prev = routeEdge(a, b, 0, [card(480, 40, 60, 340)]);
+    const first = JSON.stringify(prev.points);
+    for (let s = 1; s <= 5; s++) {
+      const r = routeEdge(a, b, 0, [card(480 + s * 8, 40, 60, 340)], { prev: prev.dir, prevPoints: prev.points });
+      expect(JSON.stringify(r.points)).toBe(first);
+      prev = r;
+    }
+  });
+
   it("still bends when the cards do not face each other", () => {
     const r = routeEdge(card(0, 0), card(500, 300));
     expect(r.points.length).toBeGreaterThan(2);

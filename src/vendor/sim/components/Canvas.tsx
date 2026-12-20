@@ -8491,14 +8491,15 @@ export default function Canvas({
   /** Obstacle-aware routes shared by EdgeView, TrafficDots, and label layout.
    *  Uses each card's full rendered hitbox (including open metrics drawer) so
    *  wires never touch or pass behind any component. */
-  const hasSnapshot = snapshot !== null;
   const prevEdgeRoutes = useRef<Map<string, EdgeRoute>>(new Map());
   const edgeRouteById = useMemo(() => {
     const prev = prevEdgeRoutes.current;
     const hitById = new Map<string, Rect>();
     for (const n of topology.nodes) {
       const base = nodeRect(n);
-      const isOpen = detail === 2 && hasSnapshot && !collapsedIds.has(n.id);
+      // Buildsys patch: route against the open drawer whatever the zoom or run
+      // state, so zooming or pressing Play never reroutes a wire by itself.
+      const isOpen = !collapsedIds.has(n.id);
       hitById.set(n.id, isOpen ? { ...base, h: base.h + DRAWER_H + 28 } : base);
     }
     const wires: NudgeInput[] = [];
@@ -8518,6 +8519,7 @@ export default function Canvas({
           a: hitById.get(ed.from),
           b: hitById.get(ed.to),
           prev: prev.get(ed.id)?.dir,
+          prevPoints: prev.get(ed.id)?.points,
         }),
       });
     }
@@ -8525,7 +8527,7 @@ export default function Canvas({
     const m = nudgeRoutes(wires, [...hitById.values()]);
     prevEdgeRoutes.current = m;
     return m;
-  }, [topology.nodes, topology.edges, nodeById, laneById, detail, hasSnapshot, collapsedIds]);
+  }, [topology.nodes, topology.edges, nodeById, laneById, collapsedIds]);
 
   /** Request paths the dots travel: the same routes EdgeView draws. */
   const dotWires = useMemo(() => {

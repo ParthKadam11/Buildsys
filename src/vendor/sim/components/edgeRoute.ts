@@ -199,6 +199,8 @@ export interface EndpointHitboxes {
   b?: Rect;
   /** The side this wire arrived from last time, so a drag does not flicker it. */
   prev?: EdgeDir;
+  /** Last frame's polyline: a blocked wire keeps its old bend line while that stays clear. */
+  prevPoints?: Pt[];
 }
 
 function padRect(r: Rect, pad: number): Rect {
@@ -480,11 +482,17 @@ const FACE_INSET = 20;
  * the spans do not overlap by enough to keep the attach points off corners.
  */
 function facing(p1: number, len1: number, p2: number, len2: number): number | null {
+  const band = facingBand(p1, len1, p2, len2);
+  if (!band) return null;
+  const mid = (p1 + len1 / 2 + p2 + len2 / 2) / 2;
+  return Math.round(Math.min(band[1], Math.max(band[0], mid)));
+}
+
+/** The span both cards share along the exit side, kept FACE_INSET off the corners. */
+function facingBand(p1: number, len1: number, p2: number, len2: number): [number, number] | null {
   const lo = Math.max(p1, p2) + FACE_INSET;
   const hi = Math.min(p1 + len1, p2 + len2) - FACE_INSET;
-  if (lo > hi) return null;
-  const mid = (p1 + len1 / 2 + p2 + len2 / 2) / 2;
-  return Math.round(Math.min(hi, Math.max(lo, mid)));
+  return lo > hi ? null : [lo, hi];
 }
 
 /** Anchors, default polyline and straight-run label for one exit/entry side. */
@@ -497,6 +505,11 @@ interface Anchors {
   end: Pt;
   points: Pt[];
   label: Pt;
+  /** Cross-axis span a straight run may use when the cards face each other. */
+  band: [number, number] | null;
+  /** Cross-axis spans the start and end may slide along on their card sides. */
+  sBand: [number, number] | null;
+  eBand: [number, number] | null;
 }
 
 /**
@@ -542,7 +555,10 @@ function anchorsFor(dir: EdgeDir, a: Rect, b: Rect, A: Rect, B: Rect, off: numbe
     }
   }
   const label = horizontal ? { x: (start.x + tip.x) / 2, y: start.y } : { x: start.x, y: (start.y + tip.y) / 2 };
-  return { dir, horizontal, sign, start, tip, end, points, label };
+  const band = off === 0 ? (horizontal ? facingBand(a.y, a.h, b.y, b.h) : facingBand(a.x, a.w, b.x, b.w)) : null;
+  const side = (r: Rect): [number, number] | null =>
+    off !== 0 ? null : horizontal ? [r.y + FACE_INSET, r.y + r.h - FACE_INSET] : [r.x + FACE_INSET, r.x + r.w - FACE_INSET];
+  return { dir, horizontal, sign, start, tip, end, points, label, band, sBand: side(a), eBand: side(b) };
 }
 
 /**
@@ -558,6 +574,97 @@ function detour(g: Anchors, cards: Rect[], pad: number): Pt[] | null {
     pad > 0 ? hitboxesAround(cards, [s1, e1], pad) : cards.filter((c) => !containsPt(c, s1) && !containsPt(c, e1));
   const inner = astarOrthogonal(s1, e1, obs, g.horizontal ? 0 : 1);
   return inner ? simplify([g.start, ...inner, g.end]) : null;
+}
+
+/** Shortest first or last leg a shape may leave, so its corner still reads. */
+const MIN_STUB = 16;
+
+/**
+ * Buildsys patch: predictable shapes before any search. In order:
+ *   1. straight, when the anchors line up;
+ *   2. one Z (two bends), its cross leg at the gap's centre;
+ *   3. the same Z with its cross leg where it was last frame, then at the
+ *      nearest clear line beside an obstacle;
+ *   4. one channel around the obstacles (four bends), nearest the middle.
+ * Null when none clears; the caller falls back to A*. `obs` are padded
+ * hitboxes, the endpoint cards included.
+ */
+function simpleShape(g: Anchors, obs: Rect[], prev?: Pt[]): Pt[] | null {
+  const H = g.horizontal;
+  const u = (p: Pt) => (H ? p.x : p.y);
+  const v = (p: Pt) => (H ? p.y : p.x);
+  const at = (uu: number, vv: number): Pt => (H ? { x: uu, y: vv } : { x: vv, y: uu });
+  const S = g.start;
+  const E = g.end;
+  const clear = (pts: Pt[]) => polyClear(pts, obs);
+  const byNear = (list: number[], to: number) =>
+    [...new Set(list.map((n) => Math.round(n)))].sort((p, q) => Math.abs(p - to) - Math.abs(q - to) || p - q);
+  const prevCross = (bends: number): number | undefined => {
+    if (!prev || prev.length !== bends + 2) return undefined;
+    const a = prev[Math.floor(prev.length / 2) - (bends === 2 ? 1 : 0)]!;
+    return bends === 2 ? u(a) : v(a);
+  };
+
+  if (Math.abs(v(S) - v(E)) < 1 && clear([S, E])) return [S, E];
+  if (g.band && g.sign * (u(E) - u(S)) > 0) {
+    // Facing cards: a straight run at any shared height beats any bend.
+    const [blo, bhi] = g.band;
+    const prevV = prev && prev.length === 2 ? v(prev[0]!) : undefined;
+    const lines = byNear(
+      [v(S), ...(prevV !== undefined ? [prevV] : []), ...obs.flatMap((o) => (H ? [o.y - 1, o.y + o.h + 1] : [o.x - 1, o.x + o.w + 1]))]
+        .filter((c) => c >= blo && c <= bhi),
+      prevV ?? v(S),
+    );
+    for (const c of lines) {
+      const pts = [at(u(S), c), at(u(E), c)];
+      if (clear(pts)) return pts;
+    }
+  }
+
+  const lo = Math.min(u(S), u(E)) + MIN_STUB;
+  const hi = Math.max(u(S), u(E)) - MIN_STUB;
+  if (lo <= hi && g.sign * (u(E) - u(S)) > 0) {
+    const centre = (u(S) + u(E)) / 2;
+    const near = byNear(
+      obs.flatMap((o) => (H ? [o.x - 1, o.x + o.w + 1] : [o.y - 1, o.y + o.h + 1])).filter((c) => c >= lo && c <= hi),
+      centre,
+    );
+    const was = prevCross(2);
+    const cands = [centre, ...(was !== undefined && was >= lo && was <= hi ? [was] : []), ...near];
+    // Ends may slide along their card sides (nearest the middle first) so a
+    // card in the way of a centre-to-centre Z does not force a detour.
+    const borders = obs.flatMap((o) => (H ? [o.y - 1, o.y + o.h + 1] : [o.x - 1, o.x + o.w + 1]));
+    const slides = (p: Pt, band: [number, number] | null) =>
+      byNear([v(p), ...(band ? borders.filter((c) => c >= band[0] && c <= band[1]) : [])], v(p)).slice(0, 4);
+    const ends = slides(S, g.sBand)
+      .flatMap((vs) => slides(E, g.eBand).map((ve) => [vs, ve] as const))
+      .sort((p, q) => Math.abs(p[0] - v(S)) + Math.abs(p[1] - v(E)) - (Math.abs(q[0] - v(S)) + Math.abs(q[1] - v(E))));
+    for (const [vs, ve] of ends) {
+      const s = at(u(S), vs);
+      const e = at(u(E), ve);
+      for (const c of cands) {
+        const pts = Math.abs(vs - ve) < 1 ? [s, e] : [s, at(c, vs), at(c, ve), e];
+        if (clear(pts)) return pts;
+      }
+    }
+  }
+
+  const a1 = u(S) + g.sign * STUB_OUT;
+  const a2 = u(E) - g.sign * STUB_OUT;
+  const mid = (v(S) + v(E)) / 2;
+  const was = prevCross(4);
+  const channels = [
+    ...(was !== undefined ? [was] : []),
+    ...byNear(obs.flatMap((o) => (H ? [o.y - 1, o.y + o.h + 1] : [o.x - 1, o.x + o.w + 1])), mid),
+  ];
+  for (const c of channels) {
+    // A channel a hair off either end is a wiggle, not a route.
+    const jog = (to: number) => Math.abs(c - to) > 0.5 && Math.abs(c - to) < EDGE_RADIUS * 2;
+    if (jog(v(S)) || jog(v(E))) continue;
+    const pts = simplify([S, at(a1, v(S)), at(a1, c), at(a2, c), at(a2, v(E)), E]);
+    if (clear(pts)) return pts;
+  }
+  return null;
 }
 
 /**
@@ -585,13 +692,19 @@ export function routeEdge(
   const off = lane * LANE_OFFSET;
   const preferred = pickDir(A, B, hit.prev);
   const plain = anchorsFor(preferred, a, b, A, B, off, true);
-  const routed = (g: Anchors, pts: Pt[]): EdgeRoute => ({
-    d: roundedPath(pts, EDGE_RADIUS),
-    tip: g.tip,
-    dir: g.dir,
-    label: pts.length === 2 ? g.label : labelOnPoly(pts),
-    points: pts,
-  });
+  const routed = (g: Anchors, pts: Pt[]): EdgeRoute => {
+    const last = pts[pts.length - 1]!;
+    // A straight run may have moved within the shared band; the head follows it.
+    const tip = g.horizontal ? { x: g.tip.x, y: last.y } : { x: last.x, y: g.tip.y };
+    const moved = tip.x !== g.tip.x || tip.y !== g.tip.y;
+    return {
+      d: roundedPath(pts, EDGE_RADIUS),
+      tip,
+      dir: g.dir,
+      label: pts.length === 2 && !moved ? g.label : labelOnPoly(pts),
+      points: pts,
+    };
+  };
 
   if (obstacles.length === 0 && !hit.a && !hit.b) return routed(plain, plain.points);
 
@@ -622,6 +735,14 @@ export function routeEdge(
 
   const cards = [...obstacles, A, B];
   // Widest clearance the layout leaves room for; packed cards step it down.
+  // A simple shape on the side the wire faces beats any other side, even at
+  // a tighter clearance.
+  for (const g of sides) {
+    for (const pad of CLEARANCE_STEPS.filter((p) => p >= 8)) {
+      const shape = simpleShape(g, hitboxesAround(cards, [g.start, g.end], pad), g === plain ? hit.prevPoints : undefined);
+      if (shape) return routed(g, shape);
+    }
+  }
   for (const pad of [...CLEARANCE_STEPS, 0]) {
     for (const g of sides) {
       const pts = detour(g, cards, pad);
