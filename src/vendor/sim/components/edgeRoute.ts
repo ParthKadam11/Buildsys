@@ -81,7 +81,7 @@ const TIP_BACKOFF = 2;
  */
 const AXIS_MIN_GAP = TIP_BACKOFF + ARROW_INSET + 2;
 
-/** Extra side corridor a held vertical route needs before it turns horizontal. */
+/** Extra leg length an elbow needs before a wire that was not one becomes one. */
 const DIR_HOLD = 32;
 
 /**
@@ -146,38 +146,50 @@ export function roundedPath(pts: Pt[], radius: number): string {
  *
  * The rule, chosen deliberately:
  *
- *   - A HORIZONTAL corridor wins whenever one exists (the target's box is
- *     clear of the source's by at least AXIS_MIN_GAP on the left or right).
- *     Requests read left-to-right in this tool, the visible ports are on the
- *     side edges, and a fan-out drawn as a horizontal bus is the schematic
- *     shape students are taught; so the side exit is the default even for
- *     steep diagonals.
- *   - VERTICAL routing takes over exactly when no horizontal corridor
- *     exists, i.e. the boxes overlap (or nearly overlap) in x. That is the
- *     "target almost directly above or below" case: a side exit there would
- *     travel sideways only to hook back over its own box.
+ *   - When BOTH axes have a clear corridor, the target's sector decides,
+ *     as in Excalidraw's elbow arrows: the axis along which the centres
+ *     are further apart relative to the cards' size, leaning horizontal
+ *     (H_LEAN) because requests read left-to-right here. A steep diagonal
+ *     goes vertical instead of leaving sideways for a long vertical leg.
+ *   - Only one axis with a corridor: that axis.
  *   - When NO axis has a clear corridor the boxes themselves overlap.
  *     Nothing can avoid crossing them, so route along the dominant centre
  *     delta and keep the shape sane and finite.
  */
 function pickDir(a: Rect, b: Rect, prev?: EdgeDir): EdgeDir {
-  // Buildsys patch: hysteresis. While a card is dragged across the
-  // threshold, a vertical route holds until the side corridor is DIR_HOLD
-  // wider than the minimum, so the wire does not flip on every pixel.
-  if (prev === 'down' || prev === 'up') {
-    const held = prev === 'down' ? b.y - (a.y + a.h) : a.y - (b.y + b.h);
-    const side = Math.max(b.x - (a.x + a.w), a.x - (b.x + b.w));
-    if (held >= AXIS_MIN_GAP && side < AXIS_MIN_GAP + DIR_HOLD) return prev;
-  }
-  if (b.x - (a.x + a.w) >= AXIS_MIN_GAP) return 'right';
-  if (a.x - (b.x + b.w) >= AXIS_MIN_GAP) return 'left';
-  if (b.y - (a.y + a.h) >= AXIS_MIN_GAP) return 'down';
-  if (a.y - (b.y + b.h) >= AXIS_MIN_GAP) return 'up';
   const dx = b.x + b.w / 2 - (a.x + a.w / 2);
   const dy = b.y + b.h / 2 - (a.y + a.h / 2);
+  const hDir: EdgeDir | null =
+    b.x - (a.x + a.w) >= AXIS_MIN_GAP ? 'right' : a.x - (b.x + b.w) >= AXIS_MIN_GAP ? 'left' : null;
+  const vDir: EdgeDir | null =
+    b.y - (a.y + a.h) >= AXIS_MIN_GAP ? 'down' : a.y - (b.y + b.h) >= AXIS_MIN_GAP ? 'up' : null;
+  if (hDir && vDir) {
+    // Buildsys patch: Excalidraw-style sides. The axis is the sector the
+    // other card falls in, measured against the cards' own proportions
+    // (a tall stack goes vertical even when a sliver of side gap exists),
+    // with a horizontal lean for left-to-right reading and hysteresis so
+    // a dragged card does not flip the wire on every pixel.
+    const h = Math.abs(dx) / (a.w + b.w);
+    const v = Math.abs(dy) / (a.h + b.h);
+    const wasV = prev === 'down' || prev === 'up';
+    const wasH = prev === 'right' || prev === 'left';
+    const lean = H_LEAN * (wasV ? 1 / AXIS_HOLD : wasH ? AXIS_HOLD : 1);
+    return v > h * lean ? vDir : hDir;
+  }
+  if (hDir) return hDir;
+  if (vDir) return vDir;
   if (Math.abs(dx) >= Math.abs(dy)) return dx >= 0 ? 'right' : 'left';
   return dy >= 0 ? 'down' : 'up';
 }
+
+/**
+ * Assumption, not measured: how much further a card must sit vertically
+ * than horizontally (relative to the cards' size) before the wire goes
+ * vertical. Above 1 because requests read left to right in this tool.
+ */
+const H_LEAN = 1.25;
+/** Hysteresis factor on H_LEAN while a wire already runs on one axis. */
+const AXIS_HOLD = 1.15;
 
 /* ------------------------------------------------------------------
  * Buildsys patch: cards are hitboxes. A wire never touches or passes
@@ -668,6 +680,121 @@ function simpleShape(g: Anchors, obs: Rect[], prev?: Pt[]): Pt[] | null {
 }
 
 /**
+ * Shortest leg an elbow may have, so its corner reads and the arrowhead
+ * fits; Excalidraw's elbow arrows keep the same 40px BASE_PADDING.
+ */
+const ELBOW_MIN = 40;
+
+interface Elbow {
+  points: Pt[];
+  tip: Pt;
+  dir: EdgeDir;
+}
+
+/**
+ * Buildsys patch: Excalidraw's one-corner route. Cards that sit diagonally
+ * (no shared span on either axis) join with a single bend instead of a Z:
+ * first leaving the source's top or bottom and arriving on the target's
+ * side (the in-port side), else leaving the source's side and arriving on
+ * the target's top or bottom. `A`/`B` are the full hitboxes, `a`/`b` the
+ * headers that place the side anchors. Null when neither fits or clears.
+ */
+function elbowShape(a: Rect, b: Rect, A: Rect, B: Rect, cards: Rect[], prev?: Pt[]): Elbow | null {
+  const wasElbow = prev?.length === 3;
+  const min = ELBOW_MIN + (wasElbow ? 0 : DIR_HOLD / 2);
+  const prevHv = wasElbow && Math.abs(prev[0]!.y - prev[1]!.y) < 0.01;
+  // Attach points slide along the card sides (as Excalidraw's bindings sit
+  // anywhere on a side): the centres first, then last frame's lines, then
+  // the nearest lines clear of a neighbour, FACE_INSET off the corners.
+  const borders = (axis: 'x' | 'y', lo: number, hi: number, from: number, was?: number): number[] => {
+    const lines = cards.flatMap((c) =>
+      CLEARANCE_STEPS.filter((p) => p >= 8).flatMap((p) =>
+        axis === 'x' ? [c.x - p - 1, c.x + c.w + p + 1] : [c.y - p - 1, c.y + c.h + p + 1],
+      ),
+    );
+    const near = [...new Set(lines.map(Math.round))]
+      .filter((c) => c >= lo && c <= hi)
+      .sort((p, q) => Math.abs(p - from) - Math.abs(q - from) || p - q)
+      .slice(0, 6);
+    return [from, ...(was !== undefined && was >= lo && was <= hi ? [was] : []), ...near];
+  };
+  const pairs = (us: number[], vs: number[], u0: number, v0: number) =>
+    us
+      .flatMap((u) => vs.map((v) => [u, v] as const))
+      .sort((p, q) => Math.abs(p[0] - u0) + Math.abs(p[1] - v0) - (Math.abs(q[0] - u0) + Math.abs(q[1] - v0)));
+
+  const fits = (e: Elbow): boolean => {
+    const ends = [e.points[0]!, e.points[2]!];
+    if ([...ends, e.tip].some((p) => cards.some((c) => containsPt(c, p)))) return false;
+    return CLEARANCE_STEPS.filter((p) => p >= 8).some((pad) => polyClear(e.points, hitboxesAround(cards, ends, pad)));
+  };
+
+  const vh = (): Elbow | null => {
+    const out = vhAt(a.x + a.w / 2, b.y + b.h / 2);
+    if (!out) return null;
+    const xs = borders('x', a.x + FACE_INSET, a.x + a.w - FACE_INSET, a.x + a.w / 2, wasElbow && !prevHv ? prev[0]!.x : undefined);
+    const ys = borders('y', b.y + FACE_INSET, b.y + b.h - FACE_INSET, b.y + b.h / 2, wasElbow && !prevHv ? prev[2]!.y : undefined);
+    for (const [x, y] of pairs(xs, ys, a.x + a.w / 2, b.y + b.h / 2)) {
+      const e = vhAt(x, y);
+      if (e && fits(e)) return e;
+    }
+    return null;
+  };
+  const hv = (): Elbow | null => {
+    const out = hvAt(a.y + a.h / 2, b.x + b.w / 2);
+    if (!out) return null;
+    const ys = borders('y', a.y + FACE_INSET, a.y + a.h - FACE_INSET, a.y + a.h / 2, prevHv ? prev[0]!.y : undefined);
+    const xs = borders('x', b.x + FACE_INSET, b.x + b.w - FACE_INSET, b.x + b.w / 2, prevHv ? prev[2]!.x : undefined);
+    for (const [y, x] of pairs(ys, xs, a.y + a.h / 2, b.x + b.w / 2)) {
+      const e = hvAt(y, x);
+      if (e && fits(e)) return e;
+    }
+    return null;
+  };
+
+  /** Leave `a`'s top or bottom at x = acx, arrive on `b`'s side at y = bcy. */
+  function vhAt(x: number, y: number): Elbow | null {
+    const bcx = b.x + b.w / 2;
+    const acx = a.x + a.w / 2;
+    const dir: EdgeDir | null = bcx > acx ? 'right' : bcx < acx ? 'left' : null;
+    if (!dir) return null;
+    const tipX = dir === 'right' ? b.x - TIP_BACKOFF : b.x + b.w + TIP_BACKOFF;
+    const endX = dir === 'right' ? tipX - ARROW_INSET : tipX + ARROW_INSET;
+    if ((dir === 'right' ? endX - x : x - endX) < min) return null;
+    const startY = y > A.y + A.h + min ? A.y + A.h : y < A.y - min ? A.y : null;
+    if (startY === null) return null;
+    return {
+      points: [{ x, y: startY }, { x, y }, { x: endX, y }],
+      tip: { x: tipX, y },
+      dir,
+    };
+  }
+  /** Leave `a`'s side at y, arrive on `b`'s top or bottom at x. */
+  function hvAt(y: number, x: number): Elbow | null {
+    const startX = x > a.x + a.w + min ? a.x + a.w : x < a.x - min ? a.x : null;
+    if (startX === null) return null;
+    const top = B.y - TIP_BACKOFF;
+    const bottom = B.y + B.h + TIP_BACKOFF;
+    const dir: EdgeDir | null = top - ARROW_INSET - y >= min ? 'down' : y - (bottom + ARROW_INSET) >= min ? 'up' : null;
+    if (!dir) return null;
+    const tipY = dir === 'down' ? top : bottom;
+    const endY = dir === 'down' ? tipY - ARROW_INSET : tipY + ARROW_INSET;
+    return {
+      points: [{ x: startX, y }, { x, y }, { x, y: endY }],
+      tip: { x, y: tipY },
+      dir,
+    };
+  }
+
+  // The variant drawn last frame goes first, so a drag does not swap them.
+  for (const make of prevHv ? [hv, vh] : [vh, hv]) {
+    const e = make();
+    if (e) return e;
+  }
+  return null;
+}
+
+/**
  * Route one edge from box `a` to box `b`.
  *
  * `lane` is 0 for a lone edge; a bidirectional pair passes -1 and +1 so the
@@ -706,7 +833,7 @@ export function routeEdge(
     };
   };
 
-  if (obstacles.length === 0 && !hit.a && !hit.b) return routed(plain, plain.points);
+  if (obstacles.length === 0 && !hit.a && !hit.b && plain.points.length === 2) return routed(plain, plain.points);
 
   // A side is usable only when its anchors sit in the open, not under a
   // neighbouring card (one parked flush against the entry side).
@@ -715,15 +842,34 @@ export function routeEdge(
     !containsPt(A, g.end) &&
     !containsPt(B, g.start);
 
-  // Fast path: the simple route already clears every card.
-  if (usable(plain)) {
+  const cards = [...obstacles, A, B];
+  // Fast path: the simple route already clears every card. Fewest bends
+  // win, as in Excalidraw: straight, then one corner, then a Z.
+  const plainClear = (): boolean => {
+    if (!usable(plain)) return false;
     const others = hitboxesAround(obstacles, [plain.start, plain.end]);
     const mid = plain.points.slice(1, -1);
     const own = [hit.a, hit.b].filter((r): r is Rect => r !== undefined);
-    if (polyClear(plain.points, others) && polyClear(mid.length >= 2 ? mid : [], own)) {
-      return routed(plain, plain.points);
+    return polyClear(plain.points, others) && polyClear(mid.length >= 2 ? mid : [], own);
+  };
+  if (plain.points.length === 2 && plainClear()) return routed(plain, plain.points);
+  if (lane === 0 && !plain.band) {
+    const e = elbowShape(a, b, A, B, cards, hit.prevPoints);
+    if (e) {
+      const longest = Math.abs(e.points[1]!.x - e.points[0]!.x) + Math.abs(e.points[1]!.y - e.points[0]!.y) >=
+        Math.abs(e.points[2]!.x - e.points[1]!.x) + Math.abs(e.points[2]!.y - e.points[1]!.y) ? 0 : 1;
+      const p = e.points[longest]!;
+      const q = e.points[longest + 1]!;
+      return {
+        d: roundedPath(e.points, EDGE_RADIUS),
+        tip: e.tip,
+        dir: e.dir,
+        label: { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 },
+        points: e.points,
+      };
     }
   }
+  if (plain.points.length !== 2 && plainClear()) return routed(plain, plain.points);
 
   // Detour: the preferred side first, then the sides facing the target.
   const dx = B.x + B.w / 2 - (A.x + A.w / 2);
@@ -733,7 +879,6 @@ export function routeEdge(
     .map((d) => (d === preferred ? plain : anchorsFor(d, a, b, A, B, off, false)))
     .filter(usable);
 
-  const cards = [...obstacles, A, B];
   // Widest clearance the layout leaves room for; packed cards step it down.
   // A simple shape on the side the wire faces beats any other side, even at
   // a tighter clearance.

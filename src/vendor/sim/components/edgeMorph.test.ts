@@ -51,15 +51,14 @@ describe("edge morph", () => {
 });
 
 describe("route side hysteresis", () => {
-  it("holds a vertical arrival until the side corridor is clearly open", () => {
+  it("holds its axis while a dragged card crosses the diagonal", () => {
+    // Lane 1 (one wire of a two-way pair) never takes an elbow, so the side rule shows.
     const a = card(0, 0);
-    const first = routeEdge(a, card(200, 300));
-    expect(first.dir).toBe("down");
-    // Just past the minimum side gap: a fresh route turns horizontal, a held one stays.
-    const b = card(230, 300);
-    expect(routeEdge(a, b).dir).toBe("right");
-    expect(routeEdge(a, b, 0, [], { prev: "down" }).dir).toBe("down");
-    // Far enough out, the held route lets go.
-    expect(routeEdge(a, card(300, 300), 0, [], { prev: "down" }).dir).toBe("right");
+    expect(routeEdge(a, card(400, 230), 1).dir).toBe("right");
+    expect(routeEdge(a, card(400, 230), 1, [], { prev: "down" }).dir).toBe("down");
+    expect(routeEdge(a, card(400, 260), 1).dir).toBe("down");
+    expect(routeEdge(a, card(400, 260), 1, [], { prev: "right" }).dir).toBe("right");
+    // Far enough past the diagonal, the held route lets go.
+    expect(routeEdge(a, card(400, 340), 1, [], { prev: "right" }).dir).toBe("down");
   });
 });
