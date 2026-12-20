@@ -2861,6 +2861,8 @@ interface EdgeViewProps {
    * lossRate or nothing has crossed yet.
    */
   lostShare?: number | null;
+  /** Pre-computed obstacle-aware route from Canvas. */
+  route?: EdgeRoute;
 }
 
 const EdgeView = memo(function EdgeView({
@@ -2882,20 +2884,23 @@ const EdgeView = memo(function EdgeView({
   breakMark,
   retryRate = 0,
   lostShare = null,
+  route: precomputedRoute,
 }: EdgeViewProps) {
   // The router arrives axis-aligned from whichever side it picked, so the
   // arrowhead is one of four fixed triangles and needs no trigonometry.
   // Memoised on the raw coordinates (scalars, so the memo around EdgeView
   // keeps working): a route only recomputes when an endpoint node moves.
-  const route: EdgeRoute = useMemo(
+  const fallbackRoute: EdgeRoute = useMemo(
     () =>
+      precomputedRoute ??
       routeEdge(
         { x: ax, y: ay, w: aw, h: NODE_H },
         { x: bx, y: by, w: bw, h: NODE_H },
         lane,
       ),
-    [ax, ay, bx, by, lane],
+    [precomputedRoute, ax, ay, bx, by, aw, bw, lane],
   );
+  const route = precomputedRoute ?? fallbackRoute;
   const d = route.d;
 
   /**
@@ -8409,19 +8414,33 @@ export default function Canvas({
       : reducedMotion
         ? 'still'
         : 'moving';
+  /** Obstacle-aware routes shared by EdgeView, TrafficDots, and label layout. */
+  const edgeRouteById = useMemo(() => {
+    const rects = topology.nodes.map((n) => ({ id: n.id, rect: nodeRect(n) }));
+    const m = new Map<string, EdgeRoute>();
+    for (const ed of topology.edges) {
+      const a = nodeById.get(ed.from);
+      const b = nodeById.get(ed.to);
+      if (!a || !b) continue;
+      const obstacles = rects
+        .filter((entry) => entry.id !== ed.from && entry.id !== ed.to)
+        .map((entry) => entry.rect);
+      m.set(ed.id, routeEdge(nodeRect(a), nodeRect(b), laneById.get(ed.id) ?? 0, obstacles));
+    }
+    return m;
+  }, [topology.nodes, topology.edges, nodeById, laneById]);
+
   /** Request paths the dots travel: the same routes EdgeView draws. */
   const dotWires = useMemo(() => {
     const out: DotWire[] = [];
     for (const ed of topology.edges) {
       if (controlEdges.has(ed.id)) continue;
-      const a = nodeById.get(ed.from);
-      const b = nodeById.get(ed.to);
-      if (!a || !b) continue;
-      const r = routeEdge(nodeRect(a), nodeRect(b), laneById.get(ed.id) ?? 0);
+      const r = edgeRouteById.get(ed.id);
+      if (!r) continue;
       out.push({ id: ed.id, points: r.points, label: r.label });
     }
     return out;
-  }, [topology.edges, controlEdges, nodeById, laneById]);
+  }, [topology.edges, controlEdges, edgeRouteById]);
 
   /**
    * De-conflicted vertical offsets for edge rate labels, keyed by edge id.
@@ -8439,9 +8458,8 @@ export default function Canvas({
     if (!showEdgeLabels) return m;
     const buckets = new Map<string, number>();
     for (const ed of topology.edges) {
-      const a = nodeById.get(ed.from);
-      const b = nodeById.get(ed.to);
-      if (!a || !b) continue;
+      const r = edgeRouteById.get(ed.id);
+      if (!r) continue;
       const control = controlEdges.has(ed.id);
       const flow = snapshot?.edgeFlow[ed.id] ?? 0;
       const state = snapshot?.edgeState[ed.id] ?? 'idle';
@@ -8451,14 +8469,14 @@ export default function Canvas({
       if (!hasLabel) continue;
       // The same route EdgeView draws, so the bucketed anchor is the exact
       // point the label will render at.
-      const { label } = routeEdge(nodeRect(a), nodeRect(b), laneById.get(ed.id) ?? 0);
+      const { label } = r;
       const key = `${Math.round(label.x / 16)}:${Math.round(label.y / 16)}`;
       const n = buckets.get(key) ?? 0;
       buckets.set(key, n + 1);
       if (n > 0) m.set(ed.id, n * 10);
     }
     return m;
-  }, [showEdgeLabels, topology.edges, nodeById, controlEdges, snapshot, laneById]);
+  }, [showEdgeLabels, topology.edges, edgeRouteById, controlEdges, snapshot]);
 
   /**
    * The link gesture currently in flight, from either mechanism. Drag and
@@ -8642,6 +8660,7 @@ export default function Canvas({
                     breakMark={breakMarks?.get(ed.id)}
                     retryRate={edgeTallyById.get(ed.id)?.retry ?? 0}
                     lostShare={edgeTallyById.get(ed.id)?.lost ?? null}
+                    route={edgeRouteById.get(ed.id)}
                   />
                 );
               })}

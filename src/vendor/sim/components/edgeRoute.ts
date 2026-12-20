@@ -169,16 +169,198 @@ function pickDir(a: Rect, b: Rect): EdgeDir {
 }
 
 /**
+ * Buildsys patch: obstacle-aware orthogonal detour helper.
+ * Tests whether an axis-aligned polyline clears all padded obstacle boxes,
+ * and if the direct route hits a card, tries clean 4-point and 6-point
+ * orthogonal detours above/below (or left/right) of the blocking cards.
+ */
+const OBS_PAD = 16;
+
+function padRect(r: Rect, pad: number): Rect {
+  return { x: r.x - pad, y: r.y - pad, w: r.w + pad * 2, h: r.h + pad * 2 };
+}
+
+function segHitsRect(p1: Pt, p2: Pt, r: Rect): boolean {
+  if (Math.abs(p1.y - p2.y) < 0.01) {
+    const y = p1.y;
+    if (y <= r.y || y >= r.y + r.h) return false;
+    const lo = Math.min(p1.x, p2.x);
+    const hi = Math.max(p1.x, p2.x);
+    return hi > r.x && lo < r.x + r.w;
+  }
+  const x = p1.x;
+  if (x <= r.x || x >= r.x + r.w) return false;
+  const lo = Math.min(p1.y, p2.y);
+  const hi = Math.max(p1.y, p2.y);
+  return hi > r.y && lo < r.y + r.h;
+}
+
+function polyClear(pts: Pt[], obs: Rect[]): boolean {
+  for (let i = 0; i < pts.length - 1; i++) {
+    const a = pts[i]!;
+    const b = pts[i + 1]!;
+    for (const r of obs) {
+      if (segHitsRect(a, b, r)) return false;
+    }
+  }
+  return true;
+}
+
+function polyLength(pts: Pt[]): number {
+  let len = 0;
+  for (let i = 0; i < pts.length - 1; i++) {
+    len += Math.abs(pts[i + 1]!.x - pts[i]!.x) + Math.abs(pts[i + 1]!.y - pts[i]!.y);
+  }
+  return len;
+}
+
+function labelOnPoly(pts: Pt[]): Pt {
+  if (pts.length === 2) {
+    return { x: (pts[0]!.x + pts[1]!.x) / 2, y: (pts[0]!.y + pts[1]!.y) / 2 };
+  }
+  // Pick the midpoint of the longest interior segment (never an endpoint stub).
+  let bestIdx = 1;
+  let bestLen = -1;
+  for (let i = 1; i < pts.length - 2; i++) {
+    const len = Math.abs(pts[i + 1]!.x - pts[i]!.x) + Math.abs(pts[i + 1]!.y - pts[i]!.y);
+    if (len > bestLen) {
+      bestLen = len;
+      bestIdx = i;
+    }
+  }
+  return {
+    x: (pts[bestIdx]!.x + pts[bestIdx + 1]!.x) / 2,
+    y: (pts[bestIdx]!.y + pts[bestIdx + 1]!.y) / 2,
+  };
+}
+
+function detourHorizontal(start: Pt, end: Pt, sign: number, obs: Rect[]): Pt[] | null {
+  const x1 = start.x + sign * EDGE_STUB;
+  const x2 = end.x - sign * EDGE_STUB;
+  const candidates: Pt[][] = [];
+
+  // 1. Try shifting the single vertical mid leg to clear channels.
+  const midXs = new Set<number>([x1, x2]);
+  for (const r of obs) {
+    midXs.add(r.x - 1);
+    midXs.add(r.x + r.w + 1);
+  }
+  for (const mx of midXs) {
+    if (sign > 0 ? mx > start.x && mx < end.x : mx < start.x && mx > end.x) {
+      candidates.push([start, { x: mx, y: start.y }, { x: mx, y: end.y }, end]);
+    }
+  }
+
+  // 2. Try 6-point detours above or below blocking obstacles in the horizontal span.
+  const spanLo = Math.min(start.x, end.x);
+  const spanHi = Math.max(start.x, end.x);
+  const inSpan = obs.filter((r) => r.x + r.w > spanLo && r.x < spanHi);
+  if (inSpan.length > 0) {
+    const ys = new Set<number>();
+    let minTop = Infinity;
+    let maxBot = -Infinity;
+    for (const r of inSpan) {
+      ys.add(r.y - 1);
+      ys.add(r.y + r.h + 1);
+      if (r.y < minTop) minTop = r.y;
+      if (r.y + r.h > maxBot) maxBot = r.y + r.h;
+    }
+    ys.add(minTop - 1);
+    ys.add(maxBot + 1);
+    for (const dy of ys) {
+      candidates.push([
+        start,
+        { x: x1, y: start.y },
+        { x: x1, y: dy },
+        { x: x2, y: dy },
+        { x: x2, y: end.y },
+        end,
+      ]);
+    }
+  }
+
+  let best: Pt[] | null = null;
+  let bestLen = Infinity;
+  for (const c of candidates) {
+    if (!polyClear(c, obs)) continue;
+    const len = polyLength(c);
+    if (len < bestLen) {
+      bestLen = len;
+      best = c;
+    }
+  }
+  return best;
+}
+
+function detourVertical(start: Pt, end: Pt, sign: number, obs: Rect[]): Pt[] | null {
+  const y1 = start.y + sign * EDGE_STUB;
+  const y2 = end.y - sign * EDGE_STUB;
+  const candidates: Pt[][] = [];
+
+  const midYs = new Set<number>([y1, y2]);
+  for (const r of obs) {
+    midYs.add(r.y - 1);
+    midYs.add(r.y + r.h + 1);
+  }
+  for (const my of midYs) {
+    if (sign > 0 ? my > start.y && my < end.y : my < start.y && my > end.y) {
+      candidates.push([start, { x: start.x, y: my }, { x: end.x, y: my }, end]);
+    }
+  }
+
+  const spanLo = Math.min(start.y, end.y);
+  const spanHi = Math.max(start.y, end.y);
+  const inSpan = obs.filter((r) => r.y + r.h > spanLo && r.y < spanHi);
+  if (inSpan.length > 0) {
+    const xs = new Set<number>();
+    let minLeft = Infinity;
+    let maxRight = -Infinity;
+    for (const r of inSpan) {
+      xs.add(r.x - 1);
+      xs.add(r.x + r.w + 1);
+      if (r.x < minLeft) minLeft = r.x;
+      if (r.x + r.w > maxRight) maxRight = r.x + r.w;
+    }
+    xs.add(minLeft - 1);
+    xs.add(maxRight + 1);
+    for (const dx of xs) {
+      candidates.push([
+        start,
+        { x: start.x, y: y1 },
+        { x: dx, y: y1 },
+        { x: dx, y: y2 },
+        { x: end.x, y: y2 },
+        end,
+      ]);
+    }
+  }
+
+  let best: Pt[] | null = null;
+  let bestLen = Infinity;
+  for (const c of candidates) {
+    if (!polyClear(c, obs)) continue;
+    const len = polyLength(c);
+    if (len < bestLen) {
+      bestLen = len;
+      best = c;
+    }
+  }
+  return best;
+}
+
+/**
  * Route one edge from box `a` to box `b`.
  *
  * `lane` is 0 for a lone edge; a bidirectional pair passes -1 and +1 so the
  * two wires shift LANE_OFFSET to either side of the shared corridor instead
  * of overlapping into one line.
+ * `obstacles` (optional) are other node rects to route around.
  */
-export function routeEdge(a: Rect, b: Rect, lane = 0): EdgeRoute {
+export function routeEdge(a: Rect, b: Rect, lane = 0, obstacles: Rect[] = []): EdgeRoute {
   const dir = pickDir(a, b);
   const off = lane * LANE_OFFSET;
   const horizontal = dir === 'right' || dir === 'left';
+  const paddedObs = obstacles.length > 0 ? obstacles.map((r) => padRect(r, OBS_PAD)) : [];
 
   if (horizontal) {
     const sign = dir === 'right' ? 1 : -1;
@@ -196,27 +378,27 @@ export function routeEdge(a: Rect, b: Rect, lane = 0): EdgeRoute {
     if (sign * (endX - start.x) < 0) endX = start.x;
     const end: Pt = { x: endX, y: tip.y };
 
+    let points: Pt[];
     if (Math.abs(end.y - start.y) < 1) {
-      // Same row: a straight run, labelled at the centre of the clear gap.
-      const points = [start, end];
-      return {
-        d: roundedPath(points, EDGE_RADIUS),
-        tip,
-        dir,
-        label: { x: (start.x + tip.x) / 2, y: start.y },
-        points,
-      };
+      points = [start, end];
+    } else {
+      const mid = (start.x + end.x) / 2;
+      points = [start, { x: mid, y: start.y }, { x: mid, y: end.y }, end];
     }
 
-    // Vertical mid leg at the centre of the corridor: leave horizontally,
-    // run vertically, arrive horizontally.
-    const mid = (start.x + end.x) / 2;
-    const points = [start, { x: mid, y: start.y }, { x: mid, y: end.y }, end];
+    if (paddedObs.length > 0 && !polyClear(points, paddedObs)) {
+      const detour = detourHorizontal(start, end, sign, paddedObs);
+      if (detour) points = detour;
+    }
+
     return {
       d: roundedPath(points, EDGE_RADIUS),
       tip,
       dir,
-      label: { x: mid, y: (start.y + end.y) / 2 },
+      label:
+        points.length === 2
+          ? { x: (start.x + tip.x) / 2, y: start.y }
+          : labelOnPoly(points),
       points,
     };
   }
@@ -234,24 +416,27 @@ export function routeEdge(a: Rect, b: Rect, lane = 0): EdgeRoute {
   if (sign * (endY - start.y) < 0) endY = start.y;
   const end: Pt = { x: tip.x, y: endY };
 
+  let points: Pt[];
   if (Math.abs(end.x - start.x) < 1) {
-    const points = [start, end];
-    return {
-      d: roundedPath(points, EDGE_RADIUS),
-      tip,
-      dir,
-      label: { x: start.x, y: (start.y + tip.y) / 2 },
-      points,
-    };
+    points = [start, end];
+  } else {
+    const mid = (start.y + end.y) / 2;
+    points = [start, { x: start.x, y: mid }, { x: end.x, y: mid }, end];
   }
 
-  const mid = (start.y + end.y) / 2;
-  const points = [start, { x: start.x, y: mid }, { x: end.x, y: mid }, end];
+  if (paddedObs.length > 0 && !polyClear(points, paddedObs)) {
+    const detour = detourVertical(start, end, sign, paddedObs);
+    if (detour) points = detour;
+  }
+
   return {
     d: roundedPath(points, EDGE_RADIUS),
     tip,
     dir,
-    label: { x: (start.x + end.x) / 2, y: mid },
+    label:
+      points.length === 2
+        ? { x: start.x, y: (start.y + tip.y) / 2 }
+        : labelOnPoly(points),
     points,
   };
 }
