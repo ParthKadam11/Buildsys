@@ -4,11 +4,10 @@
  * few px apart (each picks its own corridor centre), which reads as a comb
  * of near-parallel lines crossing each other's corners.
  *
- * For each axis, interior legs (never the stubs on a card) that run within
- * TRACK of each other over an overlapping span form a corridor cluster:
- *   - legs into the same card, or out of the same card, MERGE into one
- *     trunk, so a fan-in or fan-out reads as a bus with branches;
- *   - unrelated groups are spread TRACK apart, keeping their order.
+ * For each axis, legs (end legs slide along their card side) that run
+ * within TRACK of each other over an overlapping span form a corridor
+ * cluster, and every leg in it is spread TRACK apart, keeping their order.
+ * Wires sharing a card do not merge: each keeps its own track.
  * A move that would enter a card or fold a corner back is undone.
  *
  * Pure and deterministic: same routes in, same routes out.
@@ -99,51 +98,66 @@ function nudgeAxis(wires: NudgeInput[], pts: Pt[][], cards: Rect[], vertical: bo
     }
   }
 
-  const members = new Map<number, number[]>();
-  for (const k of order) {
-    const root = cluster.find(k);
-    members.set(root, [...(members.get(root) ?? []), k]);
+  // Spread apart, n legs need (n - 1) * TRACK: a group also takes in every
+  // leg alongside it within that reach, or it would spread into them.
+  let members = new Map<number, number[]>();
+  for (let grow = 0; grow < 8; grow++) {
+    members = new Map();
+    for (const k of order) {
+      const root = cluster.find(k);
+      members.set(root, [...(members.get(root) ?? []), k]);
+    }
+    let joined = false;
+    for (const ks of members.values()) {
+      if (ks.length < 2) continue;
+      const centre = ks.reduce((s, k) => s + legs[k]!.pos, 0) / ks.length;
+      const reach = ((ks.length + 1) / 2) * TRACK;
+      for (let j = 0; j < legs.length; j++) {
+        if (cluster.find(j) === cluster.find(ks[0]!)) continue;
+        const o = legs[j]!;
+        if (Math.abs(o.pos - centre) >= reach) continue;
+        if (ks.some((k) => legs[k]!.wire !== o.wire && legs[k]!.lo < o.hi && o.lo < legs[k]!.hi)) {
+          cluster.join(ks[0]!, j);
+          joined = true;
+        }
+      }
+    }
+    if (!joined) break;
   }
+  /** Where a leg's wire comes from across the leg's axis, so spread legs do not cross. */
+  const approach = (k: number): number => {
+    const leg = legs[k]!;
+    const p = pts[leg.wire]!;
+    const q = leg.i > 0 ? p[leg.i - 1] : p[leg.i + 2];
+    return q ? (vertical ? q.x : q.y) : leg.pos;
+  };
 
   for (const ks of members.values()) {
     if (ks.length < 2) continue;
-    // Bundles: legs sharing a destination or a source travel as one trunk.
-    const bundle = new Groups(ks.length);
-    for (let x = 0; x < ks.length; x++) {
-      for (let y = x + 1; y < ks.length; y++) {
-        const p = wires[legs[ks[x]!]!.wire]!;
-        const q = wires[legs[ks[y]!]!.wire]!;
-        if (p.to === q.to || p.from === q.from) bundle.join(x, y);
-      }
-    }
-    const bundles = new Map<number, number[]>();
-    ks.forEach((k, x) => {
-      const root = bundle.find(x);
-      bundles.set(root, [...(bundles.get(root) ?? []), k]);
-    });
+    // Every wire keeps its own track, even wires sharing a card: merged
+    // into one trunk they could not be told apart.
     const mean = (list: number[]) => list.reduce((s, k) => s + legs[k]!.pos, 0) / list.length;
-    const sorted = [...bundles.values()].sort((p, q) => mean(p) - mean(q));
+    const sorted = [...ks].sort(
+      (p, q) => Math.round(legs[p]!.pos) - Math.round(legs[q]!.pos) || approach(p) - approach(q) || legs[p]!.wire - legs[q]!.wire,
+    );
     const centre = mean(ks);
     const placed: number[] = [];
-    // Greedy, in order: each bundle takes the nearest valid track to its
-    // ideal slot that stays TRACK clear of the bundles already placed. A
-    // bundle that cannot move as one (a member's card side or a card is in
-    // the way) is placed member by member instead.
-    const place = (list: number[], ideal: number): boolean => {
-      for (const d of OFFSETS) {
-        const c = Math.round(ideal + d);
-        if (placed.some((p) => Math.abs(p - c) < TRACK)) continue;
-        if (moveBundle(list, c)) {
-          placed.push(c);
-          return true;
+    // Greedy, in order: each leg takes the nearest valid track to its ideal
+    // slot that stays TRACK clear of the legs already placed.
+    // Where cards leave no room for a full TRACK, half of it still keeps
+    // the wires apart.
+    sorted.forEach((k, slot) => {
+      const ideal = centre + (slot - (sorted.length - 1) / 2) * TRACK;
+      for (const gap of [TRACK, TRACK / 2]) {
+        for (const d of OFFSETS) {
+          const c = Math.round(ideal + d);
+          if (placed.some((p) => Math.abs(p - c) < gap)) continue;
+          if (moveBundle([k], c)) {
+            placed.push(c);
+            return;
+          }
         }
       }
-      return false;
-    };
-    sorted.forEach((list, slot) => {
-      const ideal = centre + (slot - (sorted.length - 1) / 2) * TRACK;
-      if (place(list, ideal) || list.length === 1) return;
-      for (const k of list) place([k], ideal);
     });
   }
 
@@ -208,7 +222,7 @@ const OFFSETS = [0, ...Array.from({ length: 12 }, (_, n) => [(n + 1) * 4, -(n + 
 export function nudgeRoutes(wires: NudgeInput[], cards: Rect[]): Map<string, EdgeRoute> {
   const pts = wires.map((w) => w.route.points.map((p) => ({ ...p })));
   // Moving one axis can crowd the other: repeat until settled (bounded).
-  for (let pass = 0; pass < 3; pass++) {
+  for (let pass = 0; pass < 5; pass++) {
     const before = JSON.stringify(pts);
     nudgeAxis(wires, pts, cards, true);
     nudgeAxis(wires, pts, cards, false);

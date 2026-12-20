@@ -32,11 +32,12 @@ const wire = (id: string, from: string, to: string, points: Pt[], a = pinned, b 
 });
 
 describe("nudgeRoutes", () => {
-  it("merges wires into the same card into one trunk", () => {
+  it("gives wires into the same card their own tracks instead of merging them", () => {
     const z = (y: number, mid: number): Pt[] => [{ x: 0, y }, { x: mid, y }, { x: mid, y: 500 }, { x: 400, y: 500 }];
     const out = nudgeRoutes([wire("a", "s1", "t", z(0, 200)), wire("b", "s2", "t", z(100, 206)), wire("c", "s3", "t", z(200, 211))], []);
-    const xs = ["a", "b", "c"].map((id) => verticalXs(out.get(id)!.points)[0]);
-    expect(new Set(xs).size).toBe(1);
+    const xs = ["a", "b", "c"].map((id) => verticalXs(out.get(id)!.points)[0]!).sort((p, q) => p - q);
+    expect(xs[1]! - xs[0]!).toBeGreaterThanOrEqual(TRACK);
+    expect(xs[2]! - xs[1]!).toBeGreaterThanOrEqual(TRACK);
   });
 
   it("spreads unrelated wires sharing a corridor TRACK apart, in order", () => {
@@ -73,8 +74,7 @@ describe("nudgeRoutes", () => {
     const out = nudgeRoutes(wires, all);
     const xs = [...out.values()].flatMap((r) => verticalXs(r.points));
     for (let i = 0; i < xs.length; i++) for (let j = i + 1; j < xs.length; j++) {
-      const gap = Math.abs(xs[i]! - xs[j]!);
-      expect(gap === 0 || gap >= TRACK).toBe(true);
+      expect(Math.abs(xs[i]! - xs[j]!)).toBeGreaterThanOrEqual(TRACK);
     }
     for (const [id, r] of out) {
       const k = Number(id.slice(1));
@@ -84,7 +84,8 @@ describe("nudgeRoutes", () => {
     }
   });
 
-  it("leaves no near-parallel legs on either axis in random fan-ins, arrowheads on their wires", () => {
+  it("keeps every wire apart on either axis in random fan-ins, arrowheads on their wires", () => {
+    let tight = 0;
     let seed = 3;
     const rand = () => {
       seed = (seed * 1103515245 + 12345) & 0x7fffffff;
@@ -115,10 +116,12 @@ describe("nudgeRoutes", () => {
         const q = legs[j]!;
         if (p.v !== q.v || p.id === q.id || Math.min(p.hi, q.hi) - Math.max(p.lo, q.lo) <= 0) continue;
         const gap = Math.abs(p.pos - q.pos);
-        // Unresolved only where a card or a card side left no room to spread.
-        if (gap > 0 && gap < TRACK) expect.soft(gap, `layout ${t}`).toBeGreaterThanOrEqual(TRACK);
+        // Never merged; a full TRACK unless cards leave no room, then half.
+        expect(gap, `layout ${t}`).toBeGreaterThanOrEqual(TRACK / 2);
+        if (gap < TRACK) tight++;
       }
     }
+    expect(tight).toBeLessThanOrEqual(1);
   });
 
   it("never slides an end leg past its card's side", () => {
