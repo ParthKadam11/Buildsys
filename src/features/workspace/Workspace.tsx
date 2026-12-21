@@ -14,6 +14,7 @@ import {
 import type { BuildsysEdge, BuildsysNode, ComponentDefinition, WorkspaceDocument } from "../../lib/domain";
 import { componentCategories } from "../../lib/domain";
 import { componentRegistry, getComponentDefinition } from "../../lib/registry";
+import { getConnectionGuide, resolveConnectionNames } from "../../lib/component-connections";
 import { createBrowserWorkspaceStorage, type WorkspaceStorageAdapter } from "../../lib/storage";
 import { createBuildsysEdge, createNodeFromRegistry, duplicateSelectedNodes, isValidConnection } from "../../lib/workspace-actions";
 import { createExampleArchitecture } from "../../lib/example";
@@ -1745,6 +1746,8 @@ function Inspector(props: {
           </div>
         </div>
 
+        <TypicalConnectionsSection type={node.data.registryType} />
+
         <AccordionSection title="Learning" defaultOpen>
           <div className="learning-content">
             <div className="learning-group"><SurfaceLabel>What it is</SurfaceLabel><p>{definition.learning.what}</p></div>
@@ -1809,6 +1812,48 @@ function Inspector(props: {
         </div>
       </div>
     </aside>
+  );
+}
+
+function TypicalConnectionsSection({ type }: { type: string }) {
+  const guide = getConnectionGuide(type);
+  if (!guide) return null;
+  const from = resolveConnectionNames(guide.from);
+  const to = resolveConnectionNames(guide.to);
+  return (
+    <AccordionSection title="Typical connections" defaultOpen>
+      <div className="learning-content">
+        <div className="learning-group">
+          <p>{guide.hint}</p>
+        </div>
+        {from.length > 0 ? (
+          <div className="learning-group">
+            <SurfaceLabel>Usually receives from</SurfaceLabel>
+            <div className="connection-chips">
+              {from.map((item) => (
+                <span key={item.type} className="connection-chip">
+                  <ComponentGlyph type={item.type} size={13} />
+                  <span>{item.name}</span>
+                </span>
+              ))}
+            </div>
+          </div>
+        ) : null}
+        {to.length > 0 ? (
+          <div className="learning-group">
+            <SurfaceLabel>Usually connects to</SurfaceLabel>
+            <div className="connection-chips">
+              {to.map((item) => (
+                <span key={item.type} className="connection-chip">
+                  <ComponentGlyph type={item.type} size={13} />
+                  <span>{item.name}</span>
+                </span>
+              ))}
+            </div>
+          </div>
+        ) : null}
+      </div>
+    </AccordionSection>
   );
 }
 
