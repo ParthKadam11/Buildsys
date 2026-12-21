@@ -8,9 +8,17 @@ import { supportsReplicas } from "../../lib/sim/topology";
  * current value and the value to set, computed from the live snapshot.
  */
 
+export interface FixStep {
+  /** One field change or one action. */
+  readonly text: string;
+  /** Where the step's numbers come from. */
+  readonly detail?: string;
+}
+
 export interface ExactFix {
-  /** Ordered steps; each names one field change or one action. */
-  readonly steps: readonly string[];
+  /** Measured causes, worded as observations rather than actions. */
+  readonly findings: readonly string[];
+  readonly steps: readonly FixStep[];
   /** The part whose settings the first step changes. */
   readonly targetId: string;
 }
@@ -62,7 +70,8 @@ export function capacityFix(node: SimNode, s: NodeStats): ExactFix {
     const next = Math.max(current + 10, Math.ceil((arrival * 1.1) / 10) * 10);
     return {
       targetId: node.id,
-      steps: [`Select ${node.label} and set Allowed rate from ${current} to ${next} rps (it is offered ${formatRate(arrival)}).`],
+      findings: [],
+      steps: [{ text: `Select ${node.label} and set Allowed rate from ${current} to ${next} rps.`, detail: `It is offered ${formatRate(arrival)}.` }],
     };
   }
   const { instances, capacity } = slotsOf(node);
@@ -72,7 +81,7 @@ export function capacityFix(node: SimNode, s: NodeStats): ExactFix {
   // its own work time.
   const holdS = Math.max(ownS, taken > 0 && s.throughput > 0 ? taken / s.throughput : ownS);
   const needed = Math.max(1, Math.ceil((arrival * holdS) / TARGET_BUSY));
-  const why = `it is offered ${formatRate(arrival)} and each request holds a slot for about ${formatMs(holdS * 1000)}, so it needs about ${needed} slots to run near 70% busy`;
+  const why = `It is offered ${formatRate(arrival)} and each request holds a slot for about ${formatMs(holdS * 1000)}, so it needs about ${needed} slots to run near 70% busy.`;
 
   if (supportsReplicas(node.kind) && node.kind !== "replica") {
     let replicas = Math.max(instances + 1, Math.ceil(needed / capacity));
@@ -81,14 +90,15 @@ export function capacityFix(node: SimNode, s: NodeStats): ExactFix {
       replicas = MAX_REPLICAS;
       slots = Math.min(MAX_SLOTS, Math.ceil(needed / MAX_REPLICAS));
     }
-    const steps = [`Select ${node.label} and set Replicas from ${instances} to ${replicas} - ${why}.`];
-    if (slots !== capacity) steps.push(`Also set Slots per instance on ${node.label} from ${capacity} to ${slots}.`);
-    return { targetId: node.id, steps };
+    const steps: FixStep[] = [{ text: `Select ${node.label} and set Replicas from ${instances} to ${replicas}.`, detail: why }];
+    if (slots !== capacity) steps.push({ text: `Also set Slots per instance on ${node.label} from ${capacity} to ${slots}.` });
+    return { targetId: node.id, findings: [], steps };
   }
   const slots = Math.min(MAX_SLOTS, Math.max(capacity + 1, Math.ceil(needed / instances)));
   return {
     targetId: node.id,
-    steps: [`Select ${node.label} and set Slots per instance from ${capacity} to ${slots} - ${why}.`],
+    findings: [],
+    steps: [{ text: `Select ${node.label} and set Slots per instance from ${capacity} to ${slots}.`, detail: why }],
   };
 }
 
@@ -97,7 +107,8 @@ function timeoutFix(caller: SimNode, slow: SimNode, slowStats: NodeStats): Exact
   const next = Math.min(MAX_TIMEOUT_MS, Math.max(current + 50, Math.ceil((slowStats.p99 * 1.5) / 50) * 50));
   return {
     targetId: caller.id,
-    steps: [`Select ${caller.label} and set Timeout from ${current} ms to ${next} ms - ${slow.label} answers in ${formatMs(slowStats.p99)} at p99, so ${caller.label} gives up too early.`],
+    findings: [],
+    steps: [{ text: `Select ${caller.label} and set Timeout from ${current} ms to ${next} ms.`, detail: `${slow.label} answers in ${formatMs(slowStats.p99)} at p99, so ${caller.label} gives up too early.` }],
   };
 }
 
@@ -128,7 +139,7 @@ function causesFor(ctx: Ctx, node: SimNode, depth: number, seen: Set<string>): C
   if (!s || seen.has(node.id) || depth > MAX_DEPTH) return [];
   seen.add(node.id);
   if (ctx.faulted.has(node.id)) {
-    return [{ share: 1, fix: { targetId: node.id, steps: [`Press Heal faults - ${node.label} has an injected fault.`] } }];
+    return [{ share: 1, fix: { targetId: node.id, findings: [`${node.label} has an injected fault.`], steps: [{ text: "Press Heal faults." }] } }];
   }
 
   const arrival = Math.max(s.arrivalRate, 1e-9);
@@ -141,7 +152,7 @@ function causesFor(ctx: Ctx, node: SimNode, depth: number, seen: Set<string>): C
     const fix = capacityFix(node, s);
     causes.push({
       share: shedShare,
-      fix: { ...fix, steps: [`${node.label} turns away ${formatPct(shedShare)} of its requests because its line is full.`, ...fix.steps] },
+      fix: { ...fix, findings: [`${node.label} turns away ${formatPct(shedShare)} of its requests because its line is full.`, ...fix.findings] },
     });
   }
 
@@ -168,7 +179,7 @@ function causesFor(ctx: Ctx, node: SimNode, depth: number, seen: Set<string>): C
   if (own >= 0.01) {
     causes.push({
       share: own,
-      fix: { targetId: node.id, steps: [`Select ${node.label} and set Random errors from ${Math.round(own * 100)}% to 0%.`] },
+      fix: { targetId: node.id, findings: [], steps: [{ text: `Select ${node.label} and set Random errors from ${Math.round(own * 100)}% to 0%.` }] },
     });
   }
 
@@ -181,9 +192,13 @@ function causesFor(ctx: Ctx, node: SimNode, depth: number, seen: Set<string>): C
 function rootFix(ctx: Ctx, node: SimNode, depth: number, seen: Set<string>): ExactFix | null {
   const causes = causesFor(ctx, node, depth, seen);
   if (causes.length === 0) return null;
-  const steps: string[] = [];
-  for (const c of causes) for (const step of c.fix.steps) if (!steps.includes(step)) steps.push(step);
-  return { targetId: causes[0]!.fix.targetId, steps };
+  const findings: string[] = [];
+  const steps: FixStep[] = [];
+  for (const c of causes) {
+    for (const f of c.fix.findings) if (!findings.includes(f)) findings.push(f);
+    for (const step of c.fix.steps) if (!steps.some((s) => s.text === step.text)) steps.push(step);
+  }
+  return { targetId: causes[0]!.fix.targetId, findings, steps };
 }
 
 /**

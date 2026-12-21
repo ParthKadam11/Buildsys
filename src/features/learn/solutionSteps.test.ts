@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { Engine } from "../../vendor/sim/sim/engine";
 import { defaultConfig } from "../../vendor/sim/sim/presets";
 import type { NodeConfig, NodeKind, Topology } from "../../vendor/sim/sim/types";
-import { buildSolutions } from "./solutionSteps";
+import { buildSolutions, holdSteady, type SolutionsModel } from "./solutionSteps";
 
 function topo(nodes: Array<[string, NodeKind, Partial<NodeConfig>?]>, edges: Array<[string, string]> = []): Topology {
   return {
@@ -74,14 +74,14 @@ describe("buildSolutions", () => {
     const m = buildSolutions(t, engine.snapshot(), "running");
     expect(m.complete).toBe(false);
     expect(m.fixes[0]!.canHeal).toBe(true);
-    expect(m.fixes[0]!.steps[0]).toContain("Heal faults");
+    expect(m.fixes[0]!.steps[0]!.text).toContain("Heal faults");
   });
 });
 
 /** The first "from X to Y" number pair in the fix's steps. */
 function suggested(m: ReturnType<typeof buildSolutions>, field: string): { from: number; to: number } {
-  const step = m.fixes.flatMap((f) => f.steps).find((s) => s.includes(`set ${field} from`));
-  const match = step?.match(new RegExp(`set ${field} from (\\d+)\\D* to (\\d+)`));
+  const step = m.fixes.flatMap((f) => f.steps).find((s) => s.text.includes(`set ${field} from`));
+  const match = step?.text.match(new RegExp(`set ${field} from (\\d+)\\D* to (\\d+)`));
   if (!match) throw new Error(`no ${field} step in ${JSON.stringify(m.fixes)}`);
   return { from: Number(match[1]), to: Number(match[2]) };
 }
@@ -142,6 +142,37 @@ describe("exact fixes", () => {
     const t = topo([["Client", "client", { rps: 50 }], ["Server", "service", { capacity: 64, errorRate: 0.3 }]], [["Client", "Server"]]);
     const m = buildSolutions(t, snapshotAfter(t, 10_000), "running");
     expect(m.fixes).toHaveLength(1);
-    expect(m.fixes[0]!.steps[0]).toBe("Select Server and set Random errors from 30% to 0%.");
+    expect(m.fixes[0]!.steps[0]!.text).toBe("Select Server and set Random errors from 30% to 0%.");
+  });
+
+  it("titles a shared cause after the part to change, with the symptom and cause as reasons, not steps", () => {
+    const server: Partial<NodeConfig> = { capacity: 4, serviceMs: 50, queueLimit: 8, errorRate: 0 };
+    const t = topo([["Client", "client", { rps: 200 }], ["Server", "service", server]], [["Client", "Server"]]);
+    const fix = buildSolutions(t, snapshotAfter(t, 10_000), "running").fixes[0]!;
+    expect(fix.title).toBe("Server needs attention");
+    expect(fix.findings.some((f) => f.includes("turns away"))).toBe(true);
+    expect(fix.steps.every((s) => s.text.startsWith("Select") || s.text.startsWith("Also"))).toBe(true);
+  });
+});
+
+describe("holdSteady", () => {
+  const model = (replicas: number, from = 2): SolutionsModel => ({
+    checklist: [],
+    complete: false,
+    fixes: [{
+      key: "Server:errors", title: "Server needs attention", reason: "Server is failing 92% of requests.", findings: [],
+      steps: [{ text: `Select Server and set Replicas from ${from} to ${replicas}.` }],
+      targetId: "Server", canHeal: false, canPlay: false,
+    }],
+  });
+
+  it("keeps the shown card when a new sample only nudges its numbers", () => {
+    const shown = model(34);
+    expect(holdSteady(shown, model(35)).fixes[0]).toBe(shown.fixes[0]);
+  });
+
+  it("takes the new card when a number moves for real", () => {
+    expect(holdSteady(model(34), model(60)).fixes[0]!.steps[0]!.text).toContain("to 60");
+    expect(holdSteady(model(34, 2), model(34, 3)).fixes[0]!.steps[0]!.text).toContain("from 3");
   });
 });

@@ -38,7 +38,7 @@ import {
   AccordionSection, Button, DialogBackdrop, DialogClose, DialogDescription, DialogPopup,
   DialogPortal, DialogRoot, DialogTitle, IconButton, MenuItem, MenuPopup, MenuPortal, MenuPositioner,
   MenuRoot, MenuSeparator, MenuTrigger, NumberField, SegmentedControl, SelectField, SurfaceLabel,
-  TextField, ToolbarButton, TooltipPopup, TooltipPortal, TooltipPositioner, TooltipProvider,
+  Badge, TextField, ToolbarButton, TooltipPopup, TooltipPortal, TooltipPositioner, TooltipProvider,
   TooltipRoot, TooltipTrigger, TabsIndicator, TabsList, TabsPanel, TabsRoot, TabsTab,
 } from "../../components/ui/primitives";
 import { BrandMark } from "../../components/brand/BrandMark";
@@ -168,6 +168,11 @@ export default function Workspace() {
   const shellRef = useRef<HTMLDivElement | null>(null);
   const [saveNonce, setSaveNonce] = useState(0);
   const [bottomTab, setBottomTab] = useState("activity");
+  const bottomHeadRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // A narrow dock scrolls its tabs; a tab selected for the user must not land out of view.
+    bottomHeadRef.current?.querySelector('[role="tab"][aria-selected="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [bottomTab]);
   const [requestedRps, setSimRps] = useState(100);
   const [followLessonLoad, setFollowLessonLoad] = useState(false);
   const [loadDraft, setLoadDraft] = useState<string | null>(null);
@@ -1374,7 +1379,7 @@ export default function Workspace() {
           <section className="bottom-panel bottom-dock" aria-label="Workspace activity">
                   {panelHandle("dock", "panel-resize-embedded-h", "Resize activity panel", "horizontal")}
                   <TabsRoot className="bottom-tabs-root" value={bottomTab} onValueChange={(v) => setBottomTab(String(v))}>
-                    <div className="bottom-panel-head">
+                    <div className="bottom-panel-head" ref={bottomHeadRef}>
                       <TabsList aria-label="Workspace panels">
                         <TabsTab value="activity">Activity</TabsTab>
                         <TabsTab value="components">Components ({documentState.nodes.length})</TabsTab>
@@ -1851,10 +1856,10 @@ function TypicalConnectionsSection({ type }: { type: string }) {
             <SurfaceLabel>Usually receives from</SurfaceLabel>
             <div className="connection-chips">
               {from.map((item) => (
-                <span key={item.type} className="connection-chip">
-                  <ComponentGlyph type={item.type} size={13} />
-                  <span>{item.name}</span>
-                </span>
+                <Badge key={item.type}>
+                  <ComponentGlyph type={item.type} size={16} />
+                  {item.name}
+                </Badge>
               ))}
             </div>
           </div>
@@ -1864,10 +1869,10 @@ function TypicalConnectionsSection({ type }: { type: string }) {
             <SurfaceLabel>Usually connects to</SurfaceLabel>
             <div className="connection-chips">
               {to.map((item) => (
-                <span key={item.type} className="connection-chip">
-                  <ComponentGlyph type={item.type} size={13} />
-                  <span>{item.name}</span>
-                </span>
+                <Badge key={item.type}>
+                  <ComponentGlyph type={item.type} size={16} />
+                  {item.name}
+                </Badge>
               ))}
             </div>
           </div>

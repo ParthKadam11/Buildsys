@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { CheckCircle2, Circle, Play, Trash2 } from "lucide-react";
 import { useLiveFeed } from "../canvas/liveFeed";
 import { Button, SurfaceLabel } from "../../components/ui/primitives";
-import { buildSolutions, type LiveRunStatus } from "./solutionSteps";
+import { buildSolutions, holdSteady, type LiveRunStatus, type SolutionsModel } from "./solutionSteps";
 
 /** How often the live snapshot is re-read; faster makes the steps flicker. */
 const SAMPLE_MS = 1000;
@@ -29,8 +29,15 @@ export function SolutionsPanel({ status, onPlay, onHeal, onSelect, onDeleteWire 
     return () => window.clearInterval(id);
   }, []);
 
-  const model = useMemo(() => buildSolutions(topology, sampled, status), [topology, sampled, status]);
+  const fresh = useMemo(() => buildSolutions(topology, sampled, status), [topology, sampled, status]);
+  const [held, setHeld] = useState<{ fresh: SolutionsModel; topology: typeof topology; model: SolutionsModel }>(() => ({ fresh, topology, model: fresh }));
+  let model = held.model;
+  if (held.fresh !== fresh) {
+    model = holdSteady(held.topology === topology ? held.model : null, fresh);
+    setHeld({ fresh, topology, model });
+  }
   const nameOf = (id: string) => topology.nodes.find((n) => n.id === id)?.label ?? "component";
+  const actionable = model.fixes.some((f) => f.steps.length > 0 && !f.onPurpose && !f.key.startsWith("setup:"));
 
   return (
     <div className="sol-panel">
@@ -59,12 +66,17 @@ export function SolutionsPanel({ status, onPlay, onHeal, onSelect, onDeleteWire 
         {model.fixes.map((fix) => (
           <article key={fix.key} className="sol-fix" data-on-purpose={fix.onPurpose || undefined}>
             <h3>{fix.title}</h3>
-            <p>{fix.reason}</p>
-            <ol className="sol-steps">
-              {fix.steps.map((step, i) => (
-                <li key={i}>{step}</li>
-              ))}
-            </ol>
+            <p>{[fix.reason, ...fix.findings].filter(Boolean).join(" ")}</p>
+            {fix.steps.length > 0 ? (
+              <ol className="sol-steps">
+                {fix.steps.map((step) => (
+                  <li key={step.text}>
+                    <span>{step.text}</span>
+                    {step.detail ? <span className="sol-step-detail">{step.detail}</span> : null}
+                  </li>
+                ))}
+              </ol>
+            ) : null}
             {fix.canPlay || fix.canHeal || fix.targetId ? (
               <div className="sol-actions">
                 {fix.canPlay ? (
@@ -85,6 +97,7 @@ export function SolutionsPanel({ status, onPlay, onHeal, onSelect, onDeleteWire 
             ) : null}
           </article>
         ))}
+        {actionable ? <p className="sol-note">After each change, give traffic a few seconds to settle. This list updates by itself.</p> : null}
       </section>
     </div>
   );
