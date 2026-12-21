@@ -30,6 +30,7 @@ import { LATENCY_KINDS, carriedClientLoad, documentFromTopology, supportsReplica
 import { LessonLayer } from "../learn/LessonLayer";
 import { FindProblem } from "../learn/FindProblem";
 import { WhatHappenedPanel, WhatHappenedStatus } from "../learn/WhatHappened";
+import { SolutionsPanel } from "../learn/SolutionsPanel";
 import { useWhatHappened } from "../learn/useWhatHappened";
 import type { Finding } from "../../vendor/sim/learn/finding";
 import type { NodeKind } from "../../vendor/sim/sim/types";
@@ -564,7 +565,9 @@ export default function Workspace() {
   // "What happened" dock tab: loud lines surface the tab by themselves
   // (the dock equivalent of the panel opening), unless a lesson is running.
   const handleWhatHappenedAttention = useCallback(() => {
-    setBottomTab("what-happened");
+    // Solutions already lists the same problems with their fixes; the tab's
+    // unread dot still marks the new lines.
+    setBottomTab((tab) => (tab === "solutions" ? tab : "what-happened"));
     /* On a phone the folded pill shows the newest line instead. */
     if (window.innerWidth >= 600) setBottomCollapsed(false);
   }, []);
@@ -684,7 +687,7 @@ export default function Workspace() {
     }
   }, [faultFrom, faultNodeId, faultTo, faultType, simDuration, simRetries, simRps, simSeed, simTimeoutMs]);
 
-  const startLive = useCallback(() => {
+  const startLive = useCallback((opts?: { keepTab?: boolean }) => {
     if (liveStatus === "paused") {
       setLiveStatus("running");
       return;
@@ -696,7 +699,7 @@ export default function Workspace() {
        The view now stays exactly where the user left it. */
     setRunKey((k) => k + 1);
     setLiveStatus("running");
-    setBottomTab("simulation");
+    if (!opts?.keepTab) setBottomTab("simulation");
     /* A phone already shows the live numbers under the Load slider; opening
        the log there would cover half the canvas it is meant to watch. */
     if (window.innerWidth >= 600) setBottomCollapsed(false);
@@ -1382,6 +1385,7 @@ export default function Workspace() {
                           {whatHappened.unseen ? <span className="wh2-badge" data-level={whatHappened.level ?? undefined} aria-hidden="true" /> : null}
                           {whatHappened.unseen ? <span className="sr-only">, new lines</span> : null}
                         </TabsTab>
+                        <TabsTab value="solutions">Solutions</TabsTab>
                         <TabsIndicator />
                       </TabsList>
                       <span className="bottom-dock-info code-value" title={`${documentState.nodes.length} components · ${documentState.edges.length} connections${simMetrics ? ` · p95 ${Math.round(simMetrics.p95)}ms · ${((1 - simMetrics.errorRate) * 100).toFixed(1)}% ok` : ""}`}>{documentState.nodes.length} components · {documentState.edges.length} connections{simMetrics ? ` · p95 ${Math.round(simMetrics.p95)}ms · ${((1 - simMetrics.errorRate) * 100).toFixed(1)}% ok` : ""}</span>
@@ -1589,6 +1593,22 @@ export default function Workspace() {
                     </TabsPanel>
                     <TabsPanel value="what-happened" className="bottom-tab-panel">
                       <WhatHappenedPanel lines={whatHappened.lines} dropped={whatHappened.dropped} />
+                    </TabsPanel>
+                    <TabsPanel value="solutions" className="bottom-tab-panel">
+                      <SolutionsPanel
+                        status={liveStatus}
+                        onPlay={() => startLive({ keepTab: true })}
+                        onHeal={healLiveFaults}
+                        onSelect={(id) => handleSimSelection(new Set([id]))}
+                        onDeleteWire={(fromId, toId) => {
+                          const s = useWorkspaceStore.getState();
+                          const edge = s.document.edges.find((e) => e.source === fromId && e.target === toId);
+                          if (!edge) return;
+                          s.removeEdge(edge.id);
+                          s.addActivity({ kind: "edge-removed", message: "Connection removed." });
+                          notify({ title: "Connection removed", action: { label: "Undo", onClick: () => useWorkspaceStore.getState().undo() } });
+                        }}
+                      />
                     </TabsPanel>
                   </TabsRoot>
                 </section>

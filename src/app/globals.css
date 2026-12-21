@@ -1879,12 +1879,67 @@ kbd,
   padding: 0.25rem 0.5rem;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-control);
-  background: var(--color-raised);
+  background: var(--color-bg-raised);
   color: var(--color-text-primary);
   font-size: 0.75rem;
   line-height: 1.2;
 }
 .connection-chip svg { color: var(--color-text-secondary); flex-shrink: 0; }
+
+.sol-panel {
+  display: grid;
+  grid-template-columns: minmax(13rem, 17rem) minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: start;
+}
+.sol-checklist { display: grid; gap: var(--space-2); }
+.sol-checklist ol { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.sol-checklist li {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  color: var(--color-text-secondary);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+.sol-checklist li svg { flex-shrink: 0; margin-block-start: 0.0625rem; }
+.sol-checklist li[data-done] { color: var(--color-text-primary); }
+.sol-checklist li[data-done] svg { color: var(--color-success); }
+.sol-fixes { display: grid; gap: var(--space-2); min-width: 0; }
+.sol-fix {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  background: var(--color-bg-raised);
+}
+.sol-fix h3 { margin: 0; font-size: 0.8125rem; font-weight: 600; line-height: 1.45; }
+.sol-fix p { margin: 0; color: var(--color-text-secondary); font-size: 0.8125rem; line-height: 1.45; }
+.sol-steps {
+  display: grid;
+  gap: var(--space-1);
+  margin: var(--space-1) 0 0;
+  padding-inline-start: 1.125rem;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+.sol-steps li::marker { color: var(--color-text-secondary); font-variant-numeric: tabular-nums; }
+.sol-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-block-start: var(--space-2); }
+.sol-complete {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+}
+.sol-complete svg { flex-shrink: 0; color: var(--color-success); }
+.sol-complete p, .sol-waiting { margin: 0; font-size: 0.8125rem; line-height: 1.45; }
+.sol-waiting { color: var(--color-text-secondary); }
+@media (max-width: 720px) {
+  .sol-panel { grid-template-columns: minmax(0, 1fr); }
+}
 
 .inspector-danger { padding: var(--space-3); }
 
