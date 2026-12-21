@@ -18,8 +18,6 @@ services:
     restart: unless-stopped
     environment:
       NODE_ENV: production
-      # Pre-launch: /workspace redirects to /wishlist. Remove at launch.
-      BUILDSYS_PRELAUNCH: "1"
     # Loopback-only bind; raise the mem/cpu caps if batch simulations
     # queue up (the API is CPU-bound per request, stateless across replicas).
     ports:
@@ -51,9 +49,6 @@ services:
     environment:
       NODE_ENV: production
       MCP_HTTP_PORT: "3100"
-      # Pre-launch: MCP requires a bearer token (MCP_ACCESS_TOKEN in the VPS .env). Remove at launch.
-      MCP_PRELAUNCH: "1"
-      MCP_ACCESS_TOKEN: ${MCP_ACCESS_TOKEN:-}
     ports:
       - "127.0.0.1:${MCP_PORT:-3031}:3100"
     mem_limit: 384m

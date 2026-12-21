@@ -1,8 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 /**
- * Pre-launch gate: while BUILDSYS_PRELAUNCH=1 (set only in the production
- * compose file), the workspace redirects to the wishlist and the simulation
+ * Pre-launch gate: while BUILDSYS_PRELAUNCH=1 (unset everywhere since launch),
+ * the workspace redirects to the wishlist and the simulation
  * API it calls is closed. When not in pre-launch (e.g. staging/beta), the
  * wishlist route redirects to the workspace. Redirects are temporary so
  * browsers do not cache them across launch.

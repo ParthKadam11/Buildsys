@@ -134,8 +134,10 @@ git remote set-url origin git@github.com-archflow:ParthKadam11/Archflow.git
 
 ## Staging (pre-launch testing)
 
-Production redirects `/workspace` to `/wishlist` while
-`BUILDSYS_PRELAUNCH=1`. Staging is a separate stack without that gate,
+Production is open: the pre-launch gate (`BUILDSYS_PRELAUNCH=1`, and
+`MCP_PRELAUNCH=1` with a bearer token for MCP) was removed from
+`docker-compose.yml` at launch. The code paths remain and only apply when
+those variables are set. Staging is a separate stack without that gate,
 open to anyone with the link (no login), for testers. It shares nothing with production:
 own checkout folder, compose project (`buildsys-staging`), container,
 image and port (`3040`). Production auto-deploys only from `main`, so
