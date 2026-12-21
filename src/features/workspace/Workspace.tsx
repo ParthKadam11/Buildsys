@@ -1877,6 +1877,12 @@ function TypicalConnectionsSection({ type }: { type: string }) {
   );
 }
 
+/** Kinds whose behaviour computes its own service time, so the engine never reads serviceCv. */
+const OWN_TIMING_KINDS = new Set<NodeKind>([
+  "redactor", "inference", "embedding", "retriever", "reranker", "specdecode", "compress", "modelrouter",
+  "env", "agent", "rewardmodel", "menv", "venv", "selfplay", "rewardshaper",
+]);
+
 function ConfigFields({ schemaKey, config, onChange, kind }: { schemaKey: string; config: Record<string, unknown>; onChange: (key: string, value: unknown) => void; kind?: NodeKind }) {
   // Effective values: inspector cfg wins, then carried vendor config
   // (lesson-installed nodes have no cfg fields — without this the panel
@@ -1898,6 +1904,8 @@ function ConfigFields({ schemaKey, config, onChange, kind }: { schemaKey: string
       if (typeof v === "number") return v / 1000;
     }
     if (key === "cooldownSec" && typeof bs.openMs === "number") return bs.openMs / 1000;
+    if (key === "scaleStepSharePct" && typeof bs.scaleStepPct === "number") return bs.scaleStepPct * 100;
+    if (key === "hotKeyPct" && typeof bs.hotKeyFraction === "number") return bs.hotKeyFraction * 100;
     return fallback;
   };
   const str = (key: string, fallback: string) =>
@@ -1925,7 +1933,7 @@ function ConfigFields({ schemaKey, config, onChange, kind }: { schemaKey: string
   const capacityFields = (withCv: boolean) => (
     <>
       {numField("capacity", "Slots per instance", undefined, 1, 4096, fb("capacity", 8), "Requests one instance works on at once. Total slots = replicas × this.")}
-      {withCv ? numField("serviceCv", "Work variation", undefined, 0, 5, fb("serviceCv", 0.6), "0 is perfectly steady, 1 is very uneven.") : null}
+      {withCv && !(kind && OWN_TIMING_KINDS.has(kind)) ? numField("serviceCv", "Work variation", undefined, 0, 5, fb("serviceCv", 0.6), "0 is perfectly steady, 1 is very uneven.") : null}
     </>
   );
   const queueField = () => numField("queueLimit", "Most that can wait in line", undefined, 0, 20000, fb("queueLimit", 64));
@@ -1960,7 +1968,7 @@ function ConfigFields({ schemaKey, config, onChange, kind }: { schemaKey: string
       <div className="inspector-fields">
         <NumberField label="Hit rate" suffix="%" value={num("hitRatePct", Math.round(fb("hitRate", 0.8) * 100))} min={0} max={100} onChange={(e) => { const v = Number(e.currentTarget.value); if (Number.isFinite(v)) onChange("hitRatePct", Math.min(100, Math.max(0, Math.round(v)))); }} hint="Chance each request hits. With Keys held set, the hit rate is measured from traffic instead." />
         {numField("cacheKeys", "Keys held", "of 64", 0, 64, config.cacheKeys === undefined ? 0 : num("cacheKeys", 0), "0 = probabilistic hit rate above. Above 0 the cache remembers keys (LRU), so hot keys hit more.")}
-        {numField("cacheTtlSec", "Forget a key after", "s", 0, 86400, fb("cacheTtlMs", 0) / 1000, "Only with Keys held above 0. Every key expiring at once is a stampede.")}
+        {numField("cacheTtlSec", "Forget a key after", "s", 0, 60, fb("cacheTtlMs", 0) / 1000, "Only with Keys held above 0. Every key expiring at once is a stampede.")}
         {capacityFields(true)}
         {queueField()}
       </div>
@@ -1994,8 +2002,11 @@ function ConfigFields({ schemaKey, config, onChange, kind }: { schemaKey: string
           <>
             {numField("readFractionPct", "Reads", "% of traffic", 0, 100, Math.round(fb("readFraction", 0.9) * 100), "The rest are writes, which always go through the one primary.")}
             {numField("replicationLagMs", "Replication lag", "ms", 0, 5000, fb("replicationLagMs", 50), "0 is synchronous replicas.")}
+            <SelectField label="Read your own writes" value={boolOf("freshReads") === true || bs.freshReads === 1 ? "on" : "off"} options={[{ label: "On", value: "on" }, { label: "Off", value: "off" }]} onValueChange={(v) => onChange("freshReads", v === "on")} hint="On sends a read the replicas have not caught up on to the primary, using one of its write slots." />
             {capacityFields(true)}
             {queueField()}
+            {numField("flushEveryMs", "Write to disk after", "ms", 0, 60000, fb("flushEveryMs", 0), "0 saves each write to disk before answering. Above 0, a crash of the set loses writes from this window.")}
+            {errorField()}
           </>
         )}
       </div>
@@ -2013,6 +2024,7 @@ function ConfigFields({ schemaKey, config, onChange, kind }: { schemaKey: string
         {capacityFields(true)}
         {queueField()}
         {numField("lockMs", "Write lock wait", "ms", 0, 2000, fb("lockMs", 15), "Per concurrent writer, on top of service time. Instances do not fix lock contention.")}
+        {numField("flushEveryMs", "Write to disk after", "ms", 0, 60000, fb("flushEveryMs", 0), "0 saves each write to disk before answering. Above 0, a crash loses writes from this window.")}
         {errorField()}
       </div>
     );
@@ -2058,7 +2070,9 @@ function ConfigFields({ schemaKey, config, onChange, kind }: { schemaKey: string
         {numField("tokPerSecPerGpu", "Tokens/s/GPU", undefined, 1, 1e7, 20000, "Assumption - set from your trainer.")}
         {numField("pricePer1M", "Price", "$/1M tok", 0, 100, 0, "0 = unpriced. Historical fine-tune list $3–25/1M, closed to new users.")}
         {numField("checkpointEveryFrac", "Checkpoint every", "frac", 0.01, 1, 0.25, "0.25 emits 4 checkpoints per job.")}
-        {capacityFields(true)}
+        {numField("inferencePremiumPct", "Inference premium", "%", 0, 1000, 50, "Assumption. Shown on the card; it does not change the run.")}
+        {capacityFields(false)}
+        {queueField()}
       </div>
     );
   }
@@ -2068,7 +2082,8 @@ function ConfigFields({ schemaKey, config, onChange, kind }: { schemaKey: string
         {numField("reviewSec", "Review time", "s", 1, 3600, 120, "Assumption - no sourced human review time. Deterministic.")}
         {numField("escalateAfterSec", "Escalate after", "s", 0, 86400, 0, "0 = never. Counted from when the item was queued, so queue wait uses up the deadline.")}
         {numField("accuracyPct", "Accuracy", "%", 0, 100, 98, "Assumption. Display only.")}
-        {capacityFields(true)}
+        {capacityFields(false)}
+        {queueField()}
       </div>
     );
   }
@@ -2109,7 +2124,7 @@ function ConfigFields({ schemaKey, config, onChange, kind }: { schemaKey: string
       <div className="inspector-fields">
         {numField("indexSizeK", "Index size", "k vectors", 1, 100000, 1000, "Corpus size in thousands of vectors.")}
         {numField("recallTargetPct", "Recall target", "%", 50, 99, 90, "Clamped ≤0.99. Cost is hyperbolic in 1/(1−recall).")}
-        <SelectField label="Vector dims" value={String(num("vectorDims", 1536))} options={["384", "768", "1024", "1536", "3072"].map((v) => ({ label: v, value: v }))} onValueChange={(v) => onChange("vectorDims", Number(v))} />
+        <SelectField label="Vector dims" value={String(num("vectorDims", 1536))} options={["384", "768", "1024", "1536", "3072"].map((v) => ({ label: v, value: v }))} onValueChange={(v) => onChange("vectorDims", Number(v))} hint="Feeds the memory estimate below. No latency effect." />
         <SelectField label="Quantization" value={tier} options={[{ label: "float32 (1×)", value: "float32" }, { label: "scalar8 (4×)", value: "scalar8" }, { label: "binary (32×)", value: "binary" }]} onValueChange={(v) => onChange("quantizationTier", v)} hint="Display-only compression 1× / 4× / 32× (Qdrant vendor claims). No latency effect." />
         <p className="inspector-copy">Memory ≈ {memGb.toFixed(2)} GB. Below ~200,000 tokens of knowledge, in-prompt context + prompt caching usually beats building this at all. At small scale, pgvector in Postgres is the honest default.</p>
         {capacityFields(true)}
@@ -2148,6 +2163,7 @@ function ConfigFields({ schemaKey, config, onChange, kind }: { schemaKey: string
         {numField("gpuHourUsd", "GPU hour", "$", 0, 100, 0, "0 = unpriced. Snapshots live in learning, not as defaults.")}
         {numField("promptFetchMs", "Prompt fetch", "ms", 0, 5000, 39, "Measured Langfuse uncached fetch mean 39 ms / p99 69 ms.")}
         {numField("promptCacheTtlSec", "Prompt cache TTL", "s", 0, 3600, 60, "Langfuse vendor-stated default 60 s.")}
+        <TextField label="Prompt version" value={str("promptVersion", "@latest")} onChange={(e) => onChange("promptVersion", e.currentTarget.value)} hint="Changing it empties the prompt cache, so the next calls pay the prompt fetch." />
         {numField("prefixCacheHitPct", "Prefix cache hit", "%", 0, 100, 0, "Prefill term × (1 − hit). Provider-named list mechanics.")}
         {numField("cacheReadMultiplier", "Cache read ×", undefined, 0, 2, 0.1, "Anthropic list: cached read 0.1×.")}
         {numField("cacheWriteMultiplier", "Cache write ×", undefined, 0, 3, 1.25, "Anthropic list: 5-min write 1.25×.")}
@@ -2325,8 +2341,8 @@ function ConfigFields({ schemaKey, config, onChange, kind }: { schemaKey: string
       <div className="inspector-fields">
         {numField("policyMs", "Policy time", "ms", 0, 10000, 5, "Assumption - forward pass to pick an action.")}
         {numField("explorationPct", "Exploration", "%", 0, 100, 10, "Epsilon-greedy exploration share.")}
-        <SelectField label="Action space" value={str("actionSpace", "discrete")} options={[{ label: "Discrete", value: "discrete" }, { label: "Continuous", value: "continuous" }]} onValueChange={(v) => onChange("actionSpace", v)} />
-        {numField("actionsN", "Actions", undefined, 1, 1000, 6)}
+        <SelectField label="Action space" value={str("actionSpace", "discrete")} options={[{ label: "Discrete", value: "discrete" }, { label: "Continuous", value: "continuous" }]} onValueChange={(v) => onChange("actionSpace", v)} hint="Display only - policy time does not depend on it." />
+        {numField("actionsN", "Actions", undefined, 1, 1000, 6, "Display only - policy time does not depend on it.")}
         {capacityFields(true)}
         {queueField()}
       </div>
@@ -2359,7 +2375,7 @@ function ConfigFields({ schemaKey, config, onChange, kind }: { schemaKey: string
         {numField("batchSize", "Batch size", "samples", 1, 4096, 32)}
         {numField("tokensPerSample", "Tokens/sample", "tok", 1, 100000, 512)}
         {numField("epochsPerBatch", "Epochs/batch", undefined, 1, 32, 4, "PPO update epochs per minibatch.")}
-        {numField("tokPerSecPerGpu", "Throughput", "tok/s/GPU", 1, 1000000, 20000, "Assumption - measured per model/GPU.")}
+        {numField("tokPerSecPerGpu", "Throughput", "tok/s/GPU", 1, 1000000, 20000, "Display only - step time comes from the trainer's service time, not this rate.")}
         {numField("pricePer1M", "Train price", "$/1M", 0, 1000, 0, "0 = unpriced.")}
         {numField("checkpointEveryFrac", "Checkpoint every", "frac", 0.05, 1, 0.25)}
       </div>
@@ -2373,6 +2389,7 @@ function ConfigFields({ schemaKey, config, onChange, kind }: { schemaKey: string
         {numField("maxEpisodeSteps", "Max episode steps", undefined, 1, 100000, 500)}
         <SelectField label="Reward mode" value={str("rewardMode", "shared")} options={[{ label: "Shared", value: "shared" }, { label: "Competitive", value: "competitive" }, { label: "Independent", value: "independent" }]} onValueChange={(v) => onChange("rewardMode", v)} />
         <SelectField label="Step order" value={str("stepOrder", "simultaneous")} options={[{ label: "Simultaneous", value: "simultaneous" }, { label: "Round-robin", value: "roundRobin" }]} onValueChange={(v) => onChange("stepOrder", v)} />
+        <SelectField label="Reset policy" value={str("resetPolicy", "auto")} options={[{ label: "Auto", value: "auto" }, { label: "Reject", value: "reject" }]} onValueChange={(v) => onChange("resetPolicy", v)} hint="What happens to a step after its episode is done." />
         {capacityFields(true)}
         {queueField()}
       </div>
@@ -2490,6 +2507,197 @@ function ConfigFields({ schemaKey, config, onChange, kind }: { schemaKey: string
         <SelectField label="Trace rerank" value={boolOf("traceRerank") === false ? "off" : "on"} options={[{ label: "On", value: "on" }, { label: "Off", value: "off" }]} onValueChange={(v) => onChange("traceRerank", v === "on")} />
         <SelectField label="Trace generate" value={boolOf("traceGenerate") === false ? "off" : "on"} options={[{ label: "On", value: "on" }, { label: "Off", value: "off" }]} onValueChange={(v) => onChange("traceGenerate", v === "on")} />
         {numField("overheadMsPerStage", "Overhead per stage", "ms", 0, 1000, 1, "Assumption - no sourced overhead.")}
+      </div>
+    );
+  }
+  if (kind === "lb") {
+    return <div className="inspector-fields">{capacityFields(false)}{queueField()}</div>;
+  }
+  if (kind === "autoscaler") {
+    return (
+      <div className="inspector-fields">
+        {numField("targetUtilPct", "Target utilisation", "%", 1, 100, Math.round(fb("targetUtil", 0.7) * 100), "Adds instances above this, removes them below it.")}
+        {numField("minCapacity", "Fewest instances", undefined, 1, 100, fb("minCapacity", 1))}
+        {numField("maxCapacity", "Most instances", undefined, 1, 100, fb("maxCapacity", 12))}
+        {numField("warmupMs", "Boot time", "ms", 0, 120000, fb("warmupMs", 4000), "Before a new instance serves traffic. Removing instances is immediate.")}
+        {numField("cooldownMs", "Wait between decisions", "ms", 0, 120000, fb("cooldownMs", 3000), "Shorter than boot time makes the fleet hunt around the target.")}
+        {numField("scaleStepSharePct", "Step size", "% of fleet", 1, 100, Math.round(fb("scaleStepPct", 0.5) * 100), "Each step moves at least one instance.")}
+      </div>
+    );
+  }
+  if (kind === "region") {
+    return (
+      <div className="inspector-fields">
+        {numField("regions", "Regions", undefined, 1, 16, fb("regions", 2), "Its first outgoing wires are the regions, in the order they were wired.")}
+        {numField("activeRegion", "Serving region", undefined, 0, 15, fb("activeRegion", 0), "0 is the first wire. Failover moves it on by itself.")}
+        {numField("failoverMs", "Failover time", "ms", 0, 60000, fb("failoverMs", 5000), "Requests arriving during the switch fail.")}
+      </div>
+    );
+  }
+  if (kind === "shard") {
+    return (
+      <div className="inspector-fields">
+        {numField("shardCount", "Shards", undefined, 1, 256, fb("shardCount", 4), "A request goes to shard key mod shards.")}
+        {numField("shardCapacity", "Slots per shard", undefined, 1, 4096, fb("shardCapacity", 4), "A shard can only use its own slots, which is why one hot key melts one shard.")}
+        {numField("hotKeyPct", "Hot key share", "%", 0, 100, Math.round(fb("hotKeyFraction", 0) * 100), "Traffic forced onto shard 0 whatever its key.")}
+        {numField("serviceMs", "Work time", "ms", 0, 10000, fb("serviceMs", 25))}
+        {numField("serviceCv", "Work variation", undefined, 0, 5, fb("serviceCv", 0.6), "0 is perfectly steady, 1 is very uneven.")}
+        {queueField()}
+        {errorField()}
+      </div>
+    );
+  }
+  if (kind === "searchindex") {
+    return (
+      <div className="inspector-fields">
+        {numField("readFractionPct", "Searches", "% of traffic", 0, 100, Math.round(fb("readFraction", 0.9) * 100), "The rest are writes, which pay the indexing time.")}
+        {numField("serviceMs", "Search time", "ms", 0, 10000, fb("serviceMs", 8))}
+        {numField("indexMs", "Indexing time per write", "ms", 0, 10000, fb("indexMs", 60), "On top of search time.")}
+        {numField("indexLagMs", "Searchable after", "ms", 0, 60000, fb("indexLagMs", 1500), "A search inside this window sees the old index.")}
+        {capacityFields(true)}
+        {queueField()}
+        {errorField()}
+      </div>
+    );
+  }
+  if (kind === "timeseriesdb") {
+    return (
+      <div className="inspector-fields">
+        {numField("rangeQueryFractionPct", "Range queries", "% of traffic", 0, 100, Math.round(fb("rangeQueryFraction", 0.05) * 100), "The rest are appends.")}
+        {numField("serviceMs", "Append time", "ms", 0, 10000, fb("serviceMs", 1.5))}
+        {numField("rangeQueryMs", "Range query time", "ms", 0, 60000, fb("rangeQueryMs", 120), "On top of append time.")}
+        {capacityFields(true)}
+        {queueField()}
+        {errorField()}
+      </div>
+    );
+  }
+  if (kind === "graphdb") {
+    return (
+      <div className="inspector-fields">
+        {numField("traversalDepth", "Traversal depth", "hops", 1, 10, fb("traversalDepth", 2), "Each extra hop costs about 3× the one before.")}
+        {numField("serviceMs", "One-hop time", "ms", 0, 10000, fb("serviceMs", 6))}
+        {capacityFields(true)}
+        {queueField()}
+        {errorField()}
+      </div>
+    );
+  }
+  if (kind === "coldstorage") {
+    return (
+      <div className="inspector-fields">
+        {numField("capacity", "Concurrent restores", undefined, 1, 4096, fb("capacity", 24), "Restores beyond this are refused, not queued.")}
+        {numField("serviceMs", "Restore time", "ms", 0, 600000, fb("serviceMs", 2800), "Callers need a timeout longer than this.")}
+        {numField("serviceCv", "Work variation", undefined, 0, 5, fb("serviceCv", 0.3), "0 is perfectly steady, 1 is very uneven.")}
+        {errorField()}
+      </div>
+    );
+  }
+  if (kind === "pubsub") {
+    return (
+      <div className="inspector-fields">
+        {numField("serviceMs", "Publish ack time", "ms", 0, 500, fb("serviceMs", 0.5), "Every wire out of it is a subscriber that gets its own copy.")}
+        {errorField()}
+      </div>
+    );
+  }
+  if (kind === "websocket") {
+    return (
+      <div className="inspector-fields">
+        {numField("capacity", "Connections per instance", undefined, 1, 100000, fb("capacity", 400))}
+        {numField("connectionSec", "Connection lifetime", "s", 0, 86400, fb("connectionMs", 30000) / 1000, "Open connections settle at new connections per second × this.")}
+        {numField("serviceMs", "Handshake time", "ms", 0, 5000, fb("serviceMs", 5))}
+        {errorField()}
+      </div>
+    );
+  }
+  if (kind === "sidecar") {
+    return (
+      <div className="inspector-fields">
+        {numField("serviceMs", "Proxy time", "ms", 0, 1000, fb("serviceMs", 2), "Added to every request.")}
+        {numField("outlierAfter", "Eject after", "failures in a row", 1, 100, fb("outlierAfter", 5))}
+        {numField("openSec", "Ejected for", "s", 0, 3600, fb("openMs", 3000) / 1000, "Calls fail fast while ejected.")}
+        {capacityFields(false)}
+        {queueField()}
+        {timeoutFields()}
+      </div>
+    );
+  }
+  if (kind === "cron") {
+    return (
+      <div className="inspector-fields">
+        {numField("intervalSec", "Runs every", "s", 1, 86400, fb("intervalMs", 20000) / 1000)}
+        {numField("batchSize", "Requests per run", "per wire", 1, 100000, fb("batchSize", 50), "Sent all at once down every outgoing wire.")}
+      </div>
+    );
+  }
+  if (kind === "bulkhead") {
+    const mode = str("bulkheadMode", "reject");
+    return (
+      <div className="inspector-fields">
+        {numField("bulkheadMax", "Pool size", "calls at once", 1, 10000, fb("bulkheadMax", 8))}
+        <SelectField label="When full" value={mode} options={[{ label: "Refuse at once", value: "reject" }, { label: "Wait for a slot", value: "wait" }]} onValueChange={(v) => onChange("bulkheadMode", v)} />
+        {mode === "wait" ? (
+          <>
+            {numField("acquireQueueMax", "Most waiting", undefined, 0, 100000, fb("acquireQueueMax", 100), "Beyond this, new calls are refused.")}
+            {numField("acquireTimeoutMs", "Longest wait", "ms", 0, 600000, fb("acquireTimeoutMs", 1000))}
+          </>
+        ) : null}
+      </div>
+    );
+  }
+  if (kind === "retryqueue") {
+    return (
+      <div className="inspector-fields">
+        {numField("capacity", "Deliveries at once", undefined, 1, 4096, fb("capacity", 8))}
+        {numField("serviceMs", "Dispatch time", "ms", 0, 1000, fb("serviceMs", 3))}
+        {queueField()}
+        {numField("timeoutMs", "Delivery deadline", "ms", 0, 600000, fb("timeoutMs", 1000), "Per attempt. 0 means no deadline.")}
+        {numField("retries", "Redeliveries", "before dead letter", 0, 100, fb("retries", 2))}
+      </div>
+    );
+  }
+  if (kind === "transcoder") {
+    return (
+      <div className="inspector-fields">
+        {numField("serviceMs", "Time per job", "ms", 0, 600000, fb("serviceMs", 1200))}
+        {numField("renditions", "Renditions per job", "per wire", 1, 20, fb("renditions", 3), "Storage behind it sees this many writes per finished job.")}
+        {capacityFields(true)}
+        {queueField()}
+        {errorField()}
+      </div>
+    );
+  }
+  if (kind === "edgecompute") {
+    return (
+      <div className="inspector-fields">
+        {numField("edgeSharePct", "Answered at the edge", "%", 0, 100, Math.round(fb("edgeShare", 0.3) * 100), "The rest pass through to the origin.")}
+        {numField("cpuMsCap", "CPU budget", "ms", 0, 1000, fb("cpuMsCap", 2), "Runs past this are passed to the origin. 0 means no budget.")}
+        {numField("serviceMs", "Work time", "ms", 0, 1000, fb("serviceMs", 1))}
+        {capacityFields(true)}
+        {queueField()}
+        {errorField()}
+      </div>
+    );
+  }
+  if (kind === "writebehind") {
+    return (
+      <div className="inspector-fields">
+        {numField("capacity", "Dirty writes held", undefined, 1, 100000, fb("capacity", 256), "Every one of them is lost if this node crashes.")}
+        {numField("flushDelayMs", "Flush after", "ms", 0, 60000, fb("flushDelayMs", 200), "0 flushes immediately.")}
+        {numField("serviceMs", "Write ack time", "ms", 0, 1000, fb("serviceMs", 1))}
+        {queueField()}
+        {errorField()}
+      </div>
+    );
+  }
+  if (kind === "loadshedder") {
+    return (
+      <div className="inspector-fields">
+        <NumberField label="Allowed rate" suffix="rps" value={num("rateLimitRps", fb("rateLimitRps", 300))} min={1} max={1000000} onChange={(e) => { const v = Number(e.currentTarget.value); if (Number.isFinite(v)) onChange("rateLimitRps", Math.round(v)); }} />
+        {numField("burst", "Burst allowance", undefined, 1, 100000, fb("burst", 300))}
+        {numField("lowPrioritySharePct", "Low-priority traffic", "%", 0, 100, Math.round(fb("lowPriorityShare", 0.3) * 100), "Dropped first under load.")}
+        {numField("priorityReservePct", "Reserved for high priority", "% of bucket", 0, 100, Math.round(fb("priorityReserve", 0.3) * 100))}
       </div>
     );
   }

@@ -168,6 +168,66 @@ export const LATENCY_KINDS = new Set<NodeKind>([
   "cache", "objectstore", "cdn",
 ]);
 
+/**
+ * Inspector fields that land on one vendor knob each: [inspector key, vendor
+ * key, unit factor, round to integer]. A factor of 0.01 is a percent field
+ * stored as a 0..1 fraction; 1000 is a seconds field stored in ms.
+ */
+type Knob = readonly [ui: string, vendor: keyof NodeConfig, scale: number, integer: boolean];
+const KIND_KNOBS: Partial<Record<NodeKind, readonly Knob[]>> = {
+  autoscaler: [
+    ["targetUtilPct", "targetUtil", 0.01, false],
+    ["minCapacity", "minCapacity", 1, true],
+    ["maxCapacity", "maxCapacity", 1, true],
+    ["warmupMs", "warmupMs", 1, true],
+    ["cooldownMs", "cooldownMs", 1, true],
+    ["scaleStepSharePct", "scaleStepPct", 0.01, false],
+  ],
+  region: [
+    ["regions", "regions", 1, true],
+    ["activeRegion", "activeRegion", 1, true],
+    ["failoverMs", "failoverMs", 1, true],
+  ],
+  shard: [["shardCapacity", "shardCapacity", 1, true]],
+  searchindex: [
+    ["indexMs", "indexMs", 1, false],
+    ["indexLagMs", "indexLagMs", 1, true],
+  ],
+  timeseriesdb: [
+    ["rangeQueryFractionPct", "rangeQueryFraction", 0.01, false],
+    ["rangeQueryMs", "rangeQueryMs", 1, false],
+  ],
+  graphdb: [["traversalDepth", "traversalDepth", 1, true]],
+  websocket: [["connectionSec", "connectionMs", 1000, true]],
+  sidecar: [
+    ["outlierAfter", "outlierAfter", 1, true],
+    ["openSec", "openMs", 1000, true],
+  ],
+  cron: [
+    ["intervalSec", "intervalMs", 1000, true],
+    ["batchSize", "batchSize", 1, true],
+  ],
+  bulkhead: [
+    ["bulkheadMax", "bulkheadMax", 1, true],
+    ["acquireQueueMax", "acquireQueueMax", 1, true],
+    ["acquireTimeoutMs", "acquireTimeoutMs", 1, true],
+  ],
+  transcoder: [["renditions", "renditions", 1, true]],
+  edgecompute: [
+    ["edgeSharePct", "edgeShare", 0.01, false],
+    ["cpuMsCap", "cpuMsCap", 1, false],
+  ],
+  writebehind: [["flushDelayMs", "flushDelayMs", 1, true]],
+  loadshedder: [
+    ["rateLimitRps", "rateLimitRps", 1, false],
+    ["burst", "burst", 1, true],
+    ["lowPrioritySharePct", "lowPriorityShare", 0.01, false],
+    ["priorityReservePct", "priorityReserve", 0.01, false],
+  ],
+  db: [["flushEveryMs", "flushEveryMs", 1, true]],
+  replica: [["flushEveryMs", "flushEveryMs", 1, true]],
+};
+
 const TRAFFIC_PATTERNS = new Set(["steady", "ramp", "spike", "diurnal", "bursty", "herd"]);
 
 function faultEvents(faults: SimFault[]): FaultEvent[] {
@@ -286,6 +346,15 @@ export function buildTopology(document: WorkspaceDocument, options: TopologyOpti
     if (num(cfg.keySkew) !== undefined) config.keySkew = Math.min(2, Math.max(0, num(cfg.keySkew)!));
     if (num(cfg.herdSize) !== undefined) config.herdSize = Math.max(0, Math.round(num(cfg.herdSize)!));
     if (num(cfg.herdSpreadMs) !== undefined) config.herdSpreadMs = Math.max(0, Math.round(num(cfg.herdSpreadMs)!));
+    for (const [ui, vendor, scale, integer] of KIND_KNOBS[kind] ?? []) {
+      const v = num(cfg[ui]);
+      if (v === undefined) continue;
+      const scaled = Math.max(0, scale === 0.01 ? v / 100 : v * scale);
+      (config as unknown as Record<string, number>)[vendor] = scale === 0.01 ? clamp01(scaled) : integer ? Math.round(scaled) : scaled;
+    }
+    if (kind === "bulkhead" && (cfg.bulkheadMode === "reject" || cfg.bulkheadMode === "wait")) config.bulkheadMode = cfg.bulkheadMode;
+    if (kind === "replica" && typeof cfg.freshReads === "boolean") config.freshReads = cfg.freshReads ? 1 : 0;
+    if (kind === "menv" && (cfg.resetPolicy === "auto" || cfg.resetPolicy === "reject")) config.resetPolicy = cfg.resetPolicy;
 
     if (node.data.resources.latencyMs > 0 && LATENCY_KINDS.has(kind)) {
       config.serviceMs = node.data.resources.latencyMs;
@@ -360,6 +429,7 @@ export function buildTopology(document: WorkspaceDocument, options: TopologyOpti
       if (typeof cfg.tokPerSecPerGpu === "number") config.tokPerSecPerGpu = cfg.tokPerSecPerGpu;
       if (typeof cfg.pricePer1M === "number") config.pricePer1M = cfg.pricePer1M;
       if (typeof cfg.checkpointEveryFrac === "number") config.checkpointEveryFrac = cfg.checkpointEveryFrac;
+      if (typeof cfg.inferencePremiumPct === "number" && cfg.inferencePremiumPct >= 0) config.inferencePremiumPct = cfg.inferencePremiumPct;
       const tokens = config.trainingTokens ?? 10_000_000;
       const epochs = config.epochs ?? 3;
       const rate = Math.max(1, config.tokPerSecPerGpu ?? 20000);
