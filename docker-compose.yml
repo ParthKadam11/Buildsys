@@ -49,6 +49,9 @@ services:
     environment:
       NODE_ENV: production
       MCP_HTTP_PORT: "3100"
+      # Public links returned by create_design (openUrl/downloadUrl).
+      MCP_PUBLIC_URL: https://mcp.buildsys.xyz
+      BUILDSYS_APP_URL: https://buildsys.xyz
     ports:
       - "127.0.0.1:${MCP_PORT:-3031}:3100"
     mem_limit: 384m

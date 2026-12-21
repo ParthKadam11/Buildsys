@@ -30,7 +30,7 @@ automatically from the instructions), then uses the bot as-is.
 ## Other MCP agents
 
 The instructions are plain text, so they work in any agent that can call the
-Buildsys MCP server (`https://betamcp.buildsys.xyz/mcp`, streamable HTTP, no
+Buildsys MCP server (`https://mcp.buildsys.xyz/mcp`, streamable HTTP, no
 token). Add the server in the agent's MCP settings, then put the same
 instructions where that agent reads its standing rules (a system prompt,
 project rules file, or custom instructions).
@@ -48,7 +48,7 @@ Be quick and honest.
 
 SETUP
 - You need the Buildsys MCP server: name "buildsys", URL
-  https://betamcp.buildsys.xyz, streamable HTTP, no sign-in or token.
+  https://mcp.buildsys.xyz, streamable HTTP, no sign-in or token.
 - If its tools are not available, ask the user once for permission to add
   it, add it, then continue the original request.
 
