@@ -162,7 +162,7 @@ export default function Workspace() {
   const [libraryCollapsed, setLibraryCollapsed] = useState(false);
   const [inspectorCollapsed, setInspectorCollapsed] = useState(false);
   const inspectorHidden = inspectorCollapsed || nothingSelected;
-  const [bottomCollapsed, setBottomCollapsed] = useState(false);
+  const [bottomCollapsed, setBottomCollapsed] = useState(true);
   const [panelSizes, setPanelSizes] = useState<Record<PanelKind, number>>({ ...PANEL_DEFAULTS });
   const theme = useSyncExternalStore(subscribeTheme, getThemeSnapshot, getServerThemeSnapshot);
   const shellRef = useRef<HTMLDivElement | null>(null);
@@ -1770,10 +1770,9 @@ function Inspector(props: {
             <p>{definition.category} · {definition.name}</p>
           </div>
         </div>
+        <p className="inspector-description">{node.data.description || definition.description}</p>
 
-        <TypicalConnectionsSection type={node.data.registryType} />
-
-        <AccordionSection title="Learning" defaultOpen>
+        <AccordionSection title="Learning">
           <div className="learning-content">
             <div className="learning-group"><SurfaceLabel>What it is</SurfaceLabel><p>{definition.learning.what}</p></div>
             <div className="learning-group"><SurfaceLabel>Why use it</SurfaceLabel><p>{definition.learning.why}</p></div>
@@ -1787,7 +1786,21 @@ function Inspector(props: {
           </div>
         </AccordionSection>
 
-        <AccordionSection title="Identity" defaultOpen>
+        <TypicalConnectionsSection type={node.data.registryType} />
+
+        <AccordionSection title="Configuration">
+          <ConfigFields schemaKey={definition.configSchema} config={node.data.config} onChange={setConfig} kind={theirKindFor(node.data.registryType)} />
+        </AccordionSection>
+
+        <AccordionSection title="Resources">
+          <div className="inspector-fields">
+            <TextField label="Capacity note" hint="Display note only - simulation concurrency is set in Configuration above." value={node.data.resources.capacity} placeholder="e.g. 4k requests per second" onChange={(e) => setResource("capacity", e.currentTarget.value)} />
+            <NumberField label="Typical latency" suffix="ms" value={node.data.resources.latencyMs} min={0} max={100000} disabled={!(theirKindFor(node.data.registryType) && LATENCY_KINDS.has(theirKindFor(node.data.registryType)!))} hint={theirKindFor(node.data.registryType) && LATENCY_KINDS.has(theirKindFor(node.data.registryType)!) ? undefined : "Not used by this component - its timing comes from Configuration above."} onChange={(e) => { const v = Number(e.currentTarget.value); if (Number.isFinite(v)) setResource("latencyMs", Math.round(v)); }} />
+            <NumberField label="Replicas" value={node.data.resources.replicas} min={1} max={100} disabled={!(theirKindFor(node.data.registryType) && supportsReplicas(theirKindFor(node.data.registryType)!))} hint={theirKindFor(node.data.registryType) && supportsReplicas(theirKindFor(node.data.registryType)!) ? undefined : "Not used by this component - it does not scale by replicas."} onChange={(e) => { const v = Number(e.currentTarget.value); if (Number.isFinite(v)) setResource("replicas", Math.max(1, Math.round(v))); }} />
+          </div>
+        </AccordionSection>
+
+        <AccordionSection title="Identity">
           <div className="inspector-fields">
             <TextField
               label="Name"
@@ -1800,22 +1813,6 @@ function Inspector(props: {
               <span>Type</span>
               <span className="identity-type-value">{definition.name}</span>
             </div>
-          </div>
-        </AccordionSection>
-
-        <AccordionSection title="Description" defaultOpen>
-          <p className="inspector-copy">{node.data.description || definition.description}</p>
-        </AccordionSection>
-
-        <AccordionSection title="Configuration" defaultOpen>
-          <ConfigFields schemaKey={definition.configSchema} config={node.data.config} onChange={setConfig} kind={theirKindFor(node.data.registryType)} />
-        </AccordionSection>
-
-        <AccordionSection title="Resources">
-          <div className="inspector-fields">
-            <TextField label="Capacity note" hint="Display note only - simulation concurrency is set in Configuration above." value={node.data.resources.capacity} placeholder="e.g. 4k requests per second" onChange={(e) => setResource("capacity", e.currentTarget.value)} />
-            <NumberField label="Typical latency" suffix="ms" value={node.data.resources.latencyMs} min={0} max={100000} disabled={!(theirKindFor(node.data.registryType) && LATENCY_KINDS.has(theirKindFor(node.data.registryType)!))} hint={theirKindFor(node.data.registryType) && LATENCY_KINDS.has(theirKindFor(node.data.registryType)!) ? undefined : "Not used by this component - its timing comes from Configuration above."} onChange={(e) => { const v = Number(e.currentTarget.value); if (Number.isFinite(v)) setResource("latencyMs", Math.round(v)); }} />
-            <NumberField label="Replicas" value={node.data.resources.replicas} min={1} max={100} disabled={!(theirKindFor(node.data.registryType) && supportsReplicas(theirKindFor(node.data.registryType)!))} hint={theirKindFor(node.data.registryType) && supportsReplicas(theirKindFor(node.data.registryType)!) ? undefined : "Not used by this component - it does not scale by replicas."} onChange={(e) => { const v = Number(e.currentTarget.value); if (Number.isFinite(v)) setResource("replicas", Math.max(1, Math.round(v))); }} />
           </div>
         </AccordionSection>
 
@@ -1846,7 +1843,7 @@ function TypicalConnectionsSection({ type }: { type: string }) {
   const from = resolveConnectionNames(guide.from);
   const to = resolveConnectionNames(guide.to);
   return (
-    <AccordionSection title="Typical connections" defaultOpen>
+    <AccordionSection title="Typical connections">
       <div className="learning-content">
         <div className="learning-group">
           <p>{guide.hint}</p>
