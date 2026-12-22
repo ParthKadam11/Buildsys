@@ -230,11 +230,71 @@ export default function Workspace() {
   const [liveSpeed, setLiveSpeed] = useState(1);
   const [canvasResetKey, setCanvasResetKey] = useState(0);
 
+  const importedUrlRef = useRef<string | null>(null);
+
+  const loadSharedDesignUrl = useCallback(async (raw: string, signal?: AbortSignal) => {
+    let url: URL;
+    try {
+      url = new URL(raw);
+    } catch {
+      notify({ title: "Could not open the shared design", description: "The link is not a valid URL.", tone: "error" });
+      return;
+    }
+    const host = url.hostname;
+    const trusted = host === "buildsys.xyz" || host.endsWith(".buildsys.xyz") || host === "localhost" || host === "127.0.0.1";
+    if (!trusted || (url.protocol !== "https:" && url.protocol !== "http:")) {
+      notify({ title: "Could not open the shared design", description: `Designs can only be opened from Buildsys links, not ${host}.`, tone: "error" });
+      return;
+    }
+    try {
+      const res = await fetch(url, { headers: { accept: "application/json" }, cache: "no-store", signal });
+      if (!res.ok) throw new Error(res.status === 404 ? "The design has expired. Ask the assistant to create it again." : `The server answered ${res.status}.`);
+      const text = await res.text();
+      if (signal?.aborted) return;
+      const result = parseWorkspaceImport(text);
+      if (!result.ok) {
+        notify({ title: "Could not open the shared link", description: result.message, tone: "error" });
+        return;
+      }
+      const s = useWorkspaceStore.getState();
+      s.replaceDocument({ ...result.document, nodes: spreadOverlappingCards(result.document.nodes) });
+      setSelectedIds([]);
+      setSelectedEdgeIds([]);
+      setFitSignal((n) => n + 1);
+      s.setSaveStatus("idle");
+      s.addActivity({ kind: "loaded", message: `Opened "${result.document.name}" from the shared link.` });
+      notify({
+        title: `Opened ${result.document.name}`,
+        description: `${result.document.nodes.length} components, ${result.document.edges.length} connections.`,
+        tone: "success",
+      });
+    } catch (err: unknown) {
+      if (signal?.aborted) return;
+      notify({ title: "Could not open the shared design", description: err instanceof Error ? err.message : String(err), tone: "error" });
+    }
+  }, []);
+
   /* ---------- persistence ---------- */
   useEffect(() => {
     let cancelled = false;
+    const controller = new AbortController();
     const storage = createBrowserWorkspaceStorage();
     storageRef.current = storage;
+    const importParam = new URLSearchParams(window.location.search).get("import");
+    if (importParam) {
+      importedUrlRef.current = importParam;
+      useWorkspaceStore.getState().setSaveStatus("loading");
+      void Promise.resolve()
+        .then(() => loadSharedDesignUrl(importParam, controller.signal))
+        .finally(() => {
+          if (cancelled) return;
+          useWorkspaceStore.getState().setHydrated(true);
+        });
+      return () => {
+        cancelled = true;
+        controller.abort();
+      };
+    }
     useWorkspaceStore.getState().setSaveStatus("loading");
     void storage.load().then((result) => {
       if (cancelled) return;
@@ -254,10 +314,13 @@ export default function Workspace() {
       useWorkspaceStore.getState().setHydrated(true);
     });
     return () => { cancelled = true; };
-  }, []);
+  }, [loadSharedDesignUrl]);
 
   useEffect(() => {
     if (!hydrated) return;
+    // Shared `?import=` tabs stay isolated from localStorage so opening a
+    // canvas link never overwrites the user's saved workspace or other tabs.
+    if (new URLSearchParams(window.location.search).has("import")) return;
     const handle = window.setTimeout(() => {
       const storage = storageRef.current;
       if (!storage) return;
@@ -874,41 +937,17 @@ export default function Workspace() {
 
   const isFileDrag = (e: DragEvent<HTMLElement>) => e.dataTransfer.types.includes("Files");
 
-  /* `/workspace?import=<url>` opens a design an MCP host shared as a link.
-     Only Buildsys and local hosts: the link arrives from chat. */
-  const linkImported = useRef(false);
+  /* Handle browser back/forward between shared `?import=` links in the same tab. */
   useEffect(() => {
-    if (!hydrated || linkImported.current) return;
-    const params = new URLSearchParams(window.location.search);
-    const raw = params.get("import");
-    if (!raw) return;
-    linkImported.current = true;
-    params.delete("import");
-    const rest = params.toString();
-    window.history.replaceState(null, "", `${window.location.pathname}${rest ? `?${rest}` : ""}${window.location.hash}`);
-    let url: URL;
-    try {
-      url = new URL(raw);
-    } catch {
-      notify({ title: "Could not open the shared design", description: "The link is not a valid URL.", tone: "error" });
-      return;
-    }
-    const host = url.hostname;
-    const trusted = host === "buildsys.xyz" || host.endsWith(".buildsys.xyz") || host === "localhost" || host === "127.0.0.1";
-    if (!trusted || (url.protocol !== "https:" && url.protocol !== "http:")) {
-      notify({ title: "Could not open the shared design", description: `Designs can only be opened from Buildsys links, not ${host}.`, tone: "error" });
-      return;
-    }
-    fetch(url, { headers: { accept: "application/json" } })
-      .then((res) => {
-        if (!res.ok) throw new Error(res.status === 404 ? "The design has expired. Ask the assistant to create it again." : `The server answered ${res.status}.`);
-        return res.text();
-      })
-      .then((text) => importDesign(text, "the shared link"))
-      .catch((err: unknown) => {
-        notify({ title: "Could not open the shared design", description: err instanceof Error ? err.message : String(err), tone: "error" });
-      });
-  }, [hydrated, importDesign]);
+    const onPopState = () => {
+      const raw = new URLSearchParams(window.location.search).get("import");
+      if (!raw || raw === importedUrlRef.current) return;
+      importedUrlRef.current = raw;
+      void loadSharedDesignUrl(raw);
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, [loadSharedDesignUrl]);
 
   useEffect(() => {
     const onPaste = (e: ClipboardEvent) => {
