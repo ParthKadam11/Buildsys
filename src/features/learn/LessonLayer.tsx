@@ -16,6 +16,7 @@ import { LearnCard } from "../../vendor/sim/learn/interview/LearnCard";
 import { LearnPicker } from "../../vendor/sim/learn/interview/LearnPicker";
 import { useLearn, type LearnHost } from "../../vendor/sim/learn/interview/useLearn";
 import { useLiveFeed } from "../canvas/liveFeed";
+import { track } from "../../lib/analytics";
 
 export interface LessonLayerProps {
   host: LearnHost;
@@ -81,6 +82,7 @@ export function LessonLayer({ host, pickerSignal, onActiveChange, alone, heightH
         onOpenQuestion={(id) => {
           setPickerOpen(false);
           learn.start(id);
+          track("lesson-started", { lesson: id });
         }}
       />
     </>

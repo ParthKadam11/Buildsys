@@ -6,6 +6,7 @@ import "./globals.css";
 import { BuildsysToaster } from "../components/ui/toasts";
 import { AgentationDev } from "../components/ui/agentation-dev";
 import { OG_IMAGE } from "../lib/seo";
+import { UMAMI_DOMAINS, UMAMI_SCRIPT_URL, UMAMI_WEBSITE_ID } from "../lib/analytics";
 
 const geistSans = localFont({
   src: "./fonts/geist-sans.woff2",
@@ -181,6 +182,12 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         {children}
         <BuildsysToaster />
         <AgentationDev />
+        <Script
+          src={UMAMI_SCRIPT_URL}
+          data-website-id={UMAMI_WEBSITE_ID}
+          data-domains={UMAMI_DOMAINS}
+          strategy="afterInteractive"
+        />
       </body>
     </html>
   );

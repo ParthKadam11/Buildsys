@@ -20,6 +20,7 @@ import { createBuildsysEdge, createNodeFromRegistry, duplicateSelectedNodes, isV
 import { createExampleArchitecture } from "../../lib/example";
 import { spreadOverlappingCards } from "../../lib/spread-cards";
 import { parseWorkspaceImport } from "../../lib/workspace-import";
+import { track } from "../../lib/analytics";
 import { useWorkspaceStore } from "../../store/workspace";
 import { SimAdapter, ourTypeForTheirKind, theirKindFor, type SimHandle, type SimMetrics } from "../canvas/SimAdapter";
 import { defaultConfig } from "../../vendor/sim/sim/presets";
@@ -263,6 +264,7 @@ export default function Workspace() {
       setFitSignal((n) => n + 1);
       s.setSaveStatus("idle");
       s.addActivity({ kind: "loaded", message: `Opened "${result.document.name}" from the shared link.` });
+      track("shared-link-opened", { components: result.document.nodes.length });
       notify({
         title: `Opened ${result.document.name}`,
         description: `${result.document.nodes.length} components, ${result.document.edges.length} connections.`,
@@ -568,6 +570,7 @@ export default function Workspace() {
     setSelectedIds([node.id]);
     setSelectedEdgeIds([]);
     s.addActivity({ kind: "node-added", message: `${node.data.label} added to the canvas.` });
+    track("component-added", { type });
   }, []);
 
   const addNodeAtCenter = useCallback((type: string) => {
@@ -735,6 +738,7 @@ export default function Workspace() {
       }
       playSound("success");
       setSimResult(json);
+      track("simulation-run", { components: useWorkspaceStore.getState().document.nodes.length });
       useWorkspaceStore.getState().addActivity({
         kind: "simulation",
         message: `Simulated ${json.summary.offered.toLocaleString()} requests: ${json.summary.completed.toLocaleString()} completed, ${(json.summary.successRate * 100).toFixed(1)}% success, p95 ${Math.round(json.summary.p95Ms)}ms.`,
@@ -772,6 +776,7 @@ export default function Workspace() {
        the log there would cover half the canvas it is meant to watch. */
     if (window.innerWidth >= 600) setBottomCollapsed(false);
     useWorkspaceStore.getState().addActivity({ kind: "simulation", message: `Live simulation started at ${simRps} ${workload.unit} (seed ${simSeed}).` });
+    track("live-simulation-started", { components: useWorkspaceStore.getState().document.nodes.length });
   }, [liveStatus, simRps, simSeed, workload.unit]);
 
   const resetLive = useCallback(() => {
@@ -787,6 +792,7 @@ export default function Workspace() {
       return;
     }
     adapterRef.current?.injectFault(selectedNode.id, type);
+    track("fault-injected", { fault: type });
     useWorkspaceStore.getState().addActivity({
       kind: "simulation",
       message: `${type === "crash" ? "Crashed" : "Slowed"} ${selectedNode.data.label}.`,
@@ -875,6 +881,7 @@ export default function Workspace() {
     setSelectedIds([]);
     setSelectedEdgeIds([edge.id]);
     store.addActivity({ kind: "edge-added", message: `Connected ${from.data.label} to ${to.data.label}.` });
+    track("connection-added");
   }, []);
 
   const handleSimDelete = useCallback((nodeIds: readonly string[], edgeIds: readonly string[]) => {
@@ -896,6 +903,7 @@ export default function Workspace() {
     a.click();
     URL.revokeObjectURL(url);
     useWorkspaceStore.getState().addActivity({ kind: "saved", message: "Workspace exported as JSON." });
+    track("design-exported");
   }, [documentState]);
 
   const importDesign = useCallback((text: string, origin: string) => {
@@ -914,6 +922,7 @@ export default function Workspace() {
     setSelectedEdgeIds([]);
     setFitSignal((n) => n + 1);
     s.addActivity({ kind: "loaded", message: `Opened "${result.document.name}" from ${origin}.` });
+    track("design-imported", { components: result.document.nodes.length });
     notify({
       title: `Opened ${result.document.name}`,
       description: `${result.document.nodes.length} components, ${result.document.edges.length} connections.`,
