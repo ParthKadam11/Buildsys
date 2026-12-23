@@ -2,7 +2,7 @@ name: Deploy
 
 # Deploys to the Contabo VPS over SSH after every push to main.
 # Required repo secrets (Settings → Secrets and variables → Actions):
-#   VPS_HOST     — e.g. 161.97.111.81
+#   VPS_HOST     — the VPS IP or hostname
 #   VPS_USER     — SSH user (deployer)
 #   VPS_SSH_KEY  — full private key INCLUDING BEGIN/END lines + real newlines
 #                  (same github-actions-deploy key used by sibling apps on this VPS)

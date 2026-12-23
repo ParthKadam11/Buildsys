@@ -97,19 +97,19 @@ One-time repo secrets (Settings → Secrets and variables → Actions):
 
 | Secret | Value |
 |---|---|
-| `VPS_HOST` | `161.97.111.81` |
+| `VPS_HOST` | `<vps-ip>` |
 | `VPS_USER` | `deployer` |
-| `VPS_SSH_KEY` | Full private key for `~/.ssh/github_actions_deploy` on the VPS (same key sibling apps use; pubkey is already in `authorized_keys`) |
+| `VPS_SSH_KEY` | Full private key for `~/.ssh/github_actions_deploy` on the VPS (its pubkey must be in `authorized_keys`) |
 | `VPS_DEPLOY_PATH` | optional; defaults to `/home/deployer/apps/Archflow` |
-| `VPS_SSH_KNOWN_HOSTS` | optional but recommended; pin `ssh-keyscan -t ed25519 161.97.111.81` |
+| `VPS_SSH_KNOWN_HOSTS` | optional but recommended; pin `ssh-keyscan -t ed25519 <vps-ip>` |
 
 From a machine with `gh` auth (and the VPS private key available):
 
 ```bash
-gh secret set VPS_HOST --body '161.97.111.81' -R ParthKadam11/Archflow
+gh secret set VPS_HOST --body '<vps-ip>' -R ParthKadam11/Archflow
 gh secret set VPS_USER --body 'deployer' -R ParthKadam11/Archflow
 gh secret set VPS_SSH_KEY < ~/.ssh/github_actions_deploy -R ParthKadam11/Archflow
-gh secret set VPS_SSH_KNOWN_HOSTS --body '161.97.111.81 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPKmFFP43y2GvTyAo2TWQa7UUAlH63+gxjuPnktBxmJ5' -R ParthKadam11/Archflow
+gh secret set VPS_SSH_KNOWN_HOSTS --body "$(ssh-keyscan -t ed25519 <vps-ip>)" -R ParthKadam11/Archflow
 ```
 
 Manual re-run: Actions → Deploy → Run workflow.
@@ -122,7 +122,7 @@ Actions already passes `GITHUB_TOKEN`. For bare `bash scripts/deploy.sh`
 Repo → Settings → Deploy keys, then point origin at the host alias:
 
 ```text
-ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFtDcrsIbWESkoH4rl3K979yyesJb4nayIWBHgWl/MUR archflow-vps-deploy
+<contents of the VPS deploy key's .pub file>
 ```
 
 ```bash
