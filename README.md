@@ -147,3 +147,10 @@ in your browser. Simulation fidelity is deliberately bounded: latencies
 come from gamma service-time models and documented formulas, not from
 profiling real infrastructure, and unmeasured rates stay labelled
 rather than fabricated. See `docs/ROADMAP.md` for what is planned.
+
+## License
+
+MIT - see `LICENSE`. The vendored simulation engine in `src/vendor/sim/`
+is MIT licensed by its own contributors (`src/vendor/sim/LICENSE`). The
+bundled Geist and Plus Jakarta Sans fonts are under the SIL Open Font
+License (`src/app/fonts/`).
