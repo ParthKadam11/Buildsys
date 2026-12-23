@@ -46,3 +46,6 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
+
+# local agent skills (third-party licenses; installed per machine)
+/.agents/
