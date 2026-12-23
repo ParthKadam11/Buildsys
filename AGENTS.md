@@ -44,6 +44,15 @@ Use lowercase conventional commit subjects, one sentence each: `feat:`, `fix:`, 
 
 Do not claim an unfinished feature is implemented. Before handoff, run the available lint, typecheck, test, and production build commands; inspect desktop and narrow layouts; test keyboard/focus behavior; and report browser/device checks that could not be run. Update README and `docs/PRODUCT.md`, `docs/ARCHITECTURE.md`, `docs/ROADMAP.md`, and `docs/DECISIONS.md` to describe the shipped implementation and its limitations.
 
+## Fast checks
+
+Every command exits non-zero on failure. After each edit, run the fast loop:
+
+- `pnpm typecheck` - tsrs, under a second.
+- `pnpm exec vitest run --sinceLastRun` - only tests affected by files changed since the last run, plus tests that failed last time (experimental; about 1-2s for a one-file change). If it selects nothing after a real edit, run the full suite.
+
+Before finishing, always run the full set: `pnpm typecheck`, `pnpm test` (whole suite), `pnpm lint` and `pnpm build`. The build type-checks again with TypeScript itself. Do not set Vitest `reporters` in a way that disables its agent reporter.
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 ## This is NOT the Next.js you know
