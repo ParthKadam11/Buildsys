@@ -198,7 +198,10 @@ const KIND_KNOBS: Partial<Record<NodeKind, readonly Knob[]>> = {
     ["rangeQueryMs", "rangeQueryMs", 1, false],
   ],
   graphdb: [["traversalDepth", "traversalDepth", 1, true]],
-  websocket: [["connectionSec", "connectionMs", 1000, true]],
+  websocket: [
+    ["connectionSec", "connectionMs", 1000, true],
+    ["messagesPerConnection", "messagesPerConnection", 1, true],
+  ],
   sidecar: [
     ["outlierAfter", "outlierAfter", 1, true],
     ["openSec", "openMs", 1000, true],
@@ -227,6 +230,8 @@ const KIND_KNOBS: Partial<Record<NodeKind, readonly Knob[]>> = {
   db: [["flushEveryMs", "flushEveryMs", 1, true]],
   replica: [["flushEveryMs", "flushEveryMs", 1, true]],
 };
+
+const UNLIMITED_UNTIL_SET = new Set(["ai-gateway", "load-shedder"]);
 
 const TRAFFIC_PATTERNS = new Set(["steady", "ramp", "spike", "diurnal", "bursty", "herd"]);
 
@@ -301,6 +306,32 @@ function splitClientLoad(clients: WorkspaceDocument["nodes"], trafficRps: number
   return out;
 }
 
+/**
+ * A KV Cache Manager left at one replica tracks the inference fleet it is
+ * wired to: the models it feeds, or the ones beside it under the same caller.
+ * Its pool is one GPU's, so N model replicas mean N pools.
+ */
+function inheritKvFleet(topology: Topology): void {
+  const byId = new Map(topology.nodes.map((n) => [n.id, n]));
+  const out = new Map<string, string[]>();
+  const into = new Map<string, string[]>();
+  for (const e of topology.edges) {
+    out.set(e.from, [...(out.get(e.from) ?? []), e.to]);
+    into.set(e.to, [...(into.get(e.to) ?? []), e.from]);
+  }
+  for (const kv of topology.nodes) {
+    if (kv.kind !== "kvcache" || (kv.config.instances ?? 1) > 1) continue;
+    const fleet = new Set(out.get(kv.id) ?? []);
+    for (const parent of into.get(kv.id) ?? []) for (const sib of out.get(parent) ?? []) fleet.add(sib);
+    let replicas = 0;
+    for (const id of fleet) {
+      const n = byId.get(id);
+      if (n?.kind === "inference") replicas += Math.max(1, Math.floor(n.config.instances ?? 1));
+    }
+    if (replicas > 1) kv.config.instances = replicas;
+  }
+}
+
 export function buildTopology(document: WorkspaceDocument, options: TopologyOptions): Topology {
   const { trafficRps, timeoutMs = 0, retries = 0, faults, seed } = options;
   const clients = document.nodes.filter((n) => n.data.registryType === "client");
@@ -310,6 +341,20 @@ export function buildTopology(document: WorkspaceDocument, options: TopologyOpti
   const nodes: SimNode[] = document.nodes.map((node) => {
     const kind = OUR_TO_THEIRS[node.data.registryType] ?? "service";
     const config = { ...defaultConfig(kind) };
+    // The vendor's 300 rps bucket belongs to the teaching API gateway and
+    // shedder presets; an AI Gateway or Load Shedder saved without a rate
+    // has no limit, as its inspector shows.
+    if (UNLIMITED_UNTIL_SET.has(node.data.registryType)) {
+      config.rateLimitRps = 0;
+      config.burst = 0;
+      if (node.data.registryType === "ai-gateway") {
+        config.abuseBlockAbovePct = 100;
+        config.abuseChallengeAbovePct = 100;
+      }
+    }
+    // A placed Model Router classes requests by its easy share unless told to
+    // follow edge weights; equal weights otherwise ignored the threshold.
+    if (node.data.registryType === "model-router") config.routeBy = "difficultyRoll";
     const cfg = node.data.config as Record<string, unknown>;
     // Carried vendor config (lesson-installed nodes): applied FIRST so every
     // inspector mapping below wins over it. It previously applied last,
@@ -748,6 +793,7 @@ export function buildTopology(document: WorkspaceDocument, options: TopologyOpti
       .filter((e) => nodeIds.has(e.source) && nodeIds.has(e.target))
       .map((e) => ({ id: e.id, from: e.source, to: e.target, weight: e.data?.weight ?? 1 })),
   };
+  inheritKvFleet(topology);
   if (seed !== undefined) topology.seed = seed >>> 0;
   // Document-carried schedule (lesson faults) plus any run-option faults.
   const schedule: FaultEvent[] = [

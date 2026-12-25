@@ -90,6 +90,9 @@ export const healthOfLatency = (ms: number | null | undefined): Health => {
   return v === null ? 'ok' : v >= 1000 ? 'danger' : v >= 200 ? 'warn' : 'ok';
 };
 
+/** Buildsys patch: a signal that may warn but never reads as failure. */
+export const capAtWarn = (h: Health): Health => (h === 'danger' ? 'warn' : h);
+
 /**
  * Status class for a value, or undefined at `ok`.
  *

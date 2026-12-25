@@ -19,7 +19,7 @@
  * transitions are evaluated lazily when a request arrives, rather than from
  * onTick.
  */
-import type { NodeStats } from './types';
+import type { FailureReason, NodeStats } from './types';
 import type { BehaviourCtx, NodeStateLike, ReqLike } from './engine-types';
 import type { ComponentBehaviour } from './behaviour';
 import { clamp01 } from './behaviour';
@@ -350,6 +350,15 @@ function clearWindow(b: BreakerState): void {
  */
 const BREAKER_MIN_SAMPLES = 5;
 
+/* Buildsys patch: refusals a breaker neither counts as failures nor successes. */
+const POLICY_REFUSALS: ReadonlySet<FailureReason> = new Set<FailureReason>([
+  'throttled',
+  'deprioritized',
+  'rejected',
+  'unauthorized',
+  'bulkhead-full',
+]);
+
 /**
  * A circuit breaker wrapping its downstream.
  *
@@ -430,8 +439,19 @@ const breaker: ComponentBehaviour = {
     return 'passthru';
   },
 
-  onDownstreamResult: (ctx, state, _req, ok, _reason) => {
+  onDownstreamResult: (ctx, state, _req, ok, reason) => {
     const b = state.ext as BreakerState;
+
+    // Buildsys patch: a deliberate refusal below (a rate limiter or load
+    // shedder dropping its share, another breaker already open, failed auth,
+    // a full bulkhead) says nothing about the dependency's health. Counting
+    // it tripped breakers on shedding the design intended. A probe refused
+    // this way is handed back so a real one can go.
+    if (!ok && POLICY_REFUSALS.has(reason)) {
+      ctx.countCustom(state, 'policyRefusals', 1);
+      if (b.phase === 'half-open' && b.probesSent > 0) b.probesSent--;
+      return;
+    }
 
     if (b.phase === 'half-open') {
       if (!ok) {

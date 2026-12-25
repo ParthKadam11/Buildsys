@@ -34,6 +34,28 @@ describe("mcp design ids", () => {
   });
 });
 
+describe("mcp background simulation", () => {
+  it("a background run is polled with get_simulation and matches the inline result", async () => {
+    const { designId } = smallDesign() as unknown as { designId: string };
+    const started = simulate({ designId, trafficRps: 20, durationSec: 5, background: true }) as { jobId: string; status: string };
+    expect(started.status).toBe("running");
+    let polled = MCP_HANDLERS.get_simulation({ jobId: started.jobId }) as { status: string };
+    for (let i = 0; i < 200 && polled.status === "running"; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      polled = MCP_HANDLERS.get_simulation({ jobId: started.jobId }) as { status: string };
+    }
+    expect(polled).toEqual({ jobId: started.jobId, ...(simulate({ designId, trafficRps: 20, durationSec: 5 }) as object), status: "done" });
+    expect(() => MCP_HANDLERS.get_simulation({ jobId: "missing" })).toThrow(/not found or expired/);
+  });
+
+  it("runs above the inline limit start in the background on their own", () => {
+    const { designId } = smallDesign() as unknown as { designId: string };
+    const started = simulate({ designId, trafficRps: 1000, durationSec: 300 }) as { jobId?: string; status: string };
+    expect(started.jobId).toBeTruthy();
+    expect(started.status).toBe("running");
+  });
+});
+
 describe("mcp rag chain", () => {
   type Sim = {
     summary: { p50Ms: number; successRate: number; explanations: string[] };

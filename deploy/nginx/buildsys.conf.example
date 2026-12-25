@@ -17,8 +17,8 @@ server {
         proxy_set_header Connection "upgrade";
 
         # Simulations can run up to ~engine safety cap; keep proxy patient.
-        proxy_read_timeout 120s;
-        proxy_send_timeout 120s;
+        proxy_read_timeout 300s;
+        proxy_send_timeout 300s;
     }
 
     listen 80;

@@ -591,6 +591,8 @@ interface WsExt {
   expiry: number[];
   /** Read cursor into `expiry`, so release is O(1). */
   head: number;
+  /* Buildsys patch: messages since the last connection was opened. */
+  sinceOpen: number;
 }
 
 function wsExt(state: NodeStateLike): WsExt {
@@ -647,12 +649,26 @@ const websocket: ComponentBehaviour = {
   },
 
   initState(): WsExt {
-    return { expiry: [], head: 0 };
+    return { expiry: [], head: 0, sinceOpen: 0 };
   },
 
   onAdmit(ctx: BehaviourCtx, state: NodeStateLike, req: ReqLike): AdmitAction {
     const ext = wsExt(state);
     wsExpire(ext, ctx.now);
+
+    // Buildsys patch: connection occupancy is separate from message handling.
+    // With N messages per connection, every Nth message opens a connection
+    // (held for connectionMs); the others ride an open one and cost only the
+    // per-message serviceMs, so open connections settle at
+    // rps / N * connectionMs / 1000. A counter, not a roll: same seed, same
+    // stream. N = 1 is the upstream model, every request a new connection.
+    const perConn = Math.max(1, Math.floor(state.config.messagesPerConnection ?? 1));
+    if (perConn > 1 && ext.sinceOpen > 0 && ext.sinceOpen < perConn && wsOpen(ext) > 0) {
+      ext.sinceOpen++;
+      ctx.countCustom(state, 'messages', 1);
+      ctx.serveWithin(state, req, wsNoopDrain);
+      return 'handled';
+    }
 
     const cap = ctx.effectiveCapacity(state);
     if (wsOpen(ext) >= cap) {
@@ -663,7 +679,9 @@ const websocket: ComponentBehaviour = {
 
     const holdMs = Math.max(0, state.config.connectionMs ?? 30000);
     ext.expiry.push(ctx.now + holdMs);
+    ext.sinceOpen = 1;
     ctx.countCustom(state, 'connected', 1);
+    ctx.countCustom(state, 'messages', 1);
 
     // The HANDSHAKE is served now (serviceMs), and the request continues
     // downstream (session setup, auth) like any other call; the connection

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { footerCellsFor, readoutFor } from "../../vendor/sim/components/Canvas";
 import type { NodeKind } from "../../vendor/sim/sim/types";
 import { defaultConfig } from "../../vendor/sim/sim/presets";
-import type { NodeConfig, NodeStats } from "../../vendor/sim/sim/types";
+import type { NodeConfig, NodeStats, RouteStats } from "../../vendor/sim/sim/types";
 
 /**
  * Saturation is not failure: a server at 95% busy with a healthy queue
@@ -266,5 +266,38 @@ describe("inference pool saturation is not an alarm", () => {
   it("a model that does not fit still reads danger", () => {
     const s = stats({ kvOccupancy: 0.4, fitsOnGpus: false });
     expect(readoutFor("inference", s, cfg as NodeConfig).health).toBe("danger");
+  });
+});
+
+describe("client health: slow is a warning, failing is danger", () => {
+  const cfg = defaultConfig("client");
+  const route = (patch: Partial<RouteStats>): RouteStats => ({
+    clientId: "c",
+    offeredRps: 100,
+    goodputRps: 100,
+    failedRps: 0,
+    errorRate: 0,
+    p50: 3000,
+    p95: 6000,
+    p99: 9000,
+    failureRates: {},
+    totalRequests: 1000,
+    totalCompleted: 1000,
+    totalFailed: 0,
+    failuresByReason: {},
+    history: [],
+    ...patch,
+  });
+
+  it("a healthy LLM path with a 9 s p99 and no failures warns, not red", () => {
+    expect(readoutFor("client", stats({}), cfg, 0, route({})).health).toBe("warn");
+  });
+
+  it("a client whose requests fail still reads danger", () => {
+    expect(readoutFor("client", stats({}), cfg, 0, route({ goodputRps: 80, failedRps: 20, errorRate: 0.2 })).health).toBe("danger");
+  });
+
+  it("a fast, clean client reads ok", () => {
+    expect(readoutFor("client", stats({}), cfg, 0, route({ p50: 20, p95: 40, p99: 60 })).health).toBe("ok");
   });
 });

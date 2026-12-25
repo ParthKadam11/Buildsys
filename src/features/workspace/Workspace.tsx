@@ -94,6 +94,18 @@ function uid(prefix: string) {
   return `${prefix}-${Date.now()}-${Math.round(Math.random() * 1e9).toString(36)}`;
 }
 
+/** Wait for a background simulation the server started instead of answering inline. */
+async function pollSimulation(jobId: string): Promise<SimResult> {
+  for (;;) {
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    const response = await fetch(`/api/simulate?job=${encodeURIComponent(jobId)}`);
+    const json = (await response.json()) as { status?: string; result?: SimResult; error?: string };
+    if (json.status === "done" && json.result) return json.result;
+    if (!response.ok && response.status !== 202) throw new Error(json.error ?? "Simulation failed.");
+    if (json.status === "error") throw new Error(json.error ?? "Simulation failed.");
+  }
+}
+
 function formatTime(ts: number) {
   return new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit", second: "2-digit" }).format(ts);
 }
@@ -732,10 +744,11 @@ export default function Workspace() {
           faults,
         }),
       });
-      const json = (await response.json()) as SimResult & { error?: string; details?: string[] };
+      let json = (await response.json()) as SimResult & { error?: string; details?: string[]; jobId?: string };
       if (!response.ok) {
         throw new Error(json.details?.length ? `${json.error} ${json.details.join("; ")}` : (json.error ?? "Simulation failed."));
       }
+      if (response.status === 202 && json.jobId) json = await pollSimulation(json.jobId);
       playSound("success");
       setSimResult(json);
       track("simulation-run", { components: useWorkspaceStore.getState().document.nodes.length });
@@ -1618,7 +1631,7 @@ export default function Workspace() {
                             <div className="sim-node-table-wrap">
                               <table className="sim-node-table">
                                 <thead>
-                                  <tr><th scope="col">Component</th><th scope="col">Utilization</th><th scope="col">Processed</th><th scope="col">Failed</th><th scope="col">Queued (end)</th></tr>
+                                  <tr><th scope="col">Component</th><th scope="col">Utilization</th><th scope="col">Processed</th><th scope="col">Failed</th><th scope="col" title="Mean over every request it completed, including the downstream calls it waited on">Mean latency</th><th scope="col" title="Deepest queue, sampled once per simulated second">Peak queue</th></tr>
                                 </thead>
                                 <tbody>
                                   {simResult.nodes.map((n) => (
@@ -1631,7 +1644,8 @@ export default function Workspace() {
                                       <td className="code-value">{(n.utilization * 100).toFixed(1)}%</td>
                                       <td className="code-value">{n.processed.toLocaleString()}</td>
                                       <td className="code-value">{n.failed.toLocaleString()}</td>
-                                      <td className="code-value">{n.maxQueueDepth.toLocaleString()}</td>
+                                      <td className="code-value">{n.processed > 0 ? `${Math.round(n.avgLatencyMs).toLocaleString()}ms` : "–"}</td>
+                                      <td className="code-value">{Math.round(n.maxQueueDepth).toLocaleString()}</td>
                                     </tr>
                                   ))}
                                 </tbody>
@@ -1837,7 +1851,7 @@ function Inspector(props: {
         <TypicalConnectionsSection type={node.data.registryType} />
 
         <AccordionSection title="Configuration">
-          <ConfigFields schemaKey={definition.configSchema} config={node.data.config} onChange={setConfig} kind={theirKindFor(node.data.registryType)} />
+          <ConfigFields schemaKey={definition.configSchema} config={node.data.config} onChange={setConfig} kind={theirKindFor(node.data.registryType)} unlimitedRate={node.data.registryType === "ai-gateway" || node.data.registryType === "load-shedder"} />
         </AccordionSection>
 
         <AccordionSection title="Resources">
@@ -1933,7 +1947,7 @@ const OWN_TIMING_KINDS = new Set<NodeKind>([
   "env", "agent", "rewardmodel", "menv", "venv", "selfplay", "rewardshaper",
 ]);
 
-function ConfigFields({ schemaKey, config, onChange, kind }: { schemaKey: string; config: Record<string, unknown>; onChange: (key: string, value: unknown) => void; kind?: NodeKind }) {
+function ConfigFields({ schemaKey, config, onChange, kind, unlimitedRate = false }: { schemaKey: string; config: Record<string, unknown>; onChange: (key: string, value: unknown) => void; kind?: NodeKind; unlimitedRate?: boolean }) {
   // Effective values: inspector cfg wins, then carried vendor config
   // (lesson-installed nodes have no cfg fields — without this the panel
   // would display defaults that are not what the engine is running).
@@ -2297,8 +2311,8 @@ function ConfigFields({ schemaKey, config, onChange, kind }: { schemaKey: string
   if (kind === "apigateway") {
     return (
       <div className="inspector-fields">
-        <NumberField label="Allowed rate" suffix="rps" value={num("rateLimitRps", fb("rateLimitRps", 300))} min={1} max={1000000} onChange={(e) => { const v = Number(e.currentTarget.value); if (Number.isFinite(v)) onChange("rateLimitRps", Math.round(v)); }} hint="The gateway's own token bucket, in front of every route." />
-        <NumberField label="Burst allowance" value={num("burst", fb("burst", 300))} min={1} max={100000} onChange={(e) => { const v = Number(e.currentTarget.value); if (Number.isFinite(v)) onChange("burst", Math.round(v)); }} />
+        <NumberField label="Allowed rate" suffix="rps" value={num("rateLimitRps", unlimitedRate ? 0 : fb("rateLimitRps", 300))} min={0} max={1000000} onChange={(e) => { const v = Number(e.currentTarget.value); if (Number.isFinite(v)) onChange("rateLimitRps", Math.max(0, Math.round(v))); }} hint="The gateway's own token bucket, in front of every route. 0 = no limit." />
+        <NumberField label="Burst allowance" value={num("burst", unlimitedRate ? 0 : fb("burst", 300))} min={0} max={100000} onChange={(e) => { const v = Number(e.currentTarget.value); if (Number.isFinite(v)) onChange("burst", Math.max(0, Math.round(v))); }} hint="0 = one second of the allowed rate." />
         {numField("authFailRatePct", "Bad auth", "%", 0, 100, Math.round(fb("authFailRate", 0) * 100), "Share of requests rejected for failed authentication.")}
         {numField("budgetUsdPerWindow", "Spend cap", "$", 0, 1e9, fb("budgetUsdPerWindow", 0), "0 = off. Inert when request cost is 0.")}
         {numField("budgetWindowSec", "Budget window", "s", 1, 86400, fb("budgetWindowSec", 3600))}
@@ -2366,7 +2380,7 @@ function ConfigFields({ schemaKey, config, onChange, kind }: { schemaKey: string
     return (
       <div className="inspector-fields">
         {numField("easyThresholdPct", "Easy share", "%", 0, 100, 60, "Assumption - share of requests classed easy (difficulty roll only).")}
-        <SelectField label="Route by" value={str("routeBy", "weight")} options={[{ label: "Weight", value: "weight" }, { label: "Difficulty roll", value: "difficultyRoll" }]} onValueChange={(v) => onChange("routeBy", v)} hint="Weight follows edge weights. Difficulty roll sends easy requests to the first wired model and hard ones to the last. Each model sets its own latency." />
+        <SelectField label="Route by" value={str("routeBy", "difficultyRoll")} options={[{ label: "Weight", value: "weight" }, { label: "Difficulty roll", value: "difficultyRoll" }]} onValueChange={(v) => onChange("routeBy", v)} hint="Weight follows edge weights. Difficulty roll sends easy requests to the first wired model and hard ones to the last. Each model sets its own latency." />
         {capacityFields(true)}
         {queueField()}
       </div>
@@ -2656,7 +2670,8 @@ function ConfigFields({ schemaKey, config, onChange, kind }: { schemaKey: string
       <div className="inspector-fields">
         {numField("capacity", "Connections per instance", undefined, 1, 100000, fb("capacity", 400))}
         {numField("connectionSec", "Connection lifetime", "s", 0, 86400, fb("connectionMs", 30000) / 1000, "Open connections settle at new connections per second × this.")}
-        {numField("serviceMs", "Handshake time", "ms", 0, 5000, fb("serviceMs", 5))}
+        {numField("messagesPerConnection", "Messages per connection", undefined, 1, 100000, 1, "Assumption: 1 = every request opens a connection. Higher values send the rest over open sessions, so only rps ÷ this opens connections.")}
+        {numField("serviceMs", "Handshake / message time", "ms", 0, 5000, fb("serviceMs", 5))}
         {errorField()}
       </div>
     );
@@ -2744,8 +2759,8 @@ function ConfigFields({ schemaKey, config, onChange, kind }: { schemaKey: string
   if (kind === "loadshedder") {
     return (
       <div className="inspector-fields">
-        <NumberField label="Allowed rate" suffix="rps" value={num("rateLimitRps", fb("rateLimitRps", 300))} min={1} max={1000000} onChange={(e) => { const v = Number(e.currentTarget.value); if (Number.isFinite(v)) onChange("rateLimitRps", Math.round(v)); }} />
-        {numField("burst", "Burst allowance", undefined, 1, 100000, fb("burst", 300))}
+        <NumberField label="Allowed rate" suffix="rps" value={num("rateLimitRps", unlimitedRate ? 0 : fb("rateLimitRps", 300))} min={0} max={1000000} onChange={(e) => { const v = Number(e.currentTarget.value); if (Number.isFinite(v)) onChange("rateLimitRps", Math.max(0, Math.round(v))); }} hint="0 = no limit: everything passes." />
+        {numField("burst", "Burst allowance", undefined, 0, 100000, unlimitedRate ? 0 : fb("burst", 300), "0 = one second of the allowed rate.")}
         {numField("lowPrioritySharePct", "Low-priority traffic", "%", 0, 100, Math.round(fb("lowPriorityShare", 0.3) * 100), "Dropped first under load.")}
         {numField("priorityReservePct", "Reserved for high priority", "% of bucket", 0, 100, Math.round(fb("priorityReserve", 0.3) * 100))}
       </div>

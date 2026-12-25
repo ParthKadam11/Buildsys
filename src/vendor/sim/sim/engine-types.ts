@@ -67,6 +67,8 @@ export interface ReqLike {
   readonly promptTokens: number;
   /** Buildsys patch: curriculum difficulty set upstream; -1 = unset. */
   readonly difficultyPct: number;
+  /** Buildsys patch: decode speedup a speculative decoder set upstream; 0 = unset. */
+  readonly specSpeedup: number;
   /** Buildsys patch: reward of the RL step an environment upstream took; NaN = unset. */
   readonly stepReward: number;
   /** Buildsys patch: episode progress 0..1 after that step; -1 = unset. */
@@ -307,6 +309,8 @@ export interface BehaviourCtx {
   setPromptTokens(req: ReqLike, tokens: number): void;
   /** Buildsys patch: set the curriculum difficulty this request and its downstream calls carry. */
   setDifficulty(req: ReqLike, pct: number): void;
+  /** Buildsys patch: set the decode speedup this request and its downstream calls carry. */
+  setSpecSpeedup(req: ReqLike, factor: number): void;
   /** Buildsys patch: record an RL step's reward and progress; `episodeEnded` also reaches upstream callers. */
   setStepResult(req: ReqLike, reward: number, progress: number, episodeEnded: boolean): void;
 

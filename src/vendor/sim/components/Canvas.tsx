@@ -42,6 +42,7 @@ import {
 } from './nodeVisuals';
 import { behaviourFor } from '../sim/behaviour';
 import {
+  capAtWarn,
   formatCount,
   formatMs,
   formatPct,
@@ -1038,7 +1039,10 @@ export function readoutFor(
               : { value: formatRate(0), label: 'ok' },
           b: { value: formatPct(err), label: 'failing' },
           load: err,
-          health: worstHealth(healthOfErr(err), healthOfLatency(p99)),
+          // Buildsys patch: red is reserved for users failing. A slow p99 on
+          // its own warns: a healthy LLM path runs seconds per answer, and
+          // the 1 s web threshold painted every such client red.
+          health: worstHealth(healthOfErr(err), capAtWarn(healthOfLatency(p99))),
           spark: s.arrivalRate,
           sparkUnit: false,
           losing: err > 0,

@@ -462,6 +462,13 @@ export interface NodeConfig {
    * gateway saturates on connection count rather than on request rate.
    */
   connectionMs?: number;
+  /**
+   * Buildsys patch: websocket only. Messages one connection carries over its
+   * lifetime; every Nth message opens a connection and holds a slot for
+   * `connectionMs`, the rest ride an open one and pay only `serviceMs`.
+   * Absent or 1 is the upstream model: every request is a new connection.
+   */
+  messagesPerConnection?: number;
 
   /* ---- apigateway: auth in front of routing ------------------------- */
 
@@ -1843,6 +1850,8 @@ export interface NodeStats {
   /** Buildsys patch: share of free blocks still holding prefix cache, evicted on demand. */
   cachedBlocks?: number;
   evictionsPerS?: number;
+  /** Buildsys patch: requests a side-attached manager could not fit in its ledger, per second (passed, not failed). */
+  kvOverflowPerS?: number;
   prefixHitRate?: number;
 
   /* ---- speculative decoder ------------------------------------------ */

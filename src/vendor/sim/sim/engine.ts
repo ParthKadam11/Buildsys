@@ -329,6 +329,8 @@ interface Req {
   promptTokens: number;
   /** Buildsys patch: curriculum difficulty, inherited downstream; -1 = unset. */
   difficultyPct: number;
+  /** Buildsys patch: decode speedup a speculative decoder set, inherited downstream; 0 = unset. */
+  specSpeedup: number;
   /** Buildsys patch: RL step reward, inherited downstream; NaN = unset. */
   stepReward: number;
   /** Buildsys patch: RL episode progress 0..1 after this step, inherited downstream; -1 = unset. */
@@ -563,12 +565,21 @@ class LatencyRing {
   private cache1 = 0;
   private cache2 = 0;
 
+  /** Buildsys patch: sum of every sample ever added, for a whole-run mean. */
+  sumMs = 0;
+
   add(now: number, v: number): void {
     this.vals[this.head] = v;
     this.times[this.head] = now;
     this.head = (this.head + 1) % LATENCY_RING;
     if (this.count < LATENCY_RING) this.count++;
     this.added++;
+    this.sumMs += v;
+  }
+
+  /** Buildsys patch: mean of every sample since the last reset; 0 when none. */
+  lifetimeMean(): number {
+    return this.added > 0 ? this.sumMs / this.added : 0;
   }
 
   /**
@@ -624,6 +635,7 @@ class LatencyRing {
     this.head = 0;
     this.count = 0;
     this.added = 0;
+    this.sumMs = 0;
     this.cacheTime = -1;
     this.cacheAdded = -1;
   }
@@ -3484,6 +3496,7 @@ export class Engine implements BehaviourCtx {
     child.isWrite = parent.isWrite;
     child.promptTokens = parent.promptTokens;
     child.difficultyPct = parent.difficultyPct;
+    child.specSpeedup = parent.specSpeedup;
     child.stepReward = parent.stepReward;
     child.stepProgress = parent.stepProgress;
     child.episodeEnded = false;
@@ -3532,6 +3545,7 @@ export class Engine implements BehaviourCtx {
       twin.isWrite = child.isWrite;
       twin.promptTokens = child.promptTokens;
       twin.difficultyPct = child.difficultyPct;
+      twin.specSpeedup = child.specSpeedup;
       twin.stepReward = child.stepReward;
       twin.stepProgress = child.stepProgress;
       twin.episodeEnded = false;
@@ -3792,6 +3806,7 @@ export class Engine implements BehaviourCtx {
     // Buildsys patch: a compressed prompt and RL context survive a queue hop.
     msg.promptTokens = req.promptTokens;
     msg.difficultyPct = req.difficultyPct;
+    msg.specSpeedup = req.specSpeedup;
     msg.stepReward = req.stepReward;
     msg.stepProgress = req.stepProgress;
     msg.rid = req.rid;
@@ -3853,6 +3868,7 @@ export class Engine implements BehaviourCtx {
     msg.isWrite = req.isWrite;
     msg.promptTokens = req.promptTokens;
     msg.difficultyPct = req.difficultyPct;
+    msg.specSpeedup = req.specSpeedup;
     msg.stepReward = req.stepReward;
     msg.stepProgress = req.stepProgress;
     msg.rid = req.rid;
@@ -5132,6 +5148,20 @@ export class Engine implements BehaviourCtx {
   }
 
   // Buildsys patch: RL context a curriculum and an environment attach.
+  /**
+   * Buildsys patch: a node's mean latency over every request it completed
+   * since the engine was built or reset, not the trailing 5 s window the
+   * snapshot percentiles cover. 0 for an unknown node or one with none.
+   */
+  meanLatencyOf(nodeId: string): number {
+    return this.nodes.get(nodeId)?.latency.lifetimeMean() ?? 0;
+  }
+
+  /** Buildsys patch: decode speedup for downstream inference. */
+  setSpecSpeedup(reqLike: ReqLike, factor: number): void {
+    (reqLike as Req).specSpeedup = factor > 0 && Number.isFinite(factor) ? factor : 0;
+  }
+
   setDifficulty(reqLike: ReqLike, pct: number): void {
     (reqLike as Req).difficultyPct = pct;
   }
@@ -5561,6 +5591,7 @@ export class Engine implements BehaviourCtx {
       pooled.isWrite = false;
       pooled.promptTokens = -1;
       pooled.difficultyPct = -1;
+      pooled.specSpeedup = 0;
       pooled.stepReward = Number.NaN;
       pooled.stepProgress = -1;
       pooled.episodeEnded = false;
@@ -5613,6 +5644,7 @@ export class Engine implements BehaviourCtx {
       isWrite: false,
       promptTokens: -1,
       difficultyPct: -1,
+      specSpeedup: 0,
       stepReward: Number.NaN,
       stepProgress: -1,
       episodeEnded: false,

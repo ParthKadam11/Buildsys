@@ -475,6 +475,8 @@ const FIELDS = [
   'traceRerank',
   'traceGenerate',
   'overheadMsPerStage',
+  // Buildsys patch: websocket messages per connection.
+  'messagesPerConnection',
 ] as const satisfies readonly ConfigField[];
 
 /** Every field the wire can carry; exported so a test can prove it is complete. */
@@ -589,7 +591,7 @@ const SCHEMA: Record<NodeKind, readonly ConfigField[]> = {
   vectordb: ['indexSizeK', 'recallTarget', 'vectorDims', 'quantizationTier', ...COMMON, ...CORRECTNESS],
   streambroker: ['partitions', ...COMMON, ...CORRECTNESS],
   pubsub: [...COMMON, ...CORRECTNESS],
-  websocket: ['connectionMs', ...COMMON, ...CORRECTNESS],
+  websocket: ['connectionMs', 'messagesPerConnection', ...COMMON, ...CORRECTNESS],
   apigateway: ['rateLimitRps', 'burst', 'authFailRate', 'budgetUsdPerWindow', 'budgetWindowSec', 'flushIntervalSec', 'requestCostUsd', 'abuseBlockAbovePct', 'abuseChallengeAbovePct', 'challengeMs', ...COMMON, ...CORRECTNESS],
   sidecar: ['outlierAfter', 'openMs', ...COMMON, ...CORRECTNESS],
   lambda: ['coldStartMs', 'keepWarmMs', 'maxConcurrency', ...COMMON, ...CORRECTNESS],

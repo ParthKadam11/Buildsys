@@ -56,11 +56,13 @@ describe("simulation engine", () => {
     expect(result.summary.bottleneckNodeId).not.toBeNull();
     expect(result.summary.explanations.length).toBeGreaterThan(0);
     const bottleneck = result.nodes.find((n) => n.id === result.summary.bottleneckNodeId);
-    // Root cause is the database: it carries the highest vendor utilisation
-    // at the end of the run (0.65 smoothed; the server sheds most load at
-    // its own queue before the DB ever sees it).
-    expect(result.summary.bottleneckNodeId).toBe("db");
-    expect(bottleneck?.utilization).toBeGreaterThan(0.6);
+    // The server sheds at its own queue: every slot is held through a
+    // database call while the database (about 2/3 busy, never queueing) has
+    // headroom, so the server's slots are the limit and the advice says so.
+    expect(result.summary.bottleneckNodeId).toBe("s");
+    expect(bottleneck?.queueLimit).toBeGreaterThan(0);
+    expect(bottleneck?.maxQueueDepth).toBe(bottleneck?.queueLimit);
+    expect(result.summary.explanations[0]).toMatch(/holds a slot through Database/);
   });
 
   it("cache hits reduce downstream database work", () => {

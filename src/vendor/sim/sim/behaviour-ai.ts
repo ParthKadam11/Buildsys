@@ -396,9 +396,7 @@ function startInf(
   const perInstance = batch / instancesOf(state);
   let tpotMs =
     decodeStepSeconds(card, precision, tier, perInstance, perInstance * prompt * kv, mfu) * 1000;
-  const draft = state.config.speculativeDraft ?? 'off';
-  const factor = SPECULATIVE_FACTOR[draft] ?? 1;
-  tpotMs = tpotMs / Math.max(1, factor);
+  tpotMs = tpotMs / specFactor(state, req);
   ctx.addServiceDelay(req, prefillMs + outTok * tpotMs);
   ctx.countCustom(state, 'ttftMs', queueWaitMs + preMs + prefillMs);
   ctx.countCustom(state, 'tpotMs', tpotMs);
@@ -458,10 +456,30 @@ function stepMs(state: NodeStateLike, ext: InfExt): number {
     decodeStepSeconds(card, precision, tier, tokens / n, kvBytes / n, mfu) * 1000;
   if (prefillTok > 0 && decodeTok === 0) step = Math.max(step, prefillOnlyMs);
   else if (prefillTok > 0) step = Math.max(step, prefillOnlyMs);
-  const draft = state.config.speculativeDraft ?? 'off';
-  const factor = SPECULATIVE_FACTOR[draft] ?? 1;
-  if (decodeTok > 0 && prefillTok === 0) step = step / Math.max(1, factor);
+  if (decodeTok > 0 && prefillTok === 0) {
+    // Buildsys patch: the batch steps together, so it runs at the mean
+    // speedup of the sequences decoding in it.
+    let sum = 0;
+    let n2 = 0;
+    for (const job of ext.jobs) {
+      if (job.prompt - job.prefilled > 0 || job.decoded >= job.outTok) continue;
+      sum += specFactor(state, job.req);
+      n2++;
+    }
+    step = step / (n2 > 0 ? sum / n2 : specFactor(state, null));
+  }
   return Math.max(0.01, step);
+}
+
+/**
+ * Buildsys patch: decode speedup for one request. A Speculative Decoder
+ * upstream tags the request with its measured speedup (which may be below 1
+ * when drafting loses); otherwise the node's own speculativeDraft preset.
+ */
+function specFactor(state: NodeStateLike, req: ReqLike | null): number {
+  if (req !== null && req.specSpeedup > 0) return req.specSpeedup;
+  const draft = state.config.speculativeDraft ?? 'off';
+  return Math.max(1, SPECULATIVE_FACTOR[draft] ?? 1);
 }
 
 function finishJob(ctx: BehaviourCtx, state: NodeStateLike, job: InfJob): void {
@@ -1095,18 +1113,24 @@ function kvCacheExt(state: NodeStateLike): KVCacheExt {
 }
 
 function kvCacheMaxBlocks(state: NodeStateLike): number {
+  // Buildsys patch: poolGiB / maxBlocks are one GPU's pool; a manager
+  // tracking a fleet of N replicas tracks N pools. One 60 GiB pool used to
+  // stand in for the whole fleet and shed requests the GPUs had room for.
+  const pools = instancesOf(state);
   const explicit = Math.max(0, Math.floor(num(state.config.maxBlocks, 0)));
-  if (explicit > 0) return explicit;
+  if (explicit > 0) return explicit * pools;
   const poolGiB = Math.max(0, num(state.config.poolGiB, 60));
   const blockTok = Math.max(1, Math.floor(num(state.config.blockTokens, 16)));
   // Buildsys patch: bytes per token follow the selected model card (was
   // hardcoded to the 8B card).
   const bytesPerToken = kvBytesPerToken(cardOf(state));
-  return Math.floor((poolGiB * (1024 ** 3)) / (blockTok * bytesPerToken));
+  return Math.floor((poolGiB * (1024 ** 3)) / (blockTok * bytesPerToken)) * pools;
 }
 
 const kvcache: ComponentBehaviour = {
   kind: 'kvcache',
+  // Buildsys patch: replicas are pools (see kvCacheMaxBlocks).
+  scaleField: 'instances',
   blocksOnDownstream: false,
   servesRequests: false,
   generatesLoad: false,
@@ -1148,7 +1172,17 @@ const kvcache: ComponentBehaviour = {
     // be taken forever and "evicted" from nowhere, so the pool never
     // reflected in-flight load.
     ext.totalBlocks = kvCacheMaxBlocks(state);
-    if (blocksNeed > ext.totalBlocks - ext.activeBlocks) return 'shed';
+    if (blocksNeed > ext.totalBlocks - ext.activeBlocks) {
+      // Buildsys patch: wired beside the models (nothing downstream) the
+      // manager is bookkeeping, not a gate. The models admit by their own KV
+      // pools, so a full ledger is reported as overflow rather than failing
+      // the fan-out it hangs off. Inline, it still sheds: that is the cliff.
+      if (state.out.length === 0) {
+        ctx.countCustom(state, 'overflow', 1);
+        return 'passthru';
+      }
+      return 'shed';
+    }
     const over = ext.activeBlocks + ext.cachedBlocks + blocksNeed - ext.totalBlocks;
     if (over > 0) {
       const evicted = Math.min(ext.cachedBlocks, over);
@@ -1180,6 +1214,7 @@ const kvcache: ComponentBehaviour = {
     stats.freeBlocks = Math.max(0, ext.totalBlocks - active);
     stats.cachedBlocks = Math.min(ext.cachedBlocks, stats.freeBlocks);
     stats.evictionsPerS = ctx.counterRate(state, 'evictions');
+    stats.kvOverflowPerS = ctx.counterRate(state, 'overflow');
     stats.prefixHitRate =
       ext.prefixLookups > 0 ? ext.prefixHits / ext.prefixLookups : 0;
   },
@@ -1221,12 +1256,25 @@ const specdecode: ComponentBehaviour = {
     const tokensPerStep = accepted + 1;
     const stepMs = draftK * draftMs + targetMs + rejected * rollbackMs;
 
-    ctx.addServiceDelay(req, stepMs);
     ctx.countCustom(state, 'accepted', accepted);
     ctx.countCustom(state, 'rejected', rejected);
     ctx.countCustom(state, 'tokensOut', tokensPerStep);
     ctx.countCustom(state, 'stepMs', stepMs);
     ctx.countCustom(state, 'steps', 1);
+
+    // Buildsys patch: wired in front of a model, the draft-and-verify loop
+    // runs inside that model's decode, so this node holds no slot and adds
+    // no step of its own; it hands the speedup down and every Inference
+    // Service below divides its decode step by it. It used to serve one
+    // ~44 ms step here on 16 slots and leave the GPUs decoding at 1×, so it
+    // only ever added latency and became the bottleneck before the fleet.
+    // Standalone (nothing downstream) it still serves the one step.
+    if (state.out.length > 0) {
+      const speedup = stepMs > 0 ? (tokensPerStep * targetMs) / stepMs : 1;
+      ctx.setSpecSpeedup(req, speedup);
+      return 'passthru';
+    }
+    ctx.addServiceDelay(req, stepMs);
     return 'serve';
   },
 

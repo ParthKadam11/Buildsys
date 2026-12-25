@@ -118,10 +118,12 @@ describe("component behaviour in composition", () => {
   it("database saturates at its slot ceiling and sheds the excess", () => {
     const r = simulateArchitecture(
       doc(
-        [node("client", "c"), node("server", "s", 200), node("database", "db", 400)],
+        [node("client", "c"), withConfig(node("server", "s", 200), { replicas: 4 }), node("database", "db", 400)],
         [["c", "s"], ["s", "db"]],
       ),
-      // 600 rps offered vs db ceiling ~6 slots / 30ms = 200 rps.
+      // 600 rps offered vs db ceiling ~6 slots / 30ms = 200 rps. One server
+      // (8 slots held ~55ms through the call) caps at ~145 rps before the
+      // database binds, so the tier above is scaled out.
       opts({ trafficRps: 600, durationSec: 8 }),
     );
     expect(r.summary.failed).toBeGreaterThan(100);
@@ -2629,5 +2631,331 @@ describe("ai component inspector knobs reach the engine", () => {
     for (let t = 0; t < 2000; t += 100) engine.advance(100);
     const kv = engine.snapshot().nodes.kv;
     expect((kv?.freeBlocks ?? 0) + (kv?.usedBlocks ?? 0)).toBe(5000);
+  });
+});
+
+describe("LLM pipeline defaults at scale", () => {
+  const withReplicas = (n: DocNode, replicas: number): DocNode => ({ ...n, data: { ...n.data, resources: { ...n.data.resources, replicas } } });
+  const fastServer = (id: string) => withConfig(node("server", id, 400), { capacity: 4096, queueLimit: 4096 });
+  const withoutKeys = (n: DocNode, keys: string[]): DocNode => {
+    const config = { ...n.data.config };
+    for (const k of keys) delete config[k];
+    return { ...n, data: { ...n.data, config } };
+  };
+
+  it("ai-gateway and load-shedder pass 1,000 req/s with no hidden 300 req/s bucket", () => {
+    const r = simulateArchitecture(
+      doc(
+        [node("client", "c"), node("ai-gateway", "gw", 200), node("load-shedder", "ls", 300), fastServer("s")],
+        [["c", "gw"], ["gw", "ls"], ["ls", "s"]],
+      ),
+      opts({ trafficRps: 1000, durationSec: 5 }),
+    );
+    expect(r.summary.failureReasons.throttled ?? 0).toBe(0);
+    expect(r.summary.failureReasons.deprioritized ?? 0).toBe(0);
+    expect(r.summary.failureReasons.rejected ?? 0).toBe(0);
+    expect(r.summary.successRate).toBeGreaterThan(0.99);
+  });
+
+  it("a saved ai-gateway or load-shedder without rate fields is still unlimited", () => {
+    const gw = withoutKeys(node("ai-gateway", "gw", 200), ["rateLimitRps", "burst", "abuseBlockAbovePct", "abuseChallengeAbovePct"]);
+    const ls = withoutKeys(node("load-shedder", "ls", 300), ["rateLimitRps", "burst"]);
+    const topology = buildTopology(doc([node("client", "c"), gw, ls, fastServer("s")], [["c", "gw"], ["gw", "ls"], ["ls", "s"]]), { trafficRps: 1000 });
+    const cfg = (id: string) => topology.nodes.find((n) => n.id === id)!.config;
+    expect(cfg("gw").rateLimitRps).toBe(0);
+    expect(cfg("gw").abuseBlockAbovePct).toBe(100);
+    expect(cfg("ls").rateLimitRps).toBe(0);
+  });
+
+  it("an explicit gateway rate limit still throttles, and the advice names rateLimitRps", () => {
+    const r = simulateArchitecture(
+      doc([node("client", "c"), withConfig(node("ai-gateway", "gw", 200), { rateLimitRps: 300, burst: 300 }), fastServer("s")], [["c", "gw"], ["gw", "s"]]),
+      opts({ trafficRps: 1000, durationSec: 5 }),
+    );
+    expect(r.summary.failureReasons.throttled ?? 0).toBeGreaterThan(2500);
+    expect(r.summary.bottleneckNodeId).toBe("gw");
+    expect(r.summary.explanations[0]).toMatch(/rateLimitRps 300/);
+  });
+
+  it("websocket: messages ride open connections, so the slot count is rps / messagesPerConnection × lifetime", () => {
+    const run = (messagesPerConnection: number) =>
+      simulateArchitecture(
+        doc([node("client", "c"), withConfig(node("websocket-gateway", "ws", 200), { messagesPerConnection, connectionSec: 30 }), fastServer("s")], [["c", "ws"], ["ws", "s"]]),
+        opts({ trafficRps: 100, durationSec: 20 }),
+      );
+    // 100 conn/s × 30 s = 3,000 held against 400 slots: most refused.
+    const perRequest = run(1);
+    expect(perRequest.summary.failureReasons["conn-refused"] ?? 0).toBeGreaterThan(500);
+    expect(perRequest.summary.bottleneckNodeId).toBe("ws");
+    expect(perRequest.summary.explanations[0]).toMatch(/messagesPerConnection/);
+    // 100 / 50 = 2 conn/s × 30 s = 60 held: nothing refused.
+    const sessions = run(50);
+    expect(sessions.summary.failureReasons["conn-refused"] ?? 0).toBe(0);
+    expect(sessions.summary.successRate).toBeGreaterThan(0.99);
+  });
+
+  it("websocket: open connections settle near rps / messagesPerConnection × lifetime", () => {
+    const snap = liveSnap(
+      doc([node("client", "c"), withConfig(node("websocket-gateway", "ws", 200), { messagesPerConnection: 50, connectionSec: 30 }), fastServer("s")], [["c", "ws"], ["ws", "s"]]),
+      opts({ trafficRps: 100, durationSec: 40 }),
+    );
+    expect(snap.nodes.ws?.connectionsOpen ?? 0).toBeGreaterThan(45);
+    expect(snap.nodes.ws?.connectionsOpen ?? 0).toBeLessThan(75);
+  });
+
+  it("speculative decoder speeds up the inference decode below it instead of adding a step", () => {
+    const client = withConfig(node("client", "c"), { timeoutMs: 600000 });
+    const inf = () => withConfig(node("inference-service", "inf", 400), { outputTokens: 200, promptTokens: 500 });
+    const plain = liveSnap(doc([client, inf()], [["c", "inf"]]), opts({ trafficRps: 2, durationSec: 30 }));
+    const drafted = liveSnap(
+      doc([client, node("speculative-decoder", "sd", 200), inf()], [["c", "sd"], ["sd", "inf"]]),
+      opts({ trafficRps: 2, durationSec: 30 }),
+    );
+    const speedup = drafted.nodes.sd?.speedupVsNoDraft ?? 0;
+    expect(speedup).toBeGreaterThan(1.3);
+    const ratio = (plain.nodes.inf?.tpotMeanMs ?? 0) / (drafted.nodes.inf?.tpotMeanMs ?? 1);
+    expect(ratio).toBeCloseTo(speedup, 1);
+    // No step of its own: the decoder's latency is the model's.
+    expect(drafted.nodes.sd?.p50 ?? 0).toBeGreaterThan(0);
+    expect(Math.abs((drafted.nodes.sd?.p50 ?? 0) - (drafted.nodes.inf?.p50 ?? 0))).toBeLessThan(5);
+  });
+
+  it("speculative decoder holds no slots, so 1,000 req/s does not queue or shed at it", () => {
+    const r = simulateArchitecture(
+      doc([node("client", "c"), node("speculative-decoder", "sd", 200), fastServer("s")], [["c", "sd"], ["sd", "s"]]),
+      opts({ trafficRps: 1000, durationSec: 5 }),
+    );
+    expect(r.summary.failureReasons.shed ?? 0).toBe(0);
+    expect(byId(r, "sd")?.maxQueueDepth ?? 1).toBe(0);
+    expect(r.summary.successRate).toBeGreaterThan(0.99);
+  });
+
+  it("circuit breaker ignores a rate limiter's refusals below it and stays closed", () => {
+    const r = simulateArchitecture(
+      doc(
+        [node("client", "c"), node("circuit-breaker", "cb", 200), withConfig(node("rate-limiter", "rl", 300), { rateLimitRps: 50, burst: 50 }), fastServer("s")],
+        [["c", "cb"], ["cb", "rl"], ["rl", "s"]],
+      ),
+      opts({ trafficRps: 100, durationSec: 10 }),
+    );
+    expect(r.summary.failureReasons.throttled ?? 0).toBeGreaterThan(300);
+    expect(r.summary.failureReasons.rejected ?? 0).toBe(0);
+  });
+
+  it("circuit breaker still opens on real dependency errors", () => {
+    const r = simulateArchitecture(
+      doc([node("client", "c"), node("circuit-breaker", "cb", 200), withConfig(fastServer("s"), { errorRatePct: 80 })], [["c", "cb"], ["cb", "s"]]),
+      opts({ trafficRps: 100, durationSec: 10 }),
+    );
+    expect(r.summary.failureReasons.rejected ?? 0).toBeGreaterThan(0);
+  });
+
+  it("a placed model router splits about 60/40 by its easy share, even on equal edge weights", () => {
+    const r = simulateArchitecture(
+      doc([node("client", "c"), node("model-router", "mr", 200), fastServer("small"), fastServer("large")], [["c", "mr"], ["mr", "small"], ["mr", "large"]]),
+      opts({ trafficRps: 200, durationSec: 20 }),
+    );
+    const small = byId(r, "small")?.processed ?? 0;
+    const large = byId(r, "large")?.processed ?? 0;
+    expect(small / (small + large)).toBeGreaterThan(0.57);
+    expect(small / (small + large)).toBeLessThan(0.63);
+  });
+
+  it("a side-attached kv manager with a full ledger reports overflow instead of failing the fan-out", () => {
+    const snapDoc = doc(
+      [node("client", "c"), fastServer("app"), withConfig(node("kv-cache-manager", "kv", 600), { maxBlocks: 10 }), fastServer("model")],
+      [["c", "app"], ["app", "kv"], ["app", "model"]],
+    );
+    const r = simulateArchitecture(snapDoc, opts({ trafficRps: 50, durationSec: 5 }));
+    expect(r.summary.failureReasons.shed ?? 0).toBe(0);
+    expect(r.summary.successRate).toBeGreaterThan(0.99);
+    expect(liveSnap(snapDoc, opts({ trafficRps: 50, durationSec: 5 })).nodes.kv?.kvOverflowPerS ?? 0).toBeGreaterThan(0);
+  });
+
+  it("an inline kv manager still sheds at its cliff", () => {
+    const r = simulateArchitecture(
+      doc([node("client", "c"), withConfig(node("kv-cache-manager", "kv", 200), { maxBlocks: 10 }), fastServer("s")], [["c", "kv"], ["kv", "s"]]),
+      opts({ trafficRps: 50, durationSec: 5 }),
+    );
+    expect(r.summary.failureReasons.shed ?? 0).toBeGreaterThan(0);
+  });
+
+  it("a kv manager left at one replica takes the replica count of the inference fleet it sits beside", () => {
+    const d = doc(
+      [node("client", "c"), fastServer("app"), withConfig(node("kv-cache-manager", "kv", 600), { maxBlocks: 100 }), withReplicas(node("inference-service", "inf", 600), 4)],
+      [["c", "app"], ["app", "kv"], ["app", "inf"]],
+    );
+    expect(buildTopology(d, { trafficRps: 10 }).nodes.find((n) => n.id === "kv")?.config.instances).toBe(4);
+    const kv = liveSnap(d, opts({ trafficRps: 5, durationSec: 2 })).nodes.kv;
+    expect((kv?.freeBlocks ?? 0) + (kv?.usedBlocks ?? 0)).toBe(400);
+  });
+
+  it("per-node latency is the whole-run mean and queue depth is the run's mean and peak", () => {
+    const slow = withConfig(node("server", "s", 200), { capacity: 4, queueLimit: 2000 });
+    const s = { ...slow, data: { ...slow.data, resources: { ...slow.data.resources, latencyMs: 50 } } };
+    // 4 slots × 20/s = 80/s capacity against 120/s offered: the queue builds.
+    const r = simulateArchitecture(doc([withConfig(node("client", "c"), { timeoutMs: 600000 }), s], [["c", "s"]]), opts({ trafficRps: 120, durationSec: 10 }));
+    const n = byId(r, "s")!;
+    expect(n.maxQueueDepth).toBeGreaterThan(100);
+    expect(n.avgQueueDepth).toBeGreaterThan(0);
+    expect(n.avgQueueDepth).toBeLessThan(n.maxQueueDepth);
+    // Own work is the 50 ms service time; the queue wait is reported apart.
+    // It also counts requests still queued at the end, so together they
+    // cover at least what the client measured on completed requests.
+    expect(n.avgLatencyMs).toBeGreaterThan(45);
+    expect(n.avgLatencyMs).toBeLessThan(60);
+    expect(n.avgQueueWaitMs).toBeGreaterThan(500);
+    expect(n.avgLatencyMs + n.avgQueueWaitMs).toBeGreaterThan(r.summary.meanLatencyMs * 0.75);
+    expect(r.summary.explanations[0]).toMatch(/Add replicas there \(now 1\)/);
+  });
+
+  const slowNode = (type: string, id: string, x: number, latencyMs: number, config: Record<string, unknown>): DocNode => {
+    const n = withConfig(node(type, id, x), config);
+    return { ...n, data: { ...n.data, resources: { ...n.data.resources, latencyMs } } };
+  };
+
+  it("a full message queue is blamed on the queue and names the consumer that cannot drain it", () => {
+    const r = simulateArchitecture(
+      doc(
+        [node("client", "c"), fastServer("app"), withConfig(node("message-queue", "q", 600), { queueLimit: 100 }), slowNode("worker", "w", 800, 100, { capacity: 1 })],
+        [["c", "app"], ["app", "q"], ["q", "w"]],
+      ),
+      opts({ trafficRps: 100, durationSec: 5 }),
+    );
+    expect(r.summary.failureReasons.shed ?? 0).toBeGreaterThan(0);
+    expect(r.summary.bottleneckNodeId).toBe("q");
+    expect(r.summary.explanations[0]).toMatch(/queue filled \(100 of 100/);
+    expect(r.summary.explanations[0]).toMatch(/consumers cannot drain it: Worker/);
+  });
+
+  it("a full queue whose consumers wait on a saturated database names the database", () => {
+    const r = simulateArchitecture(
+      doc(
+        [
+          node("client", "c"),
+          fastServer("app"),
+          withConfig(node("message-queue", "q", 600), { queueLimit: 100 }),
+          withConfig(node("worker", "w", 800), { capacity: 64 }),
+          slowNode("database", "db", 1000, 100, { capacity: 2, queueLimit: 2000 }),
+        ],
+        [["c", "app"], ["app", "q"], ["q", "w"], ["w", "db"]],
+      ),
+      opts({ trafficRps: 200, durationSec: 5 }),
+    );
+    expect(r.summary.failureReasons.shed ?? 0).toBeGreaterThan(0);
+    expect(r.summary.bottleneckNodeId).toBe("db");
+    // Worker slots all wait on the database, so the queue fills although
+    // the worker itself looks idle.
+    expect(byId(r, "w")!.utilization).toBeLessThan(0.5);
+    expect(r.summary.explanations[0]).toMatch(/Message Queue queued behind it \(100 of 100\)/);
+  });
+
+  it("a server queue full behind a contended database names the database", () => {
+    const r = simulateArchitecture(
+      doc([node("client", "c"), withConfig(node("server", "s", 200), { replicas: 4 }), node("database", "db", 400)], [["c", "s"], ["s", "db"]]),
+      opts({ trafficRps: 350, durationSec: 8 }),
+    );
+    expect(byId(r, "db")!.utilization).toBeGreaterThan(0.85);
+    expect(r.summary.bottleneckNodeId).toBe("db");
+    expect(r.summary.explanations[0]).toMatch(/Server queued behind it/);
+  });
+
+  it("a write-bound database is told replicas add no write throughput", () => {
+    const r = simulateArchitecture(
+      doc(
+        [node("client", "c"), withConfig(node("server", "s", 200), { replicas: 16 }), withConfig(node("database", "db", 400), { replicas: 8, readFraction: 0.2 })],
+        [["c", "s"], ["s", "db"]],
+      ),
+      opts({ trafficRps: 800, durationSec: 8 }),
+    );
+    expect(byId(r, "db")!.lockWaitMs ?? 0).toBeGreaterThan(30);
+    expect(r.summary.bottleneckNodeId).toBe("db");
+    expect(r.summary.explanations[0]).toMatch(/write lock .* no write throughput \(now 8\)/);
+  });
+
+  it("a sharded store with one hot shard is told more shards do not help", () => {
+    const r = simulateArchitecture(
+      doc(
+        [node("client", "c"), fastServer("s"), withConfig(node("sharded-database", "db", 400), { shardCount: 8, hotKeyPct: 80 })],
+        [["c", "s"], ["s", "db"]],
+      ),
+      opts({ trafficRps: 600, durationSec: 6 }),
+    );
+    const db = byId(r, "db")!;
+    expect(db.hottestShardUtilization ?? 0).toBeGreaterThan(2 * db.utilization);
+    expect(r.summary.bottleneckNodeId).toBe("db");
+    expect(r.summary.explanations[0]).toMatch(/One shard carries the load/);
+  });
+
+  it("a healthy run names the busiest component with its headroom, not a fix", () => {
+    const r = simulateArchitecture(
+      doc([node("client", "c"), slowNode("server", "s", 200, 50, { capacity: 4, queueLimit: 2000 })], [["c", "s"]]),
+      opts({ trafficRps: 50, durationSec: 6 }),
+    );
+    expect(r.summary.failed).toBe(0);
+    expect(r.summary.explanations[0]).toMatch(/busiest component at \d+% mean utilisation\. Nothing refused traffic; it has room for about [\d.]+× this load/);
+  });
+
+  it("a server whose slots wait on a database with headroom is named itself", () => {
+    const r = simulateArchitecture(
+      doc([node("client", "c"), node("server", "s", 200), node("database", "db", 400)], [["c", "s"], ["s", "db"]]),
+      opts({ trafficRps: 5000, durationSec: 5 }),
+    );
+    expect(byId(r, "db")!.utilization).toBeLessThan(0.85);
+    expect(r.summary.bottleneckNodeId).toBe("s");
+    expect(r.summary.explanations[0]).toMatch(/holds a slot through Database/);
+  });
+
+  it("a full queue whose consumers wait on a database with headroom names the consumer's slots", () => {
+    const r = simulateArchitecture(
+      doc(
+        [node("client", "c"), fastServer("app"), withConfig(node("message-queue", "q", 600), { queueLimit: 100 }), node("worker", "w", 800), withConfig(node("database", "db", 1000), { replicas: 8 })],
+        [["c", "app"], ["app", "q"], ["q", "w"], ["w", "db"]],
+      ),
+      opts({ trafficRps: 400, durationSec: 10 }),
+    );
+    expect(r.summary.bottleneckNodeId).toBe("q");
+    expect(r.summary.explanations[0]).toMatch(/consumers cannot drain it: Worker \(1 replica, \d+ms per message, \d+ms of it waiting on Database/);
+  });
+
+  it("every component that refused traffic is named, worst first", () => {
+    const r = simulateArchitecture(
+      doc(
+        [node("client", "c"), withConfig(node("ai-gateway", "gw", 200), { rateLimitRps: 300, burst: 300 }), slowNode("server", "s", 400, 50, { capacity: 4, queueLimit: 50 })],
+        [["c", "gw"], ["gw", "s"]],
+      ),
+      opts({ trafficRps: 1000, durationSec: 5 }),
+    );
+    expect(r.summary.failureReasons.throttled ?? 0).toBeGreaterThan(0);
+    expect(r.summary.failureReasons.shed ?? 0).toBeGreaterThan(0);
+    expect(r.summary.bottleneckNodeId).toBe("gw");
+    expect(r.summary.explanations.some((e) => /^Server also limits the run: its queue filled/.test(e))).toBe(true);
+  });
+
+  it("utilisation is the run's mean of per-second samples, never above its peak", () => {
+    const r = simulateArchitecture(
+      doc([node("client", "c"), slowNode("server", "s", 200, 50, { capacity: 4, queueLimit: 2000 })], [["c", "s"]]),
+      opts({ trafficRps: 60, durationSec: 5 }),
+    );
+    const s = byId(r, "s")!;
+    expect(s.utilization).toBeGreaterThan(0.5);
+    expect(s.peakUtilization).toBeGreaterThanOrEqual(s.utilization);
+    expect(s.queueLimit).toBeGreaterThan(0);
+  });
+});
+
+describe("background simulation jobs", () => {
+  it("a background run returns the same result as an inline one", async () => {
+    const { startSimulationJob, getSimulationJob } = await import("./jobs");
+    const d = doc([node("client", "c"), node("server", "s", 200)], [["c", "s"]]);
+    const options = opts({ trafficRps: 50, durationSec: 5 });
+    const job = startSimulationJob(d, options);
+    expect(job.status).toBe("running");
+    for (let i = 0; i < 200 && getSimulationJob(job.id)?.status === "running"; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    const done = getSimulationJob(job.id);
+    expect(done?.status).toBe("done");
+    expect(done?.status === "done" ? done.result : null).toEqual(simulateArchitecture(d, options));
   });
 });

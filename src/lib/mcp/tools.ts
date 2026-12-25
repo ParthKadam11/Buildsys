@@ -4,7 +4,8 @@ import { createNodeFromRegistry, isValidConnection } from "../workspace-actions"
 import { spreadOverlappingCards } from "../spread-cards";
 import { buildInfraDesignSpec, type InfraFile } from "./infra";
 import { fetchGithubInfraFiles } from "./github";
-import { simulateArchitecture, type SimFault } from "../sim/engine";
+import { assertRunnable, estimatedOffered, simulateArchitecture, type SimFault } from "../sim/engine";
+import { getSimulationJob, startSimulationJob, SYNC_OFFERED_LIMIT } from "../sim/jobs";
 import { documentFromTopology, OUR_TO_THEIRS, ourTypeForTheirKind, theirKindFor } from "../sim/topology";
 import { sanitizeFaults } from "../../vendor/sim/sim/faults";
 import type { NodeKind, Topology } from "../../vendor/sim/sim/types";
@@ -157,7 +158,7 @@ export const MCP_TOOLS: readonly McpToolDefinition[] = [
   {
     name: "simulate_design",
     description:
-      "Simulate a design with the same engine as the canvas: offered load, duration and seed in; exact totals (completed/failed, failure reasons, p50/p95/p99), per-node table and the bottleneck out. Accepts designId, document or topology. p50/p95/p99 cover completed requests only: judge a latency target together with successRate, never from p95 alone. A node's avgLatencyMs is its p50 including the downstream calls it waits on, so a node's own cost is its value minus its slowest child's.",
+      "Simulate a design with the same engine as the canvas: offered load, duration and seed in; exact totals (completed/failed, failure reasons, p50/p95/p99), per-node table and the bottleneck out. Accepts designId, document or topology. p50/p95/p99 cover completed requests only: judge a latency target together with successRate, never from p95 alone. A node's avgLatencyMs is its mean over every request it completed in the run (p50LatencyMs is the trailing 5 s p50), including the downstream calls it waits on, so a node's own cost is its value minus its slowest child's. avgQueueDepth/maxQueueDepth are sampled once per simulated second; queueBuffered is the depth at the end. Runs above 200,000 offered requests (trafficRps x durationSec) start in the background and return {jobId, status: 'running'}: poll get_simulation with that jobId every few seconds until status is 'done'.",
     inputSchema: objectSchema({
       designId: { type: "string", description: "designId returned by create_design (preferred over document)." },
       document: { type: "object" },
@@ -167,7 +168,14 @@ export const MCP_TOOLS: readonly McpToolDefinition[] = [
       seed: { type: "number", description: "Deterministic seed (default 42)." },
       timeoutMs: { type: "number", description: "Global downstream timeout override, 0 = per-node defaults. Does not apply to clients; set the client node's config.timeoutMs instead." },
       maxRetries: { type: "number", description: "Global retry override." },
+      background: { type: "boolean", description: "Run in the background and poll get_simulation (automatic above 200,000 offered requests)." },
     }),
+  },
+  {
+    name: "get_simulation",
+    description:
+      "Poll a background simulation started by simulate_design. Returns {status: 'running', progress 0..1} until the run finishes, then {status: 'done', summary, nodes, warnings} exactly as simulate_design returns inline, or {status: 'error', error}. Finished runs are kept 15 minutes.",
+    inputSchema: objectSchema({ jobId: { type: "string", description: "jobId returned by simulate_design." } }, ["jobId"]),
   },
   {
     name: "design_from_infra",
@@ -269,9 +277,10 @@ function depths(
 const KNOWN_TOPOLOGY_CONFIG_KEYS = new Set([
   "bsConfig", "capacity", "serviceMs", "serviceCv", "queueLimit", "errorRatePct",
   "lockMs", "readFractionPct", "replicationLagMs", "prefixRps", "coldStartMs",
-  "keepWarmMs", "maxConcurrency", "partitions", "shardCount", "hotKeyPct",
+  "keepWarmMs", "maxConcurrency", "partitions", "shardCount", "shardCapacity", "hotKeyPct",
   "hotKeyFraction", "authFailRatePct", "keySkew", "herdSize", "herdSpreadMs",
   "replicas", "rateLimitRps", "burst", "errorThresholdPct", "windowSec",
+  "connectionSec", "messagesPerConnection", "lowPrioritySharePct", "priorityReservePct",
   "cooldownSec", "halfOpenProbes", "hitRatePct", "cacheKeys", "cacheTtlSec",
   "budgetUsdPerWindow", "budgetWindowSec", "flushIntervalSec", "requestCostUsd",
   "abuseBlockAbovePct", "abuseChallengeAbovePct", "challengeMs", "sampleRatePct",
@@ -564,15 +573,46 @@ function simulateDesign(rawArgs: Args) {
   } else {
     throw new Error("simulate_design needs a document or a topology argument");
   }
-  const result = simulateArchitecture(document, {
+  const options = {
     trafficRps: Math.max(1, num(args.trafficRps, 100)),
     durationSec: Math.min(3600, Math.max(1, num(args.durationSec, 10))),
     seed: Math.max(0, Math.round(num(args.seed, 42))),
     timeoutMs: num(args.timeoutMs, 0),
     maxRetries: num(args.maxRetries, 0),
     faults: (Array.isArray(args.faults) ? (args.faults as SimFault[]) : undefined),
-  });
+  };
+  // A long run outlasts an MCP client's per-call timeout, so it runs in the
+  // background and is polled with get_simulation.
+  if (args.background === true || estimatedOffered(options) > SYNC_OFFERED_LIMIT) {
+    assertRunnable(document, options.trafficRps, options.durationSec);
+    const job = startSimulationJob(document, options);
+    jobWarnings.set(job.id, warnings);
+    return {
+      jobId: job.id,
+      status: job.status,
+      progress: job.progress,
+      warnings,
+      next: `Background run (${estimatedOffered(options).toLocaleString()} offered requests). Call get_simulation with this jobId every few seconds until status is 'done'.`,
+    };
+  }
+  const result = simulateArchitecture(document, options);
   return { summary: result.summary, nodes: result.nodes, warnings };
+}
+
+const jobWarnings = new Map<string, string[]>();
+
+function getSimulation(args: Args) {
+  const id = str(args.jobId);
+  if (!id) throw new Error("get_simulation needs the jobId simulate_design returned");
+  const job = getSimulationJob(id);
+  if (!job) {
+    jobWarnings.delete(id);
+    throw new Error(`simulation ${id} not found or expired (finished runs are kept 15 minutes); run simulate_design again`);
+  }
+  if (job.status === "running") return { jobId: id, status: job.status, progress: Number(job.progress.toFixed(3)) };
+  const warnings = jobWarnings.get(id) ?? [];
+  if (job.status === "error") return { jobId: id, status: job.status, error: job.error, warnings };
+  return { jobId: id, status: job.status, summary: job.result.summary, nodes: job.result.nodes, warnings };
 }
 
 async function designFromInfra(args: Args) {
@@ -626,5 +666,6 @@ export const MCP_HANDLERS: Record<string, McpHandler> = {
   design_from_infra: designFromInfra,
   validate_design: validateDesign,
   simulate_design: simulateDesign,
+  get_simulation: getSimulation,
 };
 
