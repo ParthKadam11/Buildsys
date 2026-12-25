@@ -153,6 +153,44 @@ describe("exact fixes", () => {
     expect(fix.findings.some((f) => f.includes("turns away"))).toBe(true);
     expect(fix.steps.every((s) => s.text.startsWith("Select") || s.text.startsWith("Also"))).toBe(true);
   });
+
+  it("tells a throttled API gateway to raise Allowed rate, not Replicas", () => {
+    const t = topo(
+      [["Client", "client", { rps: 200 }], ["GW", "apigateway", { rateLimitRps: 50, burst: 50 }], ["Server", "service", { capacity: 128 }]],
+      [["Client", "GW"], ["GW", "Server"]],
+    );
+    const m = buildSolutions(t, snapshotAfter(t, 10_000), "running");
+    const stepText = m.fixes.flatMap((f) => f.steps).map((s) => s.text).join(" ");
+    expect(stepText).toContain("Allowed rate");
+    expect(stepText).not.toContain("set Replicas");
+  });
+
+  it("traces an open circuit breaker to the failing downstream service", () => {
+    const t = topo(
+      [
+        ["Client", "client", { rps: 50 }],
+        ["CB", "breaker"],
+        ["Server", "service", { capacity: 64, errorRate: 0.9 }],
+      ],
+      [["Client", "CB"], ["CB", "Server"]],
+    );
+    const m = buildSolutions(t, snapshotAfter(t, 10_000), "running");
+    expect(m.fixes.some((f) => f.targetId === "Server")).toBe(true);
+    expect(m.fixes.flatMap((f) => f.steps).some((s) => s.text.includes("Random errors"))).toBe(true);
+  });
+
+  it("does not flag healthy LLM inference latency above 1s as a client danger", () => {
+    const t = topo(
+      [
+        ["Client", "client", { rps: 5, timeoutMs: 30_000 }],
+        ["LLM", "inference", { instances: 4, outputTokens: 200 }],
+      ],
+      [["Client", "LLM"]],
+    );
+    const m = buildSolutions(t, snapshotAfter(t, 15_000), "running");
+    expect(m.complete).toBe(true);
+    expect(m.fixes).toEqual([]);
+  });
 });
 
 describe("holdSteady", () => {

@@ -42,9 +42,11 @@ const fixFor = (d: DangerDiagnosis, topology: Topology, snapshot: SimSnapshot): 
   }
   const stats = snapshot.nodes[d.targetId];
   const target = topology.nodes.find((n) => n.id === d.targetId);
-  const exact = d.key.endsWith(":errors")
+  const traceKeys = [":errors", ":breaker-open", ":sidecar-open", ":gate", ":fits"];
+  const shouldTrace = traceKeys.some((k) => d.key.endsWith(k)) || d.key.includes(":impact:");
+  const exact = shouldTrace
     ? exactFailureFix(topology, snapshot, d.nodeId)
-    : (d.key.endsWith(":latency") || d.key.endsWith(":gate")) && target && target.kind !== "client" && stats
+    : d.key.endsWith(":latency") && target && target.kind !== "client" && stats
       ? capacityFix(target, stats)
       : null;
   return exact ?? { findings: [], steps: [{ text: d.solution }], targetId: d.targetId };

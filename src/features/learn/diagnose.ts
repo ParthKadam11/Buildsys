@@ -236,7 +236,11 @@ export function diagnoseDangerNodes(
       continue;
     }
 
-    if (settled && kind === "client" && s.p99 >= 1000 && s.throughput > 0) {
+    // Healthy LLM topologies routinely take >1s per response by design;
+    // only flag client p99 >= 1s as a danger when no inference node is in
+    // the topology (or a concrete bottleneck was identified).
+    const hasInference = topology.nodes.some((n) => n.kind === "inference");
+    if (settled && kind === "client" && s.p99 >= 1000 && s.throughput > 0 && (!hasInference || opts.bottleneckId)) {
       const targetId = opts.bottleneckId ?? node.id;
       push({
         nodeId: node.id, label, targetId,

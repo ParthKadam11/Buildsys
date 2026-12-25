@@ -62,18 +62,188 @@ function saturated(node: SimNode, s: NodeStats): boolean {
   return s.inFlight + (s.waitingOnDownstream ?? 0) >= instances * capacity * 0.95;
 }
 
-/** Field change that gives `node` enough slots for the traffic it is offered. */
-export function capacityFix(node: SimNode, s: NodeStats): ExactFix {
+/** Field change that gives `node` enough capacity or headroom for the traffic it is offered. */
+export function capacityFix(node: SimNode, s: NodeStats, ctx?: Ctx): ExactFix {
   const arrival = s.arrivalRate;
-  if (node.kind === "ratelimiter") {
+
+  if (node.kind === "ratelimiter" || node.kind === "apigateway" || node.kind === "loadshedder") {
     const current = node.config.rateLimitRps ?? 0;
     const next = Math.max(current + 10, Math.ceil((arrival * 1.1) / 10) * 10);
+    const unlimitedHint = node.kind === "ratelimiter" ? "" : " (or set it to 0 for no limit)";
     return {
       targetId: node.id,
       findings: [],
-      steps: [{ text: `Select ${node.label} and set Allowed rate from ${current} to ${next} rps.`, detail: `It is offered ${formatRate(arrival)}.` }],
+      steps: [
+        {
+          text: `Select ${node.label} and set Allowed rate from ${current} to ${next} rps${unlimitedHint}.`,
+          detail: `It is offered ${formatRate(arrival)}; replicas do not add rate-limit tokens.`,
+        },
+      ],
     };
   }
+
+  if (node.kind === "websocket") {
+    const perConn = Math.max(1, Math.floor(node.config.messagesPerConnection ?? 1));
+    const holdSec = (node.config.connectionMs ?? 30_000) / 1000;
+    const maxConn = Math.max(1, s.maxConnections ?? node.config.capacity);
+    const { instances } = slotsOf(node);
+    const neededConn = Math.ceil((arrival / perConn) * holdSec / TARGET_BUSY);
+    const perInst = Math.max(1, Math.floor(maxConn / instances));
+    const nextReplicas = Math.min(MAX_REPLICAS, Math.max(instances + 1, Math.ceil(neededConn / perInst)));
+    return {
+      targetId: node.id,
+      findings: [],
+      steps: [
+        {
+          text: `Select ${node.label} and set Replicas from ${instances} to ${nextReplicas}, or raise Messages per connection (now ${perConn}).`,
+          detail: `Open connections settle near rps ÷ ${perConn} × ${holdSec}s (~${neededConn} slots needed for 70% busy).`,
+        },
+      ],
+    };
+  }
+
+  if (node.kind === "inference") {
+    if (s.fitsOnGpus === false) {
+      return {
+        targetId: node.id,
+        findings: [`${node.label}'s model weights do not fit on the selected GPUs.`],
+        steps: [{ text: `Select ${node.label} and lower precision, pick a smaller model, or increase GPUs per replica.` }],
+      };
+    }
+    const { instances } = slotsOf(node);
+    const kv = Math.max(s.kvOccupancy ?? 0, s.utilization);
+    const nextReplicas = Math.min(
+      MAX_REPLICAS,
+      Math.max(instances + 1, Math.ceil((instances * Math.max(kv, 0.85)) / TARGET_BUSY)),
+    );
+    return {
+      targetId: node.id,
+      findings: [],
+      steps: [
+        {
+          text: `Select ${node.label} and set Replicas from ${instances} to ${nextReplicas} (or raise KV pool size).`,
+          detail: `KV cache is ${formatPct(kv)} full; each replica adds its own GPU and KV pool.`,
+        },
+      ],
+    };
+  }
+
+  if (node.kind === "shard") {
+    const shards = Math.max(1, Math.floor(node.config.shardCount ?? 4));
+    const hot = s.maxShardUtilization ?? 0;
+    if (hot >= 0.85 && hot > 2 * s.utilization) {
+      const cap = Math.max(1, Math.floor(node.config.shardCapacity ?? 4));
+      const nextCap = Math.min(MAX_SLOTS, Math.max(cap + 2, Math.ceil((cap * hot) / TARGET_BUSY)));
+      return {
+        targetId: node.id,
+        findings: [`One shard on ${node.label} is ${formatPct(hot)} busy while the cluster averages ${formatPct(s.utilization)} (hot-key skew).`],
+        steps: [
+          {
+            text: `Select ${node.label} and set Shard capacity from ${cap} to ${nextCap}, or add a Cache in front.`,
+            detail: `Adding more shards (now ${shards}) does not split a hot key.`,
+          },
+        ],
+      };
+    }
+    const nextShards = Math.max(shards + 1, Math.ceil((shards * Math.max(s.utilization, 0.85)) / TARGET_BUSY));
+    return {
+      targetId: node.id,
+      findings: [],
+      steps: [
+        {
+          text: `Select ${node.label} and set Shards from ${shards} to ${nextShards}.`,
+          detail: `A sharded store scales by shard count or shard capacity, not replicas.`,
+        },
+      ],
+    };
+  }
+
+  if (node.kind === "db" && (s.lockWaitMs ?? 0) > 0.25 * Math.max(1, s.p50)) {
+    const { instances } = slotsOf(node);
+    return {
+      targetId: node.id,
+      findings: [`Writes on ${node.label} wait ~${formatMs(s.lockWaitMs ?? 0)} on the write lock.`],
+      steps: [
+        {
+          text: `Reduce writes to ${node.label} (add a Cache or batch writes) or replace it with a Sharded Database.`,
+          detail: `Replicas (now ${instances}) add read slots but no write throughput under lock contention.`,
+        },
+      ],
+    };
+  }
+
+  if (node.kind === "lambda") {
+    const current = Math.max(1, Math.floor(node.config.maxConcurrency ?? 10));
+    const holdS = Math.max(node.config.serviceMs / 1000, s.p50 / 1000);
+    const next = Math.min(MAX_SLOTS, Math.max(current + 5, Math.ceil((arrival * holdS) / TARGET_BUSY)));
+    return {
+      targetId: node.id,
+      findings: [],
+      steps: [
+        {
+          text: `Select ${node.label} and set Max concurrency from ${current} to ${next}.`,
+          detail: `It is offered ${formatRate(arrival)} and needs ~${next} concurrent executions for 70% busy.`,
+        },
+      ],
+    };
+  }
+
+  if (node.kind === "bulkhead") {
+    const current = Math.max(1, Math.floor(node.config.capacity));
+    const next = Math.min(MAX_SLOTS, Math.max(current + 4, Math.ceil(current * 1.5)));
+    return {
+      targetId: node.id,
+      findings: [],
+      steps: [
+        {
+          text: `Select ${node.label} and set Slots per instance from ${current} to ${next}.`,
+          detail: `Calls are being rejected past its ${current}-slot bulkhead pool.`,
+        },
+      ],
+    };
+  }
+
+  if (node.kind === "kvcache") {
+    const { instances } = slotsOf(node);
+    return {
+      targetId: node.id,
+      findings: [],
+      steps: [
+        {
+          text: `Select ${node.label} and set Replicas from ${instances} to ${Math.min(MAX_REPLICAS, instances + 1)} or raise Max blocks.`,
+          detail: `Its KV block pool is full at ${formatRate(arrival)}.`,
+        },
+      ],
+    };
+  }
+
+  if ((node.kind === "queue" || node.kind === "streambroker" || node.kind === "retryqueue") && ctx) {
+    const consumers = children(ctx, node.id);
+    if (consumers.length === 0) {
+      return {
+        targetId: node.id,
+        findings: [`Nothing consumes ${node.label}.`],
+        steps: [{ text: `Connect a Worker to ${node.label} so buffered messages can drain.` }],
+      };
+    }
+    const consumer = consumers[0]!;
+    const cStats = ctx.snapshot.nodes[consumer.id];
+    if (cStats) {
+      const deeper = rootFix(ctx, consumer, 1, new Set([node.id]));
+      if (deeper) {
+        return {
+          ...deeper,
+          findings: [`${node.label} is backing up because ${consumer.label} cannot drain it fast enough.`, ...deeper.findings],
+        };
+      }
+      const cFix = capacityFix(consumer, cStats, ctx);
+      return {
+        ...cFix,
+        findings: [`${node.label} is backing up because ${consumer.label} cannot drain it fast enough.`, ...cFix.findings],
+      };
+    }
+  }
+
   const { instances, capacity } = slotsOf(node);
   const taken = s.inFlight + (s.waitingOnDownstream ?? 0);
   const ownS = Math.max(0, node.config.serviceMs) / 1000;
@@ -145,11 +315,43 @@ function causesFor(ctx: Ctx, node: SimNode, depth: number, seen: Set<string>): C
   const arrival = Math.max(s.arrivalRate, 1e-9);
   const causes: Cause[] = [];
 
+  if (node.kind === "inference" && s.fitsOnGpus === false) {
+    return [{ share: 1, fix: capacityFix(node, s, ctx) }];
+  }
+
+  // An open circuit breaker is a symptom of its failing downstream: trace past it.
+  if ((node.kind === "breaker" || node.kind === "sidecar") && s.breakerState === "open") {
+    const failing = failingBelow(ctx, node.id, seen);
+    if (failing) {
+      const deeper = rootFix(ctx, failing.k, depth + 1, seen);
+      if (deeper) {
+        return [{ share: 1, fix: { ...deeper, findings: [`${node.label} opened because ${failing.k.label} is failing.`, ...deeper.findings] } }];
+      }
+    }
+    const firstKid = children(ctx, node.id)[0];
+    if (firstKid && ctx.snapshot.nodes[firstKid.id]) {
+      const deeper = rootFix(ctx, firstKid, depth + 1, seen) ?? capacityFix(firstKid, ctx.snapshot.nodes[firstKid.id]!, ctx);
+      return [{ share: 1, fix: { ...deeper, findings: [`${node.label} opened to protect ${firstKid.label}.`, ...deeper.findings] } }];
+    }
+  }
+
+  // Explicit gate/pool refusals (rate limits, websocket table, lambda, bulkhead, load shedder).
+  const gateRefused =
+    (s.throttledRate ?? 0) +
+    (s.connectionRejectRate ?? 0) +
+    (s.bulkheadRejectedRate ?? 0) +
+    (s.highSheddedRate ?? 0) +
+    (s.retentionDropRate ?? 0);
+  const gateShare = gateRefused / arrival;
+  if (gateShare >= MIN_SHARE) {
+    causes.push({ share: gateShare, fix: capacityFix(node, s, ctx) });
+  }
+
   // A client has no line of its own: its sheds are its callee's, passed back.
   const isClient = node.kind === "client";
   const shedShare = isClient ? 0 : s.shedRate / arrival;
   if (shedShare >= MIN_SHARE) {
-    const fix = capacityFix(node, s);
+    const fix = capacityFix(node, s, ctx);
     causes.push({
       share: shedShare,
       fix: { ...fix, findings: [`${node.label} turns away ${formatPct(shedShare)} of its requests because its line is full.`, ...fix.findings] },
@@ -162,8 +364,15 @@ function causesFor(ctx: Ctx, node: SimNode, depth: number, seen: Set<string>): C
     const slow = kids.reduce((a, b) => (ctx.snapshot.nodes[b.id]!.p99 > ctx.snapshot.nodes[a.id]!.p99 ? b : a));
     const slowStats = ctx.snapshot.nodes[slow.id]!;
     if (saturated(slow, slowStats)) {
-      const deeper = rootFix(ctx, slow, depth + 1, seen) ?? capacityFix(slow, slowStats);
-      causes.push({ share: timeoutShare, fix: deeper });
+      const deeper = rootFix(ctx, slow, depth + 1, seen) ?? capacityFix(slow, slowStats, ctx);
+      const retrySteps: FixStep[] =
+        (node.config.retries ?? 0) > 0
+          ? [{ text: `Lower Retries on ${node.label} (now ${node.config.retries}) to stop amplifying load on ${slow.label}.` }]
+          : [];
+      causes.push({
+        share: timeoutShare,
+        fix: { ...deeper, steps: [...deeper.steps, ...retrySteps] },
+      });
     } else {
       causes.push({ share: timeoutShare, fix: timeoutFix(node, slow, slowStats) });
     }
@@ -184,7 +393,7 @@ function causesFor(ctx: Ctx, node: SimNode, depth: number, seen: Set<string>): C
   }
 
   if (causes.length === 0 && !isClient && saturated(node, s) && s.errorRate >= MIN_SHARE) {
-    causes.push({ share: s.errorRate, fix: capacityFix(node, s) });
+    causes.push({ share: s.errorRate, fix: capacityFix(node, s, ctx) });
   }
   return causes.sort((a, b) => b.share - a.share);
 }
