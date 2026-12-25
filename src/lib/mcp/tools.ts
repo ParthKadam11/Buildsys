@@ -134,7 +134,7 @@ export const MCP_TOOLS: readonly McpToolDefinition[] = [
         },
         edges: {
           type: "array",
-          description: "Connections by node id: [{from, to}].",
+          description: "Connections by node id: [{from, to, mode?}]. mode is request, tap, parallel, or fallback.",
           items: { type: "object", additionalProperties: true },
         },
         trafficRps: {
@@ -281,7 +281,7 @@ const KNOWN_TOPOLOGY_CONFIG_KEYS = new Set([
   "hotKeyFraction", "authFailRatePct", "keySkew", "herdSize", "herdSpreadMs",
   "replicas", "rateLimitRps", "burst", "errorThresholdPct", "windowSec",
   "connectionSec", "messagesPerConnection", "lowPrioritySharePct", "priorityReservePct",
-  "cooldownSec", "halfOpenProbes", "hitRatePct", "cacheKeys", "cacheTtlSec",
+  "cooldownSec", "halfOpenProbes", "hitRatePct", "cacheKeys", "cacheTtlSec", "lookupMode",
   "budgetUsdPerWindow", "budgetWindowSec", "flushIntervalSec", "requestCostUsd",
   "abuseBlockAbovePct", "abuseChallengeAbovePct", "challengeMs", "sampleRatePct",
   "overheadMs", "trainingTokens", "epochs", "tokPerSecPerGpu", "pricePer1M",
@@ -374,7 +374,10 @@ function createDesign(args: Args) {
       warnings.push(`skipped invalid connection ${a.type} -> ${b.type} (${from} -> ${to})`);
       continue;
     }
-    edges.push({ id: `e-${from}-${to}`, source: from, target: to, type: "buildsys", data: { protocol: "HTTP" } });
+    const mode = str(r.mode);
+    const edgeMode = mode === "tap" || mode === "parallel" || mode === "fallback" ? mode : undefined;
+    if (mode && mode !== "request" && !edgeMode) warnings.push(`edge ${from} -> ${to}: unknown mode "${mode}" (using request)`);
+    edges.push({ id: `e-${from}-${to}`, source: from, target: to, type: "buildsys", data: { protocol: "HTTP", ...(edgeMode ? { mode: edgeMode } : {}) } });
   }
 
   // Automatic layout for nodes without a position: columns by depth,

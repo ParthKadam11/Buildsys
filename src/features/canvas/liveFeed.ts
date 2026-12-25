@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import type { SimSnapshot, Topology } from "../../vendor/sim/sim/types";
+import type { SimMetrics } from "./SimAdapter";
 
 /**
  * The engine's live view, published by the canvas adapter on each snapshot so
@@ -9,13 +10,14 @@ import type { SimSnapshot, Topology } from "../../vendor/sim/sim/types";
 export interface LiveFeed {
   topology: Topology;
   snapshot: SimSnapshot | null;
+  metrics: SimMetrics | null;
 }
 
-let feed: LiveFeed = { topology: { nodes: [], edges: [] }, snapshot: null };
+let feed: LiveFeed = { topology: { nodes: [], edges: [] }, snapshot: null, metrics: null };
 const listeners = new Set<() => void>();
 
 export function publishLiveFeed(next: LiveFeed): void {
-  if (next.topology === feed.topology && next.snapshot === feed.snapshot) return;
+  if (next.topology === feed.topology && next.snapshot === feed.snapshot && next.metrics === feed.metrics) return;
   feed = next;
   for (const l of listeners) l();
 }

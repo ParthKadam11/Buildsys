@@ -21,6 +21,8 @@ interface WorkspaceState {
   setNodes: (nodes: BuildsysNode[]) => void;
   setEdges: (edges: BuildsysEdge[]) => void;
   updateNode: (id: string, updater: (node: BuildsysNode) => BuildsysNode) => void;
+  updateEdge: (id: string, updater: (edge: BuildsysEdge) => BuildsysEdge) => void;
+  setGroups: (groups: WorkspaceDocument["groups"]) => void;
   removeNode: (id: string) => void;
   removeEdge: (id: string) => void;
   setSelectedNodeId: (id: string | null) => void;
@@ -71,12 +73,20 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     const nodes = state.document.nodes.map((node) => node.id === id ? updater(node) : node);
     return commit(state, { ...state.document, nodes });
   }),
+  updateEdge: (id, updater) => set((state) => {
+    const edges = state.document.edges.map((edge) => edge.id === id ? updater(edge) : edge);
+    return commit(state, { ...state.document, edges });
+  }),
+  setGroups: (groups) => set((state) => commit(state, { ...state.document, groups })),
   removeNode: (id) => set((state) => {
     const document = {
       ...state.document,
       nodes: state.document.nodes.filter((node) => node.id !== id),
       edges: state.document.edges.filter((edge) => edge.source !== id && edge.target !== id),
       selectedNodeId: state.document.selectedNodeId === id ? null : state.document.selectedNodeId,
+      groups: state.document.groups
+        ?.map((group) => ({ ...group, nodeIds: group.nodeIds.filter((nodeId) => nodeId !== id) }))
+        .filter((group) => group.nodeIds.length > 0),
     };
     return commit(state, document);
   }),

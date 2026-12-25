@@ -285,6 +285,8 @@ interface Req {
   viaEdge: string;
   /** True when this request is a detached queue message being drained by a worker. */
   detached: boolean;
+  /** Buildsys patch: taps for this visit have already been emitted. */
+  tapped: boolean;
   /**
    * The tally a write-behind cache acked this detached copy under, so its
    * landing is counted there even after the tally stops. Null on every
@@ -905,6 +907,10 @@ interface NodeState {
    * looks at this list.
    */
   ctrl: SimEdge[];
+  /** Buildsys patch: fire-and-forget copies. Never joined, never in `out`. */
+  taps: SimEdge[];
+  /** Buildsys patch: failover edges, used only while a breaker is open. */
+  fallback: SimEdge[];
   /** Queue nodes that feed this worker. */
   sources: string[];
   /** Integrated busy-slot-milliseconds, for utilization. */
@@ -2787,6 +2793,15 @@ export class Engine implements BehaviourCtx {
         from.ctrl.push(edge);
         continue;
       }
+      // Buildsys patch: taps and fallbacks are not the primary routing set.
+      if (edge.mode === 'tap') {
+        from.taps.push(edge);
+        continue;
+      }
+      if (edge.mode === 'fallback') {
+        from.fallback.push(edge);
+        continue;
+      }
       from.out.push(edge);
       // Structural wiring: a pull-based consumer drains whatever buffers feed
       // it. Both traits come off the behaviour, so a future kind that also
@@ -3236,7 +3251,14 @@ export class Engine implements BehaviourCtx {
       return;
     }
 
-    const out = state.out;
+    this.emitTaps(state, req);
+    // Buildsys patch: an open breaker with a fallback edge fails over instead
+    // of routing to the primary it has already stopped calling.
+    const failingOver =
+      state.fallback.length > 0 &&
+      state.kind === 'breaker' &&
+      (state.ext as { phase?: string } | null)?.phase === 'open';
+    const out = failingOver ? state.fallback : state.out;
     if (out.length === 0) {
       // Terminal node: nothing downstream, this call is done.
       this.resolve(req, true, 'error', req.ownMs);
@@ -3244,36 +3266,38 @@ export class Engine implements BehaviourCtx {
     }
 
     const b = state.behaviour;
-    const mode = b.route ? b.route(this, state, req) : 'all';
+    const mode = failingOver ? 'one' : b.route ? b.route(this, state, req) : 'all';
 
     if (mode === 'none') {
       this.completeNode(state, req, req.ownMs);
       return;
     }
 
+    // Keep the stable `out` array when nothing is parallel: least-loaded tie
+    // rotation is keyed by that array's identity.
+    const parallel = failingOver ? [] : state.out.filter((e) => e.mode === 'parallel');
+    const primary = mode === 'one' && parallel.length > 0 ? out.filter((e) => e.mode !== 'parallel') : out;
     if (mode === 'one') {
       const edge = b.pickEdge
-        ? b.pickEdge(this, state, req, out)
-        : this.pickWeightedOrLeastLoaded(out);
-      if (!edge) {
-        // A kind whose pickEdge can decline for a reason of its own names it
-        // here (a region node that has no healthy region reports
-        // 'region-down', not a generic routing error). Read as a plain field,
-        // so this stays a trait lookup rather than a kind test.
+        ? b.pickEdge(this, state, req, primary.length > 0 ? primary : out)
+        : this.pickWeightedOrLeastLoaded(primary.length > 0 ? primary : out);
+      if (!edge && parallel.length === 0) {
         const reason = state.behaviour.noRouteReason ?? 'no-route';
         if (reason !== 'no-route') {
-          // A deliberate refusal by this node, so it owns the failure. A plain
-          // 'no-route' stays uncredited: that is a wiring mistake by the
-          // student, not something the node did.
           state.errors.add(this.now, 1);
           state.totalFailed++;
         }
         this.resolve(req, false, reason, req.ownMs);
         return;
       }
-      req.pending = 1;
-      req.pickedOne = true;
-      this.sendChild(state, req, edge, 0);
+      const extras = parallel.filter((e) => e.id !== edge?.id);
+      req.pending = (edge ? 1 : 0) + extras.length;
+      req.pickedOne = extras.length === 0;
+      if (edge) this.sendChild(state, req, edge, 0);
+      for (const extra of extras) {
+        if (req.resolved) return;
+        this.sendChild(state, req, extra, 0);
+      }
       return;
     }
 
@@ -3284,6 +3308,13 @@ export class Engine implements BehaviourCtx {
       if (req.resolved) return;
       this.sendChild(state, req, out[i], 0);
     }
+  }
+
+  /** Buildsys patch: copy the request onto each tap without joining or waiting. */
+  private emitTaps(state: NodeState, req: Req): void {
+    if (req.tapped || state.taps.length === 0) return;
+    req.tapped = true;
+    for (const edge of state.taps) this.emitDetached(state, edge, req.key, req);
   }
 
   /**
@@ -4331,11 +4362,19 @@ export class Engine implements BehaviourCtx {
 
     const hook = state.behaviour.onServiceComplete;
     if (hook && hook(this, state, req) === 'complete') {
+      this.emitTaps(state, req);
       this.completeNode(state, req, req.ownMs);
       return;
     }
 
-    if (state.out.length === 0) {
+    // Buildsys patch: an open breaker may have only fallback edges, which are
+    // not in `out`. Completing here would drop the failover.
+    const openFallback =
+      state.fallback.length > 0 &&
+      state.kind === 'breaker' &&
+      (state.ext as { phase?: string } | null)?.phase === 'open';
+    if (state.out.length === 0 && !openFallback) {
+      this.emitTaps(state, req);
       this.completeNode(state, req, req.ownMs);
       return;
     }
@@ -5592,6 +5631,7 @@ export class Engine implements BehaviourCtx {
       pooled.promptTokens = -1;
       pooled.difficultyPct = -1;
       pooled.specSpeedup = 0;
+      pooled.tapped = false;
       pooled.stepReward = Number.NaN;
       pooled.stepProgress = -1;
       pooled.episodeEnded = false;
@@ -5645,6 +5685,7 @@ export class Engine implements BehaviourCtx {
       promptTokens: -1,
       difficultyPct: -1,
       specSpeedup: 0,
+      tapped: false,
       stepReward: Number.NaN,
       stepProgress: -1,
       episodeEnded: false,
@@ -5859,6 +5900,8 @@ function createNodeState(node: SimNode): NodeState {
     waitHead: 0,
     out: [],
     ctrl: [],
+    taps: [],
+    fallback: [],
     sources: [],
     busyMsAccum: 0,
     lastIntegrateMs: 0,

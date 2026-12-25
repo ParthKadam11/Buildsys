@@ -2843,6 +2843,8 @@ interface EdgeViewProps {
    * node it resizes - rather than a request path. No request ever crosses it.
    */
   control: boolean;
+  /** Buildsys patch: a tap or fallback wire, drawn dashed but still a request path. */
+  tap?: boolean;
   selected: boolean;
   /** Health of the TARGET node - a failing sink colors its inbound wire. */
   targetHealth: Health;
@@ -2883,6 +2885,7 @@ const EdgeView = memo(function EdgeView({
   flow,
   state,
   control,
+  tap = false,
   selected,
   targetHealth,
   showLabel,
@@ -2986,7 +2989,7 @@ const EdgeView = memo(function EdgeView({
       ref={groupRef}
       className={`cv-edge${selected ? ' is-selected' : ''}${
         active ? ' is-active' : ''
-      }${control ? ' is-control' : ''} is-state-${state} is-${
+      }${control ? ' is-control' : ''}${tap ? ' is-tap' : ''} is-state-${state} is-${
         /* A severed wire takes its own state, not the health of the node
            behind it. A breaker that is doing its job protects a downstream
            that is failing, so colouring the blocked wire by that downstream's
@@ -3072,6 +3075,11 @@ const EdgeView = memo(function EdgeView({
       {showLabel && control && (
         <text className="cv-edge-label is-control" x={midX} y={midY - 6 + labelDy}>
           scales
+        </text>
+      )}
+      {showLabel && !control && (edge.mode === 'tap' || edge.mode === 'fallback' || edge.mode === 'parallel') && (
+        <text className="cv-edge-label is-control" x={midX} y={midY - 6 + labelDy}>
+          {edge.mode}
         </text>
       )}
 
@@ -8815,6 +8823,7 @@ export default function Canvas({
                     flow={snapshot?.edgeFlow[ed.id] ?? 0}
                     state={snapshot?.edgeState[ed.id] ?? 'idle'}
                     control={controlEdges.has(ed.id)}
+                    tap={ed.mode === 'tap' || ed.mode === 'fallback'}
                     selected={selectedIds.has(ed.id)}
                     targetHealth={healthById.get(ed.to) ?? 'ok'}
                     showLabel={showEdgeLabels}

@@ -1604,6 +1604,11 @@
   display: none;
 }
 
+/* Buildsys patch: tap and fallback wires are dashed, but traffic still crosses them. */
+.cv-edge.is-tap .cv-edge-line {
+  stroke-dasharray: 5 4;
+}
+
 /* --------------------------------------------------------------------------
    Overlays
    -------------------------------------------------------------------------- */

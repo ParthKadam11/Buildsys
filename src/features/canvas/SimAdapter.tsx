@@ -24,7 +24,7 @@ import { currentFinding, spotlightOf, type Finding } from "../../vendor/sim/lear
 import { doubleChargesAt } from "../../vendor/sim/learn/interview/doubleCharges";
 import { oldReadsAt } from "../../vendor/sim/learn/interview/oldReads";
 import type { WorkspaceDocument } from "../../lib/domain";
-import { buildTopology } from "../../lib/sim/topology";
+import { buildTopology, sectionsForGroups } from "../../lib/sim/topology";
 import { useWorkspaceStore } from "../../store/workspace";
 import { setPreference } from "../../vendor/sim/content/preferences";
 
@@ -108,6 +108,7 @@ export const SimAdapter = forwardRef<SimHandle, AdapterProps>(function SimAdapte
   const runningRef = useRef(running);
   runningRef.current = running;
   const lastKickRef = useRef(0);
+  const metricsRef = useRef<SimMetrics | null>(null);
   const publishSnapshot = useCallback((engine: Engine, achievedSpeed?: number | null) => {
     const next = engine.snapshot();
     setSnap(next);
@@ -116,7 +117,7 @@ export const SimAdapter = forwardRef<SimHandle, AdapterProps>(function SimAdapte
     } catch {
       setRoutes([]);
     }
-    onMetricsRef.current?.({
+    const metrics: SimMetrics = {
       timeMs: next.system.timeMs,
       p95: next.system.p95,
       goodputRps: next.system.goodputRps,
@@ -130,7 +131,12 @@ export const SimAdapter = forwardRef<SimHandle, AdapterProps>(function SimAdapte
       totalFailed: next.system.totalFailed,
       nodes: next.nodes,
       achievedSpeed: achievedSpeed ?? null,
-    });
+    };
+    metricsRef.current = metrics;
+    // Publish in the same turn as the canvas snapshot so the transport
+    // figures and the cards describe one engine moment.
+    publishLiveFeed({ topology: topologyRef.current, snapshot: next, metrics });
+    onMetricsRef.current?.(metrics);
   }, []);
 
   // The canvas reads snap from its own preference store; mirror the
@@ -151,14 +157,23 @@ export const SimAdapter = forwardRef<SimHandle, AdapterProps>(function SimAdapte
   const dragPositions = useWorkspaceStore((s) => s.dragPositions);
   const renderTopology = useMemo(() => {
     if (!Object.keys(dragPositions).length) return topology;
-    return {
-      ...topology,
-      nodes: topology.nodes.map((n) => {
+    const nodes = topology.nodes.map((n) => {
+      const p = dragPositions[n.id];
+      return p ? { ...n, x: p.x, y: p.y } : n;
+    });
+    const dragged = {
+      ...doc,
+      nodes: doc.nodes.map((n) => {
         const p = dragPositions[n.id];
-        return p ? { ...n, x: p.x, y: p.y } : n;
+        return p ? { ...n, position: { x: p.x, y: p.y } } : n;
       }),
     };
-  }, [topology, dragPositions]);
+    return {
+      ...topology,
+      nodes,
+      ...(doc.groups && doc.groups.length > 0 ? { annotations: sectionsForGroups(dragged) } : {}),
+    };
+  }, [topology, dragPositions, doc]);
 
   // Engine identity follows structure/config, not positions or labels:
   // setTopology hot-swaps while preserving runtime state and faults.
@@ -244,7 +259,7 @@ export const SimAdapter = forwardRef<SimHandle, AdapterProps>(function SimAdapte
   }, [snap, topology]);
 
   useEffect(() => {
-    publishLiveFeed({ topology, snapshot: snap });
+    publishLiveFeed({ topology, snapshot: snap, metrics: snap ? metricsRef.current : null });
   }, [topology, snap]);
 
   const runKey = props.runKey ?? 0;
@@ -279,6 +294,7 @@ export const SimAdapter = forwardRef<SimHandle, AdapterProps>(function SimAdapte
     );
     setSnap(null);
     setRoutes([]);
+    metricsRef.current = null;
   }, [resetKey, seed, runKey]);
 
   useEffect(() => {
@@ -311,9 +327,10 @@ export const SimAdapter = forwardRef<SimHandle, AdapterProps>(function SimAdapte
         console.error("[buildsys] sim engine error contained:", error);
         return;
       }
-      // React re-renders at ~10Hz (upstream SNAPSHOT_HZ), not once per frame.
+      // Canvas cards and live figures share this snapshot. 50ms keeps the
+      // numbers on the same beat as the wires without re-rendering Workspace.
       sinceSnapshot += dt;
-      if (sinceSnapshot >= 100) {
+      if (sinceSnapshot >= 50) {
         sinceSnapshot = 0;
         publishSnapshot(engine, achieved);
       }

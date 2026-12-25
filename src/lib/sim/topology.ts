@@ -2,6 +2,7 @@ import { behaviourFor } from "../../vendor/sim/sim/behaviour";
 import { defaultConfig } from "../../vendor/sim/sim/presets";
 import type { FaultEvent, NodeConfig, NodeKind, SimNode, Topology } from "../../vendor/sim/sim/types";
 import type { WorkspaceDocument } from "../domain";
+import type { Section } from "../../vendor/sim/sim/annotations";
 import type { SimFault } from "./engine";
 
 /**
@@ -135,7 +136,7 @@ export function documentFromTopology(t: Topology, name: string): WorkspaceDocume
       source: e.from,
       target: e.to,
       type: "buildsys",
-      data: { protocol: "HTTP", ...(e.weight !== 1 ? { weight: e.weight } : {}) },
+      data: { protocol: "HTTP", ...(e.weight !== 1 ? { weight: e.weight } : {}), ...(e.mode && e.mode !== "request" ? { mode: e.mode } : {}) },
     })),
     // The lesson's scheduled faults ride along so buildTopology can replay
     // them into the engine exactly as the vendored host would.
@@ -332,6 +333,32 @@ function inheritKvFleet(topology: Topology): void {
   }
 }
 
+/** Bounding boxes for named groups, drawn as canvas sections. */
+export function sectionsForGroups(document: WorkspaceDocument): Section[] {
+  const byId = new Map(document.nodes.map((n) => [n.id, n]));
+  const sections: Section[] = [];
+  for (const group of document.groups ?? []) {
+    const members = group.nodeIds.map((id) => byId.get(id)).filter((n): n is NonNullable<typeof n> => Boolean(n));
+    if (members.length === 0) continue;
+    const pad = 28;
+    const left = Math.min(...members.map((n) => n.position.x)) - pad;
+    const top = Math.min(...members.map((n) => n.position.y)) - pad - 18;
+    const right = Math.max(...members.map((n) => n.position.x + (n.width ?? 216))) + pad;
+    const bottom = Math.max(...members.map((n) => n.position.y + (n.height ?? 104))) + pad;
+    sections.push({
+      id: group.id,
+      kind: "section",
+      label: group.label,
+      x: left,
+      y: top,
+      width: Math.max(80, right - left),
+      height: Math.max(80, bottom - top),
+      tone: sections.length % 6,
+    });
+  }
+  return sections;
+}
+
 export function buildTopology(document: WorkspaceDocument, options: TopologyOptions): Topology {
   const { trafficRps, timeoutMs = 0, retries = 0, faults, seed } = options;
   const clients = document.nodes.filter((n) => n.data.registryType === "client");
@@ -361,6 +388,13 @@ export function buildTopology(document: WorkspaceDocument, options: TopologyOpti
     // which silently stomped inspector edits on lesson nodes.
     const bs = (cfg.bsConfig && typeof cfg.bsConfig === "object" ? cfg.bsConfig : {}) as Record<string, unknown>;
     Object.assign(config, bs);
+    // After bsConfig: a carried vendor blob can omit prefixAware and would
+    // otherwise wipe the KV-router default.
+    if (node.data.registryType === "kv-router" && cfg.prefixAware !== false) config.prefixAware = true;
+    if (cfg.prefixAware === true || cfg.prefixAware === false) config.prefixAware = cfg.prefixAware;
+    if (typeof cfg.prefixResidencyTtlSec === "number" && cfg.prefixResidencyTtlSec >= 0) {
+      config.prefixResidencyTtlSec = cfg.prefixResidencyTtlSec;
+    }
 
     // Direct vendor knobs from the inspector (upstream FIELDS_BY_KIND sets).
     // Applied before the Resources latency override below, which wins for
@@ -445,6 +479,7 @@ export function buildTopology(document: WorkspaceDocument, options: TopologyOpti
         const keys = Math.round(cfg.cacheKeys);
         config.cacheKeys = keys >= 1 ? Math.min(64, keys) : 0;
       }
+      if (cfg.lookupMode === "answer" || cfg.lookupMode === "context") config.lookupMode = cfg.lookupMode;
       if (typeof cfg.cacheTtlSec === "number" && cfg.cacheTtlSec >= 0) {
         config.cacheTtlMs = Math.min(60000, Math.round(cfg.cacheTtlSec * 1000));
       }
@@ -535,6 +570,9 @@ export function buildTopology(document: WorkspaceDocument, options: TopologyOpti
       if (typeof cfg.mfuPct === "number") config.mfuPct = cfg.mfuPct;
       if (cfg.speculativeDraft === "off" || cfg.speculativeDraft === "1b" || cfg.speculativeDraft === "3b" || cfg.speculativeDraft === "8b") {
         config.speculativeDraft = cfg.speculativeDraft;
+      } else if (cfg.speculativeDraft === "on" || cfg.speculativeDraft === true) {
+        // "on" used to be stored and then ignored, so drafting never started.
+        config.speculativeDraft = "1b";
       }
       if (typeof cfg.hostedLatencyMs === "number") config.hostedLatencyMs = cfg.hostedLatencyMs;
       if (typeof cfg.inputPricePer1M === "number") config.inputPricePer1M = cfg.inputPricePer1M;
@@ -791,7 +829,16 @@ export function buildTopology(document: WorkspaceDocument, options: TopologyOpti
     nodes,
     edges: document.edges
       .filter((e) => nodeIds.has(e.source) && nodeIds.has(e.target))
-      .map((e) => ({ id: e.id, from: e.source, to: e.target, weight: e.data?.weight ?? 1 })),
+      .map((e) => ({
+        id: e.id,
+        from: e.source,
+        to: e.target,
+        weight: e.data?.weight ?? 1,
+        ...(e.data?.mode && e.data.mode !== "request" ? { mode: e.data.mode } : {}),
+      })),
+    ...(document.groups && document.groups.length > 0
+      ? { annotations: sectionsForGroups(document) }
+      : {}),
   };
   inheritKvFleet(topology);
   if (seed !== undefined) topology.seed = seed >>> 0;

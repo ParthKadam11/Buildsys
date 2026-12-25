@@ -634,6 +634,13 @@ export interface NodeConfig {
   maxBatchSeqs?: number;
   mfuPct?: number;
   speculativeDraft?: 'off' | '1b' | '3b' | '8b';
+  /**
+   * Buildsys patch: a cache lookup that still forwards. `'answer'` (default)
+   * completes on a hit. `'context'` pays the lookup and always calls downstream.
+   */
+  lookupMode?: 'answer' | 'context';
+  /** Buildsys patch: KV router prefers the replica that last saw this key. */
+  prefixAware?: boolean;
   hostedLatencyMs?: number;
   inputPricePer1M?: number;
   outputPricePer1M?: number;
@@ -1103,6 +1110,17 @@ export interface SimEdge {
    * kind have a control edge and a request edge at the same time.
    */
   control?: boolean;
+
+  /**
+   * Buildsys patch: how this edge carries a request.
+   *
+   * Absent or `'request'` is the ordinary path, unchanged. `'tap'` is a
+   * fire-and-forget copy: the producer never waits and a full tap target
+   * cannot shed the producer. `'parallel'` is always called, even when the
+   * source otherwise routes to one edge. `'fallback'` is used only when the
+   * source fails over (an open circuit breaker).
+   */
+  mode?: 'request' | 'tap' | 'parallel' | 'fallback';
 
   /* ---- link characteristics (networking phase) ---------------------- *
    * All optional and absent from every preset, so nothing changes until one

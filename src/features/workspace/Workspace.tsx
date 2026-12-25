@@ -22,9 +22,9 @@ import { spreadOverlappingCards } from "../../lib/spread-cards";
 import { parseWorkspaceImport } from "../../lib/workspace-import";
 import { track } from "../../lib/analytics";
 import { useWorkspaceStore } from "../../store/workspace";
-import { SimAdapter, ourTypeForTheirKind, theirKindFor, type SimHandle, type SimMetrics } from "../canvas/SimAdapter";
+import { SimAdapter, ourTypeForTheirKind, theirKindFor, type SimHandle } from "../canvas/SimAdapter";
+import { LiveDockSummary, LiveRunLabel, LiveRunPanel, LiveTransportMetrics } from "../canvas/LiveReadouts";
 import { defaultConfig } from "../../vendor/sim/sim/presets";
-import { formatElapsed } from "../../vendor/sim/components/format";
 import { clampLoad, loadToPos, posToLoad, workloadProfile } from "../../lib/sim/workload";
 import type { LearnHost } from "../../vendor/sim/learn/interview/useLearn";
 import { LATENCY_KINDS, carriedClientLoad, documentFromTopology, supportsReplicas } from "../../lib/sim/topology";
@@ -219,8 +219,6 @@ export default function Workspace() {
   const [simLoading, setSimLoading] = useState(false);
   const [simError, setSimError] = useState<string | null>(null);
   const [liveStatus, setLiveStatus] = useState<"idle" | "running" | "paused">("idle");
-  const [simMetrics, setSimMetrics] = useState<SimMetrics | null>(null);
-  const simMetricsRef = useRef<SimMetrics | null>(null);
   const workloadNodes = useMemo(
     () => documentState.nodes.map((n) => ({ id: n.id, kind: theirKindFor(n.data.registryType) ?? "service" })),
     [documentState.nodes],
@@ -777,8 +775,6 @@ export default function Workspace() {
       setLiveStatus("running");
       return;
     }
-    setSimMetrics(null);
-    simMetricsRef.current = null;
     /* Restart the engine via runKey, not a canvas remount: remounting made
        the fresh canvas auto-fit (up to 150%), so Play jumped the camera.
        The view now stays exactly where the user left it. */
@@ -794,8 +790,6 @@ export default function Workspace() {
 
   const resetLive = useCallback(() => {
     setLiveStatus("idle");
-    setSimMetrics(null);
-    simMetricsRef.current = null;
     setRunKey((k) => k + 1);
   }, []);
 
@@ -1099,7 +1093,6 @@ export default function Workspace() {
                     onRenameNode={(id, label) => {
                       useWorkspaceStore.getState().updateNode(id, (n) => ({ ...n, data: { ...n.data, label } }));
                     }}
-                    onMetrics={(m) => { simMetricsRef.current = m; setSimMetrics(m); }}
                     visibleRef={canvasSafeRef}
                     finding={finding}
                     zoomLeadingActions={(
@@ -1201,21 +1194,7 @@ export default function Workspace() {
                     </div>
                     </div>
                     <span className="transport-divider" aria-hidden="true" />
-                    <div className="transport-metrics" role="status" aria-live="off" aria-label="Live simulation metrics">
-                      {workload.metrics.map((metric) => {
-                        const reading = simMetrics ? metric.read({ system: simMetrics, nodes: workloadNodes, stats: simMetrics.nodes }) : null;
-                        return (
-                          <span key={metric.key} className="transport-metric" title={metric.title}>
-                            <span className="transport-label">{metric.label}</span>
-                            <strong className="code-value" data-alert={reading?.alert}>{reading ? <>{reading.value}{reading.unit ? <span className="transport-unit">{reading.unit}</span> : null}</> : "-"}</strong>
-                          </span>
-                        );
-                      })}
-                      <span className="transport-metric" title="Simulation elapsed time">
-                        <span className="transport-label">Time</span>
-                        <strong className="code-value">{simMetrics ? formatElapsed(simMetrics.timeMs / 1000) : "-"}</strong>
-                      </span>
-                    </div>
+                    <LiveTransportMetrics workload={workload} nodes={workloadNodes} />
                     <span className="transport-divider" aria-hidden="true" />
                     <div className="transport-controls">
                       {liveStatus === "running" ? (
@@ -1418,6 +1397,22 @@ export default function Workspace() {
               onRename={() => selectedNode && useWorkspaceStore.getState().addActivity({ kind: "node-updated", message: `${selectedNode.data.label} updated.` })}
               onDelete={() => selectedNode && deleteNodes([selectedNode.id])}
               onDeleteEdge={() => selectedEdge && useWorkspaceStore.getState().removeEdge(selectedEdge.id)}
+              onEdgeMode={(mode) => selectedEdge && useWorkspaceStore.getState().updateEdge(selectedEdge.id, (edge) => ({
+                ...edge,
+                data: { protocol: edge.data?.protocol ?? "HTTP", ...(edge.data?.weight ? { weight: edge.data.weight } : {}), ...(mode === "request" ? {} : { mode }) },
+              }))}
+              selectedIds={selectedIds}
+              groups={documentState.groups}
+              onGroupSelected={() => {
+                if (selectedIds.length < 2) return;
+                const groups = [...(useWorkspaceStore.getState().document.groups ?? [])];
+                groups.push({ id: `group-${Date.now()}`, label: "Serving Engine", nodeIds: [...selectedIds] });
+                useWorkspaceStore.getState().setGroups(groups);
+              }}
+              onUngroup={(groupId) => {
+                const groups = (useWorkspaceStore.getState().document.groups ?? []).filter((group) => group.id !== groupId);
+                useWorkspaceStore.getState().setGroups(groups.length > 0 ? groups : undefined);
+              }}
               onDuplicate={duplicateSelection}
               onClearSelection={() => { setSelectedIds([]); setSelectedEdgeIds([]); }}
               simNode={simResult?.nodes.find((n) => n.id === selectedNode?.id)}
@@ -1431,7 +1426,7 @@ export default function Workspace() {
 
         {bottomCollapsed ? (
           <div className="bottom-dock-pill" data-has-latest={latestLine && liveStatus !== "idle" ? true : undefined}>
-            <span className="code-value dock-pill-stats">{documentState.nodes.length} components · {documentState.edges.length} connections{simMetrics ? ` · p95 ${Math.round(simMetrics.p95)}ms` : ""}</span>
+            <LiveDockSummary nodeCount={documentState.nodes.length} edgeCount={documentState.edges.length} />
             {latestLine && liveStatus !== "idle" ? <span className="dock-pill-latest" data-tone={latestLine.tone} aria-hidden="true">{latestLine.text}</span> : null}
             <button type="button" className="ui-button ui-button--ghost" onClick={() => setBottomCollapsed(false)}>Show activity panel</button>
           </div>
@@ -1454,7 +1449,7 @@ export default function Workspace() {
                         <TabsTab value="solutions">Solutions</TabsTab>
                         <TabsIndicator />
                       </TabsList>
-                      <span className="bottom-dock-info code-value" title={`${documentState.nodes.length} components · ${documentState.edges.length} connections${simMetrics ? ` · p95 ${Math.round(simMetrics.p95)}ms · ${((1 - simMetrics.errorRate) * 100).toFixed(1)}% ok` : ""}`}>{documentState.nodes.length} components · {documentState.edges.length} connections{simMetrics ? ` · p95 ${Math.round(simMetrics.p95)}ms · ${((1 - simMetrics.errorRate) * 100).toFixed(1)}% ok` : ""}</span>
+                      <LiveDockSummary nodeCount={documentState.nodes.length} edgeCount={documentState.edges.length} detailed />
                       <IconButton aria-label="Hide activity panel" data-sound="toggle" onClick={() => setBottomCollapsed(true)}><PanelBottom size={16} aria-hidden="true" /></IconButton>
                     </div>
                     <TabsPanel value="activity" className="bottom-tab-panel">
@@ -1520,7 +1515,7 @@ export default function Workspace() {
                             {liveStatus === "running" ? (
                               <Button variant="primary" data-sound="pause" onClick={() => setLiveStatus("paused")}><Pause size={16} aria-hidden="true" /> Pause</Button>
                             ) : (
-                              <Button variant="primary" data-sound="play" onClick={() => { if (liveStatus === "paused") setLiveStatus("running"); else startLive(); }}><Play size={16} aria-hidden="true" /> {liveStatus === "paused" ? "Resume" : simMetrics ? "Restart live run" : "Play live simulation"}</Button>
+                              <Button variant="primary" data-sound="play" onClick={() => { if (liveStatus === "paused") setLiveStatus("running"); else startLive(); }}><Play size={16} aria-hidden="true" /> <LiveRunLabel paused={liveStatus === "paused"} /></Button>
                             )}
                             <Button variant="ghost" disabled={liveStatus === "idle"} onClick={resetLive}><RotateCcw size={16} aria-hidden="true" /> Reset</Button>
                             <SegmentedControl
@@ -1536,35 +1531,11 @@ export default function Workspace() {
                             <Button variant="secondary" disabled={liveStatus === "idle"} onClick={() => injectLiveFault("slow")}>Slow selected</Button>
                             <Button variant="ghost" disabled={liveStatus === "idle"} onClick={healLiveFaults}>Heal faults</Button>
                           </div>
-                          {simMetrics ? (
-                            <>
-                              <div className="sim-stats" role="status">
-                                <div className="sim-stat"><span>Elapsed</span><strong className="code-value">{Math.round(simMetrics.timeMs / 1000)}s</strong></div>
-                                <div className="sim-stat"><span>Requests</span><strong className="code-value">{simMetrics.totalRequests.toLocaleString()}</strong></div>
-                                <div className="sim-stat"><span>Failed</span><strong className="code-value">{simMetrics.totalFailed.toLocaleString()}</strong></div>
-                                <div className="sim-stat"><span>Success</span><strong className="code-value">{((1 - simMetrics.errorRate) * 100).toFixed(1)}%</strong></div>
-                                <div className="sim-stat"><span>p95</span><strong className="code-value">{Math.round(simMetrics.p95)}ms</strong></div>
-                              </div>
-                              {simMetrics.achievedSpeed != null ? <p className="sim-live-status">Running at {simMetrics.achievedSpeed.toFixed(1)}× - this machine cannot sustain {liveSpeed}×</p> : null}
-                              <div className="sim-live-nodes">
-                                {documentState.nodes.filter((n) => n.data.registryType !== "client").map((n) => {
-                                  const st = simMetrics.nodes[n.id];
-                                  return (
-                                    <div key={n.id} className="sim-live-node" data-hot={!!st && st.queued > 20 || undefined}>
-                                      <span className="sim-live-node-label">
-                                        <button type="button" className="sim-node-link" onClick={() => { setSelectedIds([n.id]); setSelectedEdgeIds([]); }}>{n.data.label}</button>
-                                      </span>
-                                      <span className="code-value">{st ? `${Math.round(st.throughput)}/s` : ""}</span>
-                                      <span className="code-value">queue {st?.queued ?? 0}</span>
-                                      <span className="code-value">in flight {st?.inFlight ?? 0}</span>
-                                    </div>
-                                  );
-                                })}
-                              </div>
-                            </>
-                          ) : (
-                            <p className="sim-live-status">Watch requests flow live: press play, drag Traffic up until queues form, then select a component and crash or slow it. The full-run button below measures exact percentiles on the server.</p>
-                          )}
+                          <LiveRunPanel
+                            nodes={documentState.nodes.map((n) => ({ id: n.id, label: n.data.label, registryType: n.data.registryType }))}
+                            liveSpeed={liveSpeed}
+                            onSelect={(id) => { setSelectedIds([id]); setSelectedEdgeIds([]); }}
+                          />
                         </div>
                         <div className="sim-batch">
                           <SurfaceLabel>Batch run on server</SurfaceLabel>
@@ -1745,6 +1716,11 @@ function Inspector(props: {
   onRename: () => void;
   onDelete: () => void;
   onDeleteEdge: () => void;
+  onEdgeMode: (mode: "request" | "tap" | "parallel" | "fallback") => void;
+  selectedIds: readonly string[];
+  groups?: WorkspaceDocument["groups"];
+  onGroupSelected: () => void;
+  onUngroup: (groupId: string) => void;
   onDuplicate: () => void;
   onClearSelection: () => void;
   simNode?: NodeSimStats;
@@ -1757,8 +1733,9 @@ function Inspector(props: {
         <div className="panel-heading"><SurfaceLabel>Inspector</SurfaceLabel></div>
         <div className="inspector-empty">
           <h2>{props.multipleCount} components selected</h2>
-          <p>Select a single component to edit its name, configuration, resources, and learning notes.</p>
+          <p>Group them to draw one box around the selection. The group is visual only and adds no network hop.</p>
           <div className="inspector-actions">
+            <Button variant="secondary" onClick={props.onGroupSelected}>Group selected</Button>
             <Button variant="secondary" onClick={props.onDuplicate}><CopyPlus size={16} aria-hidden="true" /> Duplicate selected</Button>
             <Button variant="ghost" onClick={props.onClearSelection}>Clear selection</Button>
           </div>
@@ -1770,12 +1747,25 @@ function Inspector(props: {
   if (edge && !node) {
     const label = `${edge.source} to ${edge.target}`;
     void label;
+    const mode = edge.data?.mode ?? "request";
     return (
       <aside className="side-panel inspector-panel" aria-label="Inspector">
         <div className="panel-heading"><SurfaceLabel>Inspector</SurfaceLabel></div>
         <div className="inspector-empty">
           <h2>Connection selected</h2>
           <p>Protocol: <strong>{edge.data?.protocol ?? "HTTP"}</strong></p>
+          <SelectField
+            label="Call mode"
+            value={mode}
+            options={[
+              { label: "Request", value: "request" },
+              { label: "Tap (fire and forget)", value: "tap" },
+              { label: "Parallel call", value: "parallel" },
+              { label: "Fallback", value: "fallback" },
+            ]}
+            onValueChange={(v) => props.onEdgeMode(v as "request" | "tap" | "parallel" | "fallback")}
+            hint="Request is the ordinary path. Tap copies the request and never waits. Parallel is always called, even when the source otherwise picks one edge. Fallback is used only when a circuit breaker is open."
+          />
           <div className="inspector-actions">
             <Button variant="danger" onClick={props.onDeleteEdge}><Trash2 size={16} aria-hidden="true" /> Delete connection</Button>
             <Button variant="ghost" onClick={props.onClearSelection}>Clear selection</Button>
@@ -1833,6 +1823,12 @@ function Inspector(props: {
           </div>
         </div>
         <p className="inspector-description">{node.data.description || definition.description}</p>
+        {(props.groups ?? []).filter((group) => group.nodeIds.includes(node.id)).map((group) => (
+          <p key={group.id} className="inspector-description">
+            In group {group.label}.{" "}
+            <Button variant="ghost" onClick={() => props.onUngroup(group.id)}>Ungroup</Button>
+          </p>
+        ))}
 
         <AccordionSection title="Learning">
           <div className="learning-content">
@@ -1851,7 +1847,7 @@ function Inspector(props: {
         <TypicalConnectionsSection type={node.data.registryType} />
 
         <AccordionSection title="Configuration">
-          <ConfigFields schemaKey={definition.configSchema} config={node.data.config} onChange={setConfig} kind={theirKindFor(node.data.registryType)} unlimitedRate={node.data.registryType === "ai-gateway" || node.data.registryType === "load-shedder"} />
+          <ConfigFields schemaKey={definition.configSchema} config={node.data.config} onChange={setConfig} kind={theirKindFor(node.data.registryType)} registryType={node.data.registryType} unlimitedRate={node.data.registryType === "ai-gateway" || node.data.registryType === "load-shedder"} />
         </AccordionSection>
 
         <AccordionSection title="Resources">
@@ -1947,7 +1943,7 @@ const OWN_TIMING_KINDS = new Set<NodeKind>([
   "env", "agent", "rewardmodel", "menv", "venv", "selfplay", "rewardshaper",
 ]);
 
-function ConfigFields({ schemaKey, config, onChange, kind, unlimitedRate = false }: { schemaKey: string; config: Record<string, unknown>; onChange: (key: string, value: unknown) => void; kind?: NodeKind; unlimitedRate?: boolean }) {
+function ConfigFields({ schemaKey, config, onChange, kind, registryType, unlimitedRate = false }: { schemaKey: string; config: Record<string, unknown>; onChange: (key: string, value: unknown) => void; kind?: NodeKind; registryType?: string; unlimitedRate?: boolean }) {
   // Effective values: inspector cfg wins, then carried vendor config
   // (lesson-installed nodes have no cfg fields — without this the panel
   // would display defaults that are not what the engine is running).
@@ -2031,6 +2027,7 @@ function ConfigFields({ schemaKey, config, onChange, kind, unlimitedRate = false
     return (
       <div className="inspector-fields">
         <NumberField label="Hit rate" suffix="%" value={num("hitRatePct", Math.round(fb("hitRate", 0.8) * 100))} min={0} max={100} onChange={(e) => { const v = Number(e.currentTarget.value); if (Number.isFinite(v)) onChange("hitRatePct", Math.min(100, Math.max(0, Math.round(v)))); }} hint="Chance each request hits. With Keys held set, the hit rate is measured from traffic instead." />
+        <SelectField label="On a hit" value={str("lookupMode", typeof bs.lookupMode === "string" ? bs.lookupMode : "answer")} options={[{ label: "Answer and stop", value: "answer" }, { label: "Look up, then continue", value: "context" }]} onValueChange={(v) => onChange("lookupMode", v)} hint="Answer and stop is a normal cache. Look up, then continue always forwards, for a context store in front of inference." />
         {numField("cacheKeys", "Keys held", "of 64", 0, 64, config.cacheKeys === undefined ? 0 : num("cacheKeys", 0), "0 = probabilistic hit rate above. Above 0 the cache remembers keys (LRU), so hot keys hit more.")}
         {numField("cacheTtlSec", "Forget a key after", "s", 0, 60, fb("cacheTtlMs", 0) / 1000, "Only with Keys held above 0. Every key expiring at once is a stampede.")}
         {capacityFields(true)}
@@ -2053,6 +2050,7 @@ function ConfigFields({ schemaKey, config, onChange, kind, unlimitedRate = false
         <NumberField label="Window" suffix="s" value={num("windowSec", 5)} min={1} max={3600} onChange={(e) => { const v = Number(e.currentTarget.value); if (Number.isFinite(v)) onChange("windowSec", Math.max(1, Math.round(v))); }} />
         <NumberField label="Open duration" suffix="s" value={num("cooldownSec", 3)} min={1} max={3600} onChange={(e) => { const v = Number(e.currentTarget.value); if (Number.isFinite(v)) onChange("cooldownSec", Math.max(1, Math.round(v))); }} hint="How long calls fail fast before probe requests test the downstream again." />
         <NumberField label="Half-open probes" value={num("halfOpenProbes", 3)} min={1} max={100} onChange={(e) => { const v = Number(e.currentTarget.value); if (Number.isFinite(v)) onChange("halfOpenProbes", Math.max(1, Math.round(v))); }} />
+        <p className="field-hint">Draw a Fallback connection to the backup lane. While the breaker is open, calls take that edge instead of failing fast.</p>
       </div>
     );
   }
@@ -2061,6 +2059,7 @@ function ConfigFields({ schemaKey, config, onChange, kind, unlimitedRate = false
       <div className="inspector-fields">
         <NumberField label="Replicas" value={num("replicas", 2)} min={1} max={100} onChange={(e) => { const v = Number(e.currentTarget.value); if (Number.isFinite(v)) onChange("replicas", Math.max(1, Math.round(v))); }} />
         {kind === "lb" && (<>{capacityFields(false)}{queueField()}</>)}
+        {registryType === "kv-router" ? numField("prefixResidencyTtlSec", "Prefix residency", "s", 0, 3600, fb("prefixResidencyTtlSec", 300), "How long a key stays pinned to the replica that last served it. 300s matches the KV-cache residency default.") : null}
         {kind === "worker" && (<>{capacityFields(true)}{errorField()}</>)}
         {kind === "replica" && (
           <>
@@ -2220,7 +2219,7 @@ function ConfigFields({ schemaKey, config, onChange, kind, unlimitedRate = false
         {numField("kvPoolGiB", "KV pool", "GiB", 1, 640, 60, "60 GiB pool, 8B, 4k ≈ 120 sequences.")}
         {numField("maxBatchSeqs", "Max batch", "seqs", 0, 4096, 0, "0 = KV-only limit. Phase A freezes the batch at start.")}
         {numField("mfuPct", "MFU", "%", 1, 100, 40, "Assumption - measure yours.")}
-        <SelectField label="Speculative draft" value={str("speculativeDraft", "off")} options={[{ label: "Off", value: "off" }, { label: "1B (3.55×)", value: "1b" }, { label: "3B (3.16×)", value: "3b" }, { label: "8B (2.63×)", value: "8b" }]} onValueChange={(v) => onChange("speculativeDraft", v)} hint="Batch-1 gain on 70B fp8/H200; shrinks when compute-saturated. Overstates at large batch." />
+        <SelectField label="Speculative draft" value={(() => { const draft = str("speculativeDraft", "off"); return draft === "on" ? "1b" : draft; })()} options={[{ label: "Off", value: "off" }, { label: "1B (3.55×)", value: "1b" }, { label: "3B (3.16×)", value: "3b" }, { label: "8B (2.63×)", value: "8b" }]} onValueChange={(v) => onChange("speculativeDraft", v)} hint="Batch-1 gain on 70B fp8/H200; shrinks when compute-saturated. Overstates at large batch. The value on is treated as 1B." />
         {numField("hostedLatencyMs", "Hosted latency", "ms", 0, 60000, 800, "Placeholder - set from your provider's TTFT table (not yet sourced).")}
         {numField("inputPricePer1M", "Input price", "$/1M", 0, 1000, 0, "0 = unpriced.")}
         {numField("outputPricePer1M", "Output price", "$/1M", 0, 1000, 0, "0 = unpriced.")}

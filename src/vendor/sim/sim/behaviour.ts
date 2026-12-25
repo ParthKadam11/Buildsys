@@ -410,7 +410,30 @@ const lb: ComponentBehaviour = {
   pump: 'own',
   creditsJoinCompletion: true,
   route: () => 'one',
-  pickEdge: (ctx, _state, _req, out) => ctx.pickWeightedOrLeastLoaded(out),
+  // Buildsys patch: a KV router (prefixAware) sends a key back to the replica
+  // that last served it, while that replica is still inside the residency
+  // window and not the most loaded. Otherwise the ordinary least-loaded pick.
+  initState: (): { seen: Map<number, { to: string; at: number }> } => ({ seen: new Map() }),
+  pickEdge: (ctx, state, req, out) => {
+    if (state.config.prefixAware !== true) return ctx.pickWeightedOrLeastLoaded(out);
+    const ext = state.ext as { seen: Map<number, { to: string; at: number }> };
+    const ttlMs = Math.max(0, (state.config as { prefixResidencyTtlSec?: number }).prefixResidencyTtlSec ?? 300) * 1000;
+    const prev = ext.seen.get(req.key);
+    const hit = prev && (ttlMs === 0 || ctx.now - prev.at <= ttlMs) ? out.find((e) => e.to === prev.to) : undefined;
+    const least = ctx.pickWeightedOrLeastLoaded(out);
+    // Stay on the resident replica unless another replica is clearly less loaded.
+    // 0.15 utilization is an assumption: enough to keep a prefix hit, not enough
+    // to pin a saturated replica.
+    const hitLoad = hit ? (ctx.utilizationOf(hit.to) ?? 0) : 0;
+    const leastLoad = least ? (ctx.utilizationOf(least.to) ?? 0) : 0;
+    const edge = hit && hitLoad <= leastLoad + 0.15 ? hit : least;
+    if (edge) ext.seen.set(req.key, { to: edge.to, at: ctx.now });
+    if (ext.seen.size > 4096) {
+      const oldest = ext.seen.keys().next().value;
+      if (oldest !== undefined) ext.seen.delete(oldest);
+    }
+    return edge;
+  },
 };
 
 /** A plain server: finite slots, a bounded FIFO, then fan-out to everything. */
@@ -448,6 +471,9 @@ const cache: ComponentBehaviour = {
   onServiceComplete: (ctx, state, req) => {
     if (cacheHit(ctx, state, req)) {
       ctx.countHit(state);
+      // Buildsys patch: a context store still forwards after a hit, so a
+      // lookup in front of inference does not swallow the request.
+      if (state.config.lookupMode === 'context') return state.out.length === 0 ? 'complete' : 'downstream';
       return 'complete';
     }
     ctx.countMiss(state);

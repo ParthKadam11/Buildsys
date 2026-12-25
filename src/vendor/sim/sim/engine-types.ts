@@ -25,6 +25,8 @@ export interface NodeStateLike {
   readonly parked: number;
   /** Outgoing edges, resolved from the topology. */
   readonly out: readonly SimEdge[];
+  /** Buildsys patch: failover edges, used only while the source is failing over. */
+  readonly fallback: readonly SimEdge[];
   /** Queue nodes feeding this node, for pull-based kinds. */
   readonly sources: readonly string[];
   /**

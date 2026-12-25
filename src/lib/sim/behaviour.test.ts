@@ -2944,6 +2944,135 @@ describe("LLM pipeline defaults at scale", () => {
   });
 });
 
+describe("edge modes, context lookup, and routing", () => {
+  function edged(
+    nodes: DocNode[],
+    edges: { source: string; target: string; mode?: "tap" | "parallel" | "fallback" }[],
+  ): WorkspaceDocument {
+    return {
+      version: 1,
+      name: "Behaviour",
+      nodes,
+      edges: edges.map((edge, i) => ({
+        id: `e${i}`,
+        source: edge.source,
+        target: edge.target,
+        type: "buildsys" as const,
+        ...(edge.mode ? { data: { protocol: "HTTP", mode: edge.mode } } : {}),
+      })),
+      snapToGrid: true,
+      selectedNodeId: null,
+      onboardingDismissed: true,
+    };
+  }
+
+  it("a tap edge does not shed the producer when the tap target is full", () => {
+    const slow = () => withConfig(node("server", "log", 400), { capacity: 1, queueLimit: 1, serviceMs: 200 });
+    const tapped = simulateArchitecture(
+      edged(
+        [node("client", "c"), withConfig(node("server", "s", 200), { capacity: 32, serviceMs: 5 }), slow()],
+        [{ source: "c", target: "s" }, { source: "s", target: "log", mode: "tap" }],
+      ),
+      opts({ trafficRps: 200, durationSec: 6 }),
+    );
+    const joined = simulateArchitecture(
+      doc(
+        [node("client", "c"), withConfig(node("server", "s", 200), { capacity: 32, serviceMs: 5 }), slow()],
+        [["c", "s"], ["s", "log"]],
+      ),
+      opts({ trafficRps: 200, durationSec: 6 }),
+    );
+    expect(tapped.summary.successRate).toBeGreaterThan(0.9);
+    expect(byId(tapped, "log")?.processed ?? 0).toBeGreaterThan(10);
+    expect(joined.summary.successRate).toBeLessThan(0.5);
+  });
+
+  it("a context lookup still forwards after a hit", () => {
+    const cache = withConfig(node("cache", "k", 400), { hitRatePct: 100, lookupMode: "context" });
+    const r = simulateArchitecture(
+      doc(
+        [node("client", "c"), node("server", "s", 200), cache, node("server", "inf", 600)],
+        [["c", "s"], ["s", "k"], ["k", "inf"]],
+      ),
+      opts({ trafficRps: 20, durationSec: 6 }),
+    );
+    expect(byId(r, "k")?.cacheHitRate ?? 0).toBeGreaterThan(0.9);
+    expect(byId(r, "inf")?.processed ?? 0).toBeGreaterThan(50);
+  });
+
+  it("a parallel edge is called even when the load balancer picks one", () => {
+    const r = simulateArchitecture(
+      edged(
+        [node("client", "c"), node("load-balancer", "lb", 200), node("server", "a", 400), node("server", "side", 400, 200)],
+        [{ source: "c", target: "lb" }, { source: "lb", target: "a" }, { source: "lb", target: "side", mode: "parallel" }],
+      ),
+      opts({ trafficRps: 40, durationSec: 6 }),
+    );
+    expect(byId(r, "a")?.processed ?? 0).toBeGreaterThan(150);
+    expect(byId(r, "side")?.processed ?? 0).toBeGreaterThan(150);
+  });
+
+  it("an open breaker fails over onto its fallback edge", () => {
+    const r = simulateArchitecture(
+      edged(
+        [node("client", "c"), node("circuit-breaker", "cb", 200), node("server", "primary", 400), node("server", "backup", 400, 200)],
+        [{ source: "c", target: "cb" }, { source: "cb", target: "primary" }, { source: "cb", target: "backup", mode: "fallback" }],
+      ),
+      opts({ trafficRps: 40, durationSec: 8, faults: [{ nodeId: "primary", type: "crash", fromSec: 0, toSec: 8 }] }),
+    );
+    expect(byId(r, "backup")?.processed ?? 0).toBeGreaterThan(40);
+    expect(r.summary.successRate).toBeGreaterThan(0.4);
+  });
+
+  it("kv-router prefers the replica that last served a key", () => {
+    const topo = buildTopology(
+      doc(
+        [node("client", "c"), node("kv-router", "r", 200), node("server", "a", 400), node("server", "b", 400, 200)],
+        [["c", "r"], ["r", "a"], ["r", "b"]],
+      ),
+      { trafficRps: 20 },
+    );
+    expect(topo.nodes.find((n) => n.id === "r")?.config.prefixAware).toBe(true);
+    const r = simulateArchitecture(
+      doc(
+        [node("client", "c"), node("kv-router", "r", 200), node("server", "a", 400), node("server", "b", 400, 200)],
+        [["c", "r"], ["r", "a"], ["r", "b"]],
+      ),
+      opts({ trafficRps: 20, durationSec: 6 }),
+    );
+    expect(r.summary.successRate).toBeGreaterThan(0.95);
+    expect((byId(r, "a")?.processed ?? 0) + (byId(r, "b")?.processed ?? 0)).toBeGreaterThan(80);
+  });
+
+  it("speculativeDraft on is treated as the 1b draft", () => {
+    const tpot = (draft: string) =>
+      liveSnap(
+        doc(
+          [node("client", "c"), withConfig(node("inference-service", "inf", 200), { speculativeDraft: draft, promptTokens: 64, outputTokens: 8, maxBatchSeqs: 1 })],
+          [["c", "inf"]],
+        ),
+        opts({ trafficRps: 4, durationSec: 6 }),
+      ).nodes.inf?.tpotMeanMs ?? 0;
+    const on = tpot("on");
+    const oneB = tpot("1b");
+    expect(on).toBeGreaterThan(0);
+    expect(on / oneB).toBeGreaterThan(0.9);
+    expect(on / oneB).toBeLessThan(1.1);
+  });
+
+  it("a named group becomes a canvas section", () => {
+    const document: WorkspaceDocument = {
+      ...doc(
+        [node("server", "a", 0, 0), node("server", "b", 280, 0)],
+        [["a", "b"]],
+      ),
+      groups: [{ id: "g1", label: "Serving Engine", nodeIds: ["a", "b"] }],
+    };
+    const topo = buildTopology(document, { trafficRps: 10 });
+    expect(topo.annotations?.[0]).toMatchObject({ kind: "section", label: "Serving Engine" });
+  });
+});
+
 describe("background simulation jobs", () => {
   it("a background run returns the same result as an inline one", async () => {
     const { startSimulationJob, getSimulationJob } = await import("./jobs");

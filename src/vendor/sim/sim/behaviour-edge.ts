@@ -414,6 +414,12 @@ const breaker: ComponentBehaviour = {
     }
 
     if (b.phase === 'open') {
+      // Buildsys patch: a fallback edge is the failover path. Without one the
+      // breaker still fails fast, which is the lesson when nothing is wired.
+      if (state.fallback.length > 0) {
+        ctx.countCustom(state, 'admitted', 1);
+        return 'passthru';
+      }
       // Fail fast. No downstream call is made at all -- this is the entire
       // value of the component, and it is why the check lives in onAdmit
       // rather than in route(): by the time route() runs the request has

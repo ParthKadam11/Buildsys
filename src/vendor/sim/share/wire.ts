@@ -477,6 +477,9 @@ const FIELDS = [
   'overheadMsPerStage',
   // Buildsys patch: websocket messages per connection.
   'messagesPerConnection',
+  // Buildsys patch: context lookup and KV-router prefix affinity.
+  'lookupMode',
+  'prefixAware',
 ] as const satisfies readonly ConfigField[];
 
 /** Every field the wire can carry; exported so a test can prove it is complete. */
@@ -535,7 +538,7 @@ const SCHEMA: Record<NodeKind, readonly ConfigField[]> = {
     'herdSize',
     'herdSpreadMs',
   ],
-  lb: [...COMMON, ...CORRECTNESS],
+  lb: [...COMMON, ...CORRECTNESS, 'prefixAware', 'prefixResidencyTtlSec'],
   service: [...COMMON, ...CORRECTNESS],
   cache: [
     'hitRate',
@@ -543,6 +546,7 @@ const SCHEMA: Record<NodeKind, readonly ConfigField[]> = {
     ...CORRECTNESS,
     'cacheKeys',
     'cacheTtlMs',
+    'lookupMode',
   ],
   db: ['readFraction', 'lockMs', ...COMMON, ...CORRECTNESS, 'flushEveryMs'],
   queue: COMMON,
@@ -563,6 +567,7 @@ const SCHEMA: Record<NodeKind, readonly ConfigField[]> = {
     ...CORRECTNESS,
     'cacheKeys',
     'cacheTtlMs',
+    'lookupMode',
   ],
   ratelimiter: ['rateLimitRps', 'burst', ...COMMON, ...CORRECTNESS],
   breaker: [
@@ -661,8 +666,10 @@ const EDGE_WEIGHT = 1 << 1;
 const EDGE_LATENCY = 1 << 2;
 const EDGE_BANDWIDTH = 1 << 3;
 const EDGE_LOSS = 1 << 4;
+/** Buildsys patch: tap / parallel / fallback, packed as a following varint. */
+const EDGE_MODE = 1 << 5;
 const EDGE_KNOWN =
-  EDGE_CONTROL | EDGE_WEIGHT | EDGE_LATENCY | EDGE_BANDWIDTH | EDGE_LOSS;
+  EDGE_CONTROL | EDGE_WEIGHT | EDGE_LATENCY | EDGE_BANDWIDTH | EDGE_LOSS | EDGE_MODE;
 
 /** Annotation header, bit 0: 0 is a note, 1 is a section. */
 const ANN_SECTION = 1 << 0;
@@ -1048,7 +1055,7 @@ function packNode(w: Writer, node: SimNode): void {
   packConfig(w, node.kind, node.config);
 }
 
-type ConfigValue = number | string;
+type ConfigValue = number | string | boolean;
 
 /**
  * The fields worth sending: present, of a type the wire carries, and
@@ -1072,6 +1079,15 @@ function overrides(kind: NodeKind, config: NodeConfig): Map<ConfigField, ConfigV
       }
       continue;
     }
+    // Buildsys patch: context lookup and KV-router prefix affinity.
+    if (field === 'lookupMode') {
+      if (v === 'answer' || v === 'context') out.set(field, v);
+      continue;
+    }
+    if (field === 'prefixAware') {
+      if (typeof v === 'boolean') out.set(field, v);
+      continue;
+    }
     if (typeof v === 'number' && Number.isFinite(v)) out.set(field, v);
   }
   return out;
@@ -1082,6 +1098,10 @@ function packValue(w: Writer, field: ConfigField, v: ConfigValue): void {
     w.varint(TRAFFIC_PATTERNS.indexOf(v as (typeof TRAFFIC_PATTERNS)[number]));
   } else if (field === 'bulkheadMode') {
     w.varint(v === 'wait' ? 1 : 0);
+  } else if (field === 'lookupMode') {
+    w.varint(v === 'context' ? 1 : 0);
+  } else if (field === 'prefixAware') {
+    w.varint(v === true ? 1 : 0);
   } else {
     w.num(v as number);
   }
@@ -1122,6 +1142,7 @@ function packEdge(w: Writer, edge: SimEdge, index: Map<string, number>): void {
   if (finite(edge.latencyMs)) flags |= EDGE_LATENCY;
   if (finite(edge.bandwidthRps)) flags |= EDGE_BANDWIDTH;
   if (finite(edge.lossRate)) flags |= EDGE_LOSS;
+  if (edge.mode === 'tap' || edge.mode === 'parallel' || edge.mode === 'fallback') flags |= EDGE_MODE;
   w.varint(from);
   // The flags byte is folded away for the plain edge, which is nearly all
   // of them: one bit on `to` says whether it follows.
@@ -1132,6 +1153,7 @@ function packEdge(w: Writer, edge: SimEdge, index: Map<string, number>): void {
   if (flags & EDGE_LATENCY) w.num(edge.latencyMs as number);
   if (flags & EDGE_BANDWIDTH) w.num(edge.bandwidthRps as number);
   if (flags & EDGE_LOSS) w.num(edge.lossRate as number);
+  if (flags & EDGE_MODE) w.varint(edge.mode === 'tap' ? 1 : edge.mode === 'parallel' ? 2 : 3);
 }
 
 function finite(v: number | undefined): v is number {
@@ -1382,6 +1404,16 @@ function unpackValue(r: Reader, field: ConfigField): ConfigValue {
     if (mode > 1) throw new WireError('unknown bulkhead mode');
     return mode === 1 ? 'wait' : 'reject';
   }
+  if (field === 'lookupMode') {
+    const mode = r.varint();
+    if (mode > 1) throw new WireError('unknown lookup mode');
+    return mode === 1 ? 'context' : 'answer';
+  }
+  if (field === 'prefixAware') {
+    const mode = r.varint();
+    if (mode > 1) throw new WireError('unknown prefix flag');
+    return mode === 1;
+  }
   return r.num();
 }
 
@@ -1442,6 +1474,13 @@ function unpackEdge(
   if (flags & EDGE_LATENCY) edge.latencyMs = r.num();
   if (flags & EDGE_BANDWIDTH) edge.bandwidthRps = r.num();
   if (flags & EDGE_LOSS) edge.lossRate = r.num();
+  if (flags & EDGE_MODE) {
+    const mode = r.varint();
+    if (mode === 1) edge.mode = 'tap';
+    else if (mode === 2) edge.mode = 'parallel';
+    else if (mode === 3) edge.mode = 'fallback';
+    else throw new WireError('unknown edge mode');
+  }
   return edge;
 }
 

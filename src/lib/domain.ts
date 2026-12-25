@@ -116,7 +116,11 @@ export const workspaceEdgeSchema = z.object({
   type: canvasElementTypeSchema.default("buildsys"),
   label: z.string().max(100).optional(),
   animated: z.boolean().optional(),
-  data: z.object({ protocol: z.string().max(40).default("HTTP"), weight: z.number().positive().optional() }).optional(),
+  data: z.object({
+    protocol: z.string().max(40).default("HTTP"),
+    weight: z.number().positive().optional(),
+    mode: z.enum(["request", "tap", "parallel", "fallback"]).optional(),
+  }).optional(),
 });
 
 export type BuildsysEdge = z.infer<typeof workspaceEdgeSchema>;
@@ -143,6 +147,11 @@ export const workspaceDocumentSchema = z.object({
   selectedNodeId: z.string().nullable(),
   onboardingDismissed: z.boolean(),
   faults: z.array(faultEventSchema).max(500).optional(),
+  groups: z.array(z.object({
+    id: z.string().min(1),
+    label: z.string().min(1).max(80),
+    nodeIds: z.array(z.string().min(1)).min(1).max(200),
+  })).max(50).optional(),
   updatedAt: z.string().datetime({ offset: true }).optional(),
 });
 
