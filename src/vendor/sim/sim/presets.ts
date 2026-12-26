@@ -729,6 +729,9 @@ function baseConfig(kind: NodeKind): Omit<NodeConfig, keyof typeof EXTRA_DEFAULT
         minCacheableTokens: 0,
         stepScheduler: 'steps',
         chunkedPrefillTokens: 0,
+        rolloutsPerPrompt: 1,
+        outputTokenTail: 'normal',
+        maxStalenessSteps: 4,
       };
     case 'embedding':
       // tokens 500: query ≈ tens, chunk ≈ 500. msPerToken 0.01 unmeasured.
@@ -1000,6 +1003,14 @@ function baseConfig(kind: NodeKind): Omit<NodeConfig, keyof typeof EXTRA_DEFAULT
         pricePer1M: 0,
         checkpointEveryFrac: 0.25,
         inferencePremiumPct: 50,
+        algorithm: 'grpo',
+        refModelKl: true,
+        gpuMode: 'disaggregated',
+        syncMode: 'blocking',
+        // Assumption: NCCL broadcast / vLLM wake-sleep reload sits in 200-2000 ms.
+        syncPauseMs: 500,
+        syncEverySteps: 1,
+        maxStalenessSteps: 4,
       };
     case 'menv':
       // Multi-agent env: 2 agents, simultaneous steps, shared reward.
@@ -1202,6 +1213,26 @@ function baseConfig(kind: NodeKind): Omit<NodeConfig, keyof typeof EXTRA_DEFAULT
         traceGenerate: true,
         overheadMsPerStage: 1,
       };
+    case 'sandbox':
+      // Code / math verifier pool. Defaults are the requested sandbox knobs.
+      // testFailPct 30 is an assumption: expected unit-test fails are verdicts.
+      return {
+        capacity: 8,
+        serviceMs: 0,
+        serviceCv: 0,
+        queueLimit: 256,
+        hitRate: 0,
+        errorRate: 0,
+        timeoutMs: 10000,
+        retries: 0,
+        rps: 0,
+        replicas: 8,
+        coldStartMs: 150,
+        execMeanMs: 800,
+        timeoutRatePct: 2,
+        oomRatePct: 0.5,
+        testFailPct: 30,
+      };
     default:
       return {
         capacity: 1,
@@ -1286,6 +1317,7 @@ const DEFAULT_LABEL: Record<NodeKind, string> = {
   decay: 'Recency Filter',
   guard: 'Context Guard',
   ragtrace: 'RAG Tracer',
+  sandbox: 'Sandbox Pool',
 };
 
 let nodeCounter = 0;

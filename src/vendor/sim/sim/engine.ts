@@ -168,6 +168,13 @@ const EV_HERD = 11;
 const EV_HERD_CALLER = 12;
 /** Buildsys patch: a buffering node's ack reaching its caller once the ack time has passed. */
 const EV_ACK = 13;
+/** Buildsys patch: a weight sync lands and rollout admission may resume. */
+const EV_WEIGHT_SYNC = 14;
+
+interface BatchBuf {
+  count: number;
+  groups: Map<number, { n: number; firstAt: number; rewards: number[] }>;
+}
 
 interface Ev extends Timed {
   time: number;
@@ -335,6 +342,8 @@ interface Req {
   specSpeedup: number;
   /** Buildsys patch: RL step reward, inherited downstream; NaN = unset. */
   stepReward: number;
+  /** Buildsys patch: GRPO group straggler wait, ms. */
+  stragglerWaitMs: number;
   /** Buildsys patch: RL episode progress 0..1 after this step, inherited downstream; -1 = unset. */
   stepProgress: number;
   /** Buildsys patch: an environment ended an episode on this call; propagates up to callers. */
@@ -911,6 +920,18 @@ interface NodeState {
   taps: SimEdge[];
   /** Buildsys patch: failover edges, used only while a breaker is open. */
   fallback: SimEdge[];
+  /** Buildsys patch: weight-sync edges, kept off the request graph. */
+  weightSync: SimEdge[];
+  /** Buildsys patch: batch barriers, kept off the request graph. */
+  batches: SimEdge[];
+  policyVersion: number;
+  rolloutVersion: number;
+  syncPausedUntil: number;
+  pendingRolloutVersion: number;
+  syncPauseMsTotal: number;
+  /** Buildsys patch: end of the pause already booked, so overlaps count once. */
+  syncCoveredUntil: number;
+  batchBuf: Map<string, BatchBuf> | null;
   /** Queue nodes that feed this worker. */
   sources: string[];
   /** Integrated busy-slot-milliseconds, for utilization. */
@@ -1645,6 +1666,7 @@ export class Engine implements BehaviourCtx {
       case EV_BEHAVIOUR_WAKE:
       case EV_PAUSE_ADMIT:
       case EV_ACK:
+      case EV_WEIGHT_SYNC:
         break;
       case EV_PAUSE_ANSWER: {
         // Back to the list it came from, answer and all.
@@ -2766,6 +2788,11 @@ export class Engine implements BehaviourCtx {
         syncDedupe(state);
         state.out = [];
         state.ctrl = [];
+        state.taps = [];
+        state.fallback = [];
+        state.weightSync = [];
+        state.batches = [];
+        state.batchBuf = null;
         state.sources = [];
       } else {
         state = createNodeState(node);
@@ -2800,6 +2827,16 @@ export class Engine implements BehaviourCtx {
       }
       if (edge.mode === 'fallback') {
         from.fallback.push(edge);
+        continue;
+      }
+      // Buildsys patch: a weight sync is a control loop, not prompt traffic.
+      if (edge.mode === 'weight-sync') {
+        from.weightSync.push(edge);
+        continue;
+      }
+      // Buildsys patch: a batch barrier acks upstream and emits one job later.
+      if (edge.mode === 'batch') {
+        from.batches.push(edge);
         continue;
       }
       from.out.push(edge);
@@ -2956,6 +2993,9 @@ export class Engine implements BehaviourCtx {
         if (ev.req && ev.req.token === ev.token && !ev.req.resolved) {
           state.behaviour.onWake?.(this, state, ev.req);
         }
+        break;
+      case EV_WEIGHT_SYNC:
+        this.landWeightSync(state, ev.token);
         break;
       case EV_FAULT_ENDS: {
         const fault = this.faults.get(ev.nodeId);
@@ -3530,6 +3570,7 @@ export class Engine implements BehaviourCtx {
     child.specSpeedup = parent.specSpeedup;
     child.stepReward = parent.stepReward;
     child.stepProgress = parent.stepProgress;
+    child.stragglerWaitMs = parent.stragglerWaitMs;
     child.episodeEnded = false;
     child.rid = parent.rid;
     this.shareBudget(parent, child);
@@ -3579,6 +3620,7 @@ export class Engine implements BehaviourCtx {
       twin.specSpeedup = child.specSpeedup;
       twin.stepReward = child.stepReward;
       twin.stepProgress = child.stepProgress;
+      twin.stragglerWaitMs = child.stragglerWaitMs;
       twin.episodeEnded = false;
       twin.rid = child.rid;
       twin.path = child.path;
@@ -3840,6 +3882,7 @@ export class Engine implements BehaviourCtx {
     msg.specSpeedup = req.specSpeedup;
     msg.stepReward = req.stepReward;
     msg.stepProgress = req.stepProgress;
+    msg.stragglerWaitMs = req.stragglerWaitMs;
     msg.rid = req.rid;
     msg.path = req.path;
     this.shareBudget(req, msg);
@@ -3902,6 +3945,7 @@ export class Engine implements BehaviourCtx {
     msg.specSpeedup = req.specSpeedup;
     msg.stepReward = req.stepReward;
     msg.stepProgress = req.stepProgress;
+    msg.stragglerWaitMs = req.stragglerWaitMs;
     msg.rid = req.rid;
     msg.path = req.path;
     this.shareBudget(req, msg);
@@ -4361,9 +4405,16 @@ export class Engine implements BehaviourCtx {
     }
 
     const hook = state.behaviour.onServiceComplete;
-    if (hook && hook(this, state, req) === 'complete') {
-      this.emitTaps(state, req);
-      this.completeNode(state, req, req.ownMs);
+    const hooked = hook ? hook(this, state, req) : 'downstream';
+    // Buildsys patch: batch barriers see the stamped completion and never join.
+    // A hook that already failed the request (sandbox timeout/OOM) emits nothing.
+    if (!req.resolved) this.feedBatches(state, req);
+    if (!req.resolved && state.weightSync.length > 0 && state.kind === 'objectstore') this.beginWeightSync(state);
+    if (hooked === 'complete') {
+      if (!req.resolved) {
+        this.emitTaps(state, req);
+        this.completeNode(state, req, req.ownMs);
+      }
       return;
     }
 
@@ -5205,6 +5256,121 @@ export class Engine implements BehaviourCtx {
     (reqLike as Req).difficultyPct = pct;
   }
 
+  setStragglerWait(reqLike: ReqLike, waitMs: number): void {
+    (reqLike as Req).stragglerWaitMs = Math.max(0, waitMs);
+  }
+
+  /**
+   * Buildsys patch: a finished trainer step (or a stored checkpoint) publishes
+   * weights. The sync edge never carries a prompt.
+   */
+  beginWeightSync(stateLike: NodeStateLike): void {
+    const from = stateLike as NodeState;
+    if (from.weightSync.length === 0) return;
+    from.policyVersion += 1;
+    const pauseMs = Math.max(0, typeof from.config.syncPauseMs === 'number' && Number.isFinite(from.config.syncPauseMs) ? from.config.syncPauseMs : 500);
+    const blocking = (from.config.syncMode ?? 'blocking') !== 'async';
+    const coveredFrom = Math.max(this.now, from.syncCoveredUntil);
+    const coveredTo = this.now + pauseMs;
+    const added = Math.max(0, coveredTo - coveredFrom);
+    from.syncCoveredUntil = Math.max(from.syncCoveredUntil, coveredTo);
+    from.syncPauseMsTotal += added;
+    this.countCustom(from, 'syncPauseMs', added);
+    this.countCustom(from, 'syncs', 1);
+    for (const edge of from.weightSync) {
+      if (this.cutEdges.size > 0 && this.cutEdges.has(edge.id)) continue;
+      const target = this.nodes.get(edge.to);
+      if (!target) continue;
+      target.pendingRolloutVersion = from.policyVersion;
+      if (blocking) target.syncPausedUntil = Math.max(target.syncPausedUntil, this.now + pauseMs);
+      if (pauseMs <= 0) this.landWeightSync(target, from.policyVersion);
+      else this.push(this.now + pauseMs, EV_WEIGHT_SYNC, target.id, null, from.policyVersion);
+    }
+  }
+
+  /** Buildsys patch: colocated training holds the rollout pool for the step. */
+  pauseRollouts(stateLike: NodeStateLike, pauseMs: number): void {
+    const from = stateLike as NodeState;
+    const until = this.now + Math.max(0, pauseMs);
+    const coveredFrom = Math.max(this.now, from.syncCoveredUntil);
+    from.syncPauseMsTotal += Math.max(0, until - coveredFrom);
+    from.syncCoveredUntil = Math.max(from.syncCoveredUntil, until);
+    for (const edge of from.weightSync) {
+      const target = this.nodes.get(edge.to);
+      if (!target) continue;
+      target.syncPausedUntil = Math.max(target.syncPausedUntil, until);
+    }
+  }
+
+  policyStalenessOf(stateLike: NodeStateLike): number {
+    const from = stateLike as NodeState;
+    let gap = 0;
+    if (from.weightSync.length === 0) return Math.max(0, from.policyVersion - from.rolloutVersion);
+    for (const edge of from.weightSync) {
+      const target = this.nodes.get(edge.to);
+      if (!target) continue;
+      gap = Math.max(gap, from.policyVersion - target.rolloutVersion);
+    }
+    return Math.max(0, gap);
+  }
+
+  private landWeightSync(target: NodeState, version: number): void {
+    if (version >= target.rolloutVersion) target.rolloutVersion = version;
+    if (target.pendingRolloutVersion <= version) target.pendingRolloutVersion = target.rolloutVersion;
+    if (this.now >= target.syncPausedUntil) target.syncPausedUntil = 0;
+    target.behaviour.onTick?.(this, target, 0);
+  }
+
+  /**
+   * Buildsys patch: accumulate completed items on batch edges. The producer
+   * is already finishing; one detached job leaves when the barrier fires.
+   */
+  private feedBatches(state: NodeState, req: Req): void {
+    if (state.batches.length === 0) return;
+    let buf = state.batchBuf;
+    if (buf === null) {
+      buf = new Map();
+      state.batchBuf = buf;
+    }
+    for (const edge of state.batches) {
+      let slot = buf.get(edge.id);
+      if (!slot) {
+        slot = { count: 0, groups: new Map() };
+        buf.set(edge.id, slot);
+      }
+      const size = Math.max(1, Math.min(10000, Math.floor(edge.batchSize ?? 16)));
+      if (edge.barrierMode === 'group') {
+        let group = slot.groups.get(req.key);
+        if (!group) {
+          group = { n: 0, firstAt: this.now, rewards: [] };
+          slot.groups.set(req.key, group);
+        }
+        group.n += 1;
+        group.rewards.push(req.stepReward);
+        if (group.n < size) continue;
+        const wait = Math.max(0, this.now - group.firstAt);
+        const rewards = group.rewards;
+        slot.groups.delete(req.key);
+        const finite = rewards.every((r) => Number.isFinite(r));
+        const zero = finite && rewards.every((r) => r === rewards[0]);
+        const dropPct = Math.max(0, Math.min(100, edge.zeroVarianceDropPct ?? 0));
+        this.countCustom(state, 'stragglerMs', wait);
+        this.countCustom(state, 'groups', 1);
+        if (zero && dropPct > 0 && this.rng.next() < dropPct / 100) {
+          this.countCustom(state, 'zeroDrop', 1);
+          continue;
+        }
+        req.stragglerWaitMs = wait;
+        this.emitDetached(state, edge, req.key, req);
+        continue;
+      }
+      slot.count += 1;
+      if (slot.count < size) continue;
+      slot.count = 0;
+      this.emitDetached(state, edge, req.key, req);
+    }
+  }
+
   setStepResult(reqLike: ReqLike, reward: number, progress: number, episodeEnded: boolean): void {
     const req = reqLike as Req;
     req.stepReward = reward;
@@ -5273,6 +5439,15 @@ export class Engine implements BehaviourCtx {
     }
     msg.detached = true;
     msg.key = ((Math.floor(key) % KEYSPACE) + KEYSPACE) % KEYSPACE;
+    // Buildsys patch: detached copies keep the RL context the parent carried.
+    if (from !== undefined) {
+      msg.promptTokens = from.promptTokens;
+      msg.difficultyPct = from.difficultyPct;
+      msg.specSpeedup = from.specSpeedup;
+      msg.stepReward = from.stepReward;
+      msg.stepProgress = from.stepProgress;
+      msg.stragglerWaitMs = from.stragglerWaitMs;
+    }
     // A message of its own, so a request of its own.
     msg.rid = ++this.ridSeq;
     msg.path = 0;
@@ -5633,6 +5808,7 @@ export class Engine implements BehaviourCtx {
       pooled.specSpeedup = 0;
       pooled.tapped = false;
       pooled.stepReward = Number.NaN;
+      pooled.stragglerWaitMs = 0;
       pooled.stepProgress = -1;
       pooled.episodeEnded = false;
       pooled.fromPrimary = false;
@@ -5687,6 +5863,7 @@ export class Engine implements BehaviourCtx {
       specSpeedup: 0,
       tapped: false,
       stepReward: Number.NaN,
+      stragglerWaitMs: 0,
       stepProgress: -1,
       episodeEnded: false,
       fromPrimary: false,
@@ -5902,6 +6079,15 @@ function createNodeState(node: SimNode): NodeState {
     ctrl: [],
     taps: [],
     fallback: [],
+    weightSync: [],
+    batches: [],
+    policyVersion: 0,
+    rolloutVersion: 0,
+    syncPausedUntil: 0,
+    pendingRolloutVersion: 0,
+    syncPauseMsTotal: 0,
+    syncCoveredUntil: 0,
+    batchBuf: null,
     sources: [],
     busyMsAccum: 0,
     lastIntegrateMs: 0,

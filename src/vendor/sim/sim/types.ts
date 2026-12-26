@@ -66,7 +66,9 @@ export type NodeKind =
   | 'intent'
   | 'decay'
   | 'guard'
-  | 'ragtrace';
+  | 'ragtrace'
+  /* ---- Buildsys: post-training verifier sandbox -------------------- */
+  | 'sandbox';
 
 /** Tunable knobs per node kind. Not every field applies to every kind. */
 export interface NodeConfig {
@@ -828,6 +830,38 @@ export interface NodeConfig {
   tokensPerSample?: number;
   /** Training epochs per batch. */
   epochsPerBatch?: number;
+  /** Buildsys patch: GRPO / PPO / DPO step shape. */
+  algorithm?: 'grpo' | 'ppo' | 'dpo';
+  /** Buildsys patch: reference-policy forward and KL term. */
+  refModelKl?: boolean;
+  /** Buildsys patch: separate rollout/train pools, or time-share one pool. */
+  gpuMode?: 'disaggregated' | 'colocated';
+  /** Buildsys patch: weight sync blocks rollouts, or rollouts continue stale. */
+  syncMode?: 'blocking' | 'async';
+  /** Buildsys patch: NCCL / wake-sleep reload pause, ms. Assumption, default 500. */
+  syncPauseMs?: number;
+  /** Buildsys patch: trainer steps between weight syncs. */
+  syncEverySteps?: number;
+  /** Buildsys patch: warn when rollout policy lags the trainer by more than this. */
+  maxStalenessSteps?: number;
+
+  /* ---- inference RL rollouts --------------------------------------- */
+  /** Buildsys patch: completions sampled per prompt (GRPO group size). */
+  rolloutsPerPrompt?: number;
+  /** Buildsys patch: `heavy` draws a log-normal CoT length tail. */
+  outputTokenTail?: 'normal' | 'heavy';
+
+  /* ---- sandbox pool ------------------------------------------------ */
+  /** Buildsys patch: containers / microVMs. Mapped onto capacity. */
+  replicas?: number;
+  /** Buildsys patch: mean test execution, ms. */
+  execMeanMs?: number;
+  /** Buildsys patch: share of runs killed at timeoutMs, 0..100. */
+  timeoutRatePct?: number;
+  /** Buildsys patch: share of runs killed for OOM, 0..100. */
+  oomRatePct?: number;
+  /** Buildsys patch: expected unit-test fail share. Not a sandbox failure. */
+  testFailPct?: number;
 
   /* ---- multi-agent environment -------------------------------------- *
    * n agents acting in one shared environment.
@@ -1120,7 +1154,17 @@ export interface SimEdge {
    * source otherwise routes to one edge. `'fallback'` is used only when the
    * source fails over (an open circuit breaker).
    */
-  mode?: 'request' | 'tap' | 'parallel' | 'fallback';
+  mode?: 'request' | 'tap' | 'parallel' | 'fallback' | 'weight-sync' | 'batch';
+
+  /**
+   * Buildsys patch: batch-edge barrier. `batchSize` items (default 16) emit
+   * one downstream job. `count` fires every N arrivals; `group` waits for
+   * `batchSize` rollouts that share a prompt key.
+   */
+  batchSize?: number;
+  barrierMode?: 'count' | 'group';
+  /** Buildsys patch: drop share of zero-variance GRPO groups, 0..100. */
+  zeroVarianceDropPct?: number;
 
   /* ---- link characteristics (networking phase) ---------------------- *
    * All optional and absent from every preset, so nothing changes until one
@@ -1910,6 +1954,29 @@ export interface NodeStats {
   /* ---- RL trainer / PPO --------------------------------------------- */
   costPerBatchUsd?: number;
   jobsDonePerS?: number;
+  /** Buildsys patch: measured mean training-step time, ms. */
+  stepTimeMs?: number;
+  /** Buildsys patch: mean wait for the slowest rollout in a GRPO group, ms. */
+  stragglerWaitMs?: number;
+  /** Buildsys patch: share of step time spent in weight sync, 0..100. */
+  weightSyncOverheadPct?: number;
+  /** Buildsys patch: trainer policy version minus rollout policy version. */
+  policyStaleness?: number;
+  /** Buildsys patch: share of elapsed time GPUs sat in a sync or colocated bubble. */
+  gpuIdleBubblePct?: number;
+  /** Buildsys patch: trainer weight version. */
+  policyVersion?: number;
+  /** Buildsys patch: extra step cost from the reference-model KL forward. */
+  refModelKlMs?: number;
+
+  /* ---- sandbox pool ------------------------------------------------ */
+  /** Buildsys patch: container queue depth. */
+  sandboxQueued?: number;
+  coldStartsPerS?: number;
+  timeoutsPerS?: number;
+  oomsPerS?: number;
+  /** Buildsys patch: share of finished runs that failed the unit tests. */
+  testFailRate?: number;
 
   /* ---- multi-agent environment -------------------------------------- */
   agentsActive?: number;

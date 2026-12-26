@@ -85,6 +85,7 @@ export const OUR_TO_THEIRS: Record<string, NodeKind> = {
   "recency-filter": "decay",
   "context-guard": "guard",
   "rag-tracer": "ragtrace",
+  "sandbox-pool": "sandbox",
 };
 
 // First entry wins: several Buildsys types share one vendor kind
@@ -136,7 +137,12 @@ export function documentFromTopology(t: Topology, name: string): WorkspaceDocume
       source: e.from,
       target: e.to,
       type: "buildsys",
-      data: { protocol: "HTTP", ...(e.weight !== 1 ? { weight: e.weight } : {}), ...(e.mode && e.mode !== "request" ? { mode: e.mode } : {}) },
+      data: {
+        protocol: "HTTP",
+        ...(e.weight !== 1 ? { weight: e.weight } : {}),
+        ...(e.mode && e.mode !== "request" ? { mode: e.mode } : {}),
+        ...(e.mode === "batch" ? { batchSize: e.batchSize ?? 16, barrierMode: e.barrierMode ?? "count", ...(e.zeroVarianceDropPct ? { zeroVarianceDropPct: e.zeroVarianceDropPct } : {}) } : {}),
+      },
     })),
     // The lesson's scheduled faults ride along so buildTopology can replay
     // them into the engine exactly as the vendored host would.
@@ -610,6 +616,9 @@ export function buildTopology(document: WorkspaceDocument, options: TopologyOpti
       if (typeof cfg.ttsUsdPer1MChars === "number") config.ttsUsdPer1MChars = cfg.ttsUsdPer1MChars;
       if (typeof cfg.sttMsPerSec === "number") config.sttMsPerSec = cfg.sttMsPerSec;
       if (typeof cfg.ttsMsPerChar === "number") config.ttsMsPerChar = cfg.ttsMsPerChar;
+      if (typeof cfg.rolloutsPerPrompt === "number") config.rolloutsPerPrompt = Math.max(1, Math.min(16, Math.round(cfg.rolloutsPerPrompt)));
+      if (cfg.outputTokenTail === "normal" || cfg.outputTokenTail === "heavy") config.outputTokenTail = cfg.outputTokenTail;
+      if (typeof cfg.maxStalenessSteps === "number" && cfg.maxStalenessSteps >= 0) config.maxStalenessSteps = Math.round(cfg.maxStalenessSteps);
       if (config.inferenceMode === "hosted") config.serviceMs = Math.max(0, config.hostedLatencyMs ?? 800);
       else config.serviceMs = 0;
     }
@@ -708,6 +717,38 @@ export function buildTopology(document: WorkspaceDocument, options: TopologyOpti
       if (typeof cfg.pricePer1M === "number" && cfg.pricePer1M >= 0) config.pricePer1M = cfg.pricePer1M;
       if (typeof cfg.checkpointEveryFrac === "number" && cfg.checkpointEveryFrac > 0 && cfg.checkpointEveryFrac <= 1) config.checkpointEveryFrac = cfg.checkpointEveryFrac;
       if (typeof cfg.inferencePremiumPct === "number" && cfg.inferencePremiumPct >= 0) config.inferencePremiumPct = cfg.inferencePremiumPct;
+      if (cfg.algorithm === "grpo" || cfg.algorithm === "ppo" || cfg.algorithm === "dpo") config.algorithm = cfg.algorithm;
+      if (typeof cfg.refModelKl === "boolean") config.refModelKl = cfg.refModelKl;
+      if (cfg.gpuMode === "disaggregated" || cfg.gpuMode === "colocated") config.gpuMode = cfg.gpuMode;
+      if (cfg.syncMode === "blocking" || cfg.syncMode === "async") config.syncMode = cfg.syncMode;
+      if (typeof cfg.syncPauseMs === "number" && cfg.syncPauseMs >= 0) config.syncPauseMs = cfg.syncPauseMs;
+      if (typeof cfg.syncEverySteps === "number" && cfg.syncEverySteps >= 1) config.syncEverySteps = Math.round(cfg.syncEverySteps);
+      if (typeof cfg.maxStalenessSteps === "number" && cfg.maxStalenessSteps >= 0) config.maxStalenessSteps = Math.round(cfg.maxStalenessSteps);
+      // Duration is the documented formula. Algorithm and KL factors are assumptions labelled in the inspector.
+      const batch = Math.max(1, Math.floor(config.batchSize ?? 32));
+      const tok = Math.max(1, Math.floor(config.tokensPerSample ?? 512));
+      const epochs = Math.max(1, Math.floor(config.epochsPerBatch ?? 4));
+      const rate = Math.max(1, config.tokPerSecPerGpu ?? 20000);
+      const slots = Math.max(1, config.gpuSlots ?? config.capacity ?? 2);
+      let factor = config.algorithm === "ppo" ? 1.25 : config.algorithm === "dpo" ? 0.8 : 1;
+      if (config.refModelKl !== false) factor += 0.3;
+      config.serviceMs = ((batch * tok * epochs) / (rate * slots)) * 1000 * factor;
+      config.serviceCv = 0;
+    }
+    if (kind === "sandbox") {
+      const replicas = typeof cfg.replicas === "number" && cfg.replicas >= 1 ? Math.round(cfg.replicas) : undefined;
+      if (replicas !== undefined) {
+        config.replicas = replicas;
+        config.capacity = replicas;
+      }
+      if (typeof cfg.coldStartMs === "number" && cfg.coldStartMs >= 0) config.coldStartMs = cfg.coldStartMs;
+      if (typeof cfg.execMeanMs === "number" && cfg.execMeanMs >= 0) config.execMeanMs = cfg.execMeanMs;
+      if (typeof cfg.timeoutMs === "number" && cfg.timeoutMs >= 0) config.timeoutMs = Math.round(cfg.timeoutMs);
+      if (typeof cfg.timeoutRatePct === "number") config.timeoutRatePct = Math.max(0, Math.min(100, cfg.timeoutRatePct));
+      if (typeof cfg.oomRatePct === "number") config.oomRatePct = Math.max(0, Math.min(100, cfg.oomRatePct));
+      if (typeof cfg.testFailPct === "number") config.testFailPct = Math.max(0, Math.min(100, cfg.testFailPct));
+      config.serviceMs = 0;
+      config.serviceCv = 0;
     }
     if (kind === "menv") {
       if (typeof cfg.nAgents === "number" && cfg.nAgents >= 1) config.nAgents = Math.round(cfg.nAgents);
@@ -835,6 +876,13 @@ export function buildTopology(document: WorkspaceDocument, options: TopologyOpti
         to: e.target,
         weight: e.data?.weight ?? 1,
         ...(e.data?.mode && e.data.mode !== "request" ? { mode: e.data.mode } : {}),
+        ...(e.data?.mode === "batch"
+          ? {
+              batchSize: Math.max(1, Math.min(10000, Math.round(e.data.batchSize ?? 16))),
+              barrierMode: e.data.barrierMode === "group" ? "group" as const : "count" as const,
+              ...(typeof e.data.zeroVarianceDropPct === "number" ? { zeroVarianceDropPct: e.data.zeroVarianceDropPct } : {}),
+            }
+          : {}),
       })),
     ...(document.groups && document.groups.length > 0
       ? { annotations: sectionsForGroups(document) }

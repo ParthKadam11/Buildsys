@@ -142,6 +142,8 @@ const KINDS = [
   'decay',
   'guard',
   'ragtrace',
+  // Buildsys patch: post-training verifier sandbox.
+  'sandbox',
 ] as const satisfies readonly NodeKind[];
 
 /** Every kind the wire can name; exported so a test can prove it is complete. */
@@ -221,6 +223,7 @@ const LABELS: Readonly<Record<NodeKind, string>> = {
   decay: 'Recency Filter',
   guard: 'Context Guard',
   ragtrace: 'RAG Tracer',
+  sandbox: 'Sandbox Pool',
 };
 
 type ConfigField = keyof NodeConfig;
@@ -480,6 +483,21 @@ const FIELDS = [
   // Buildsys patch: context lookup and KV-router prefix affinity.
   'lookupMode',
   'prefixAware',
+  // Buildsys patch: RL loop, GRPO rollouts, and sandbox knobs.
+  'algorithm',
+  'refModelKl',
+  'gpuMode',
+  'syncMode',
+  'syncPauseMs',
+  'syncEverySteps',
+  'maxStalenessSteps',
+  'rolloutsPerPrompt',
+  'outputTokenTail',
+  'replicas',
+  'execMeanMs',
+  'timeoutRatePct',
+  'oomRatePct',
+  'testFailPct',
 ] as const satisfies readonly ConfigField[];
 
 /** Every field the wire can carry; exported so a test can prove it is complete. */
@@ -654,6 +672,7 @@ const SCHEMA: Record<NodeKind, readonly ConfigField[]> = {
   decay: ['ttlSec', 'decayRatePct', ...COMMON],
   guard: ['contextLimit', 'reserveForOutput', 'truncateOldest', ...COMMON],
   ragtrace: ['traceEmbedding', 'traceRetrieve', 'traceRerank', 'traceGenerate', 'overheadMsPerStage', ...COMMON],
+  sandbox: ['replicas', 'coldStartMs', 'execMeanMs', 'timeoutRatePct', 'oomRatePct', 'testFailPct', ...COMMON, ...CORRECTNESS],
 };
 
 /** Per-kind schema; exported for the size benchmark and its tests. */
@@ -1084,8 +1103,12 @@ function overrides(kind: NodeKind, config: NodeConfig): Map<ConfigField, ConfigV
       if (v === 'answer' || v === 'context') out.set(field, v);
       continue;
     }
-    if (field === 'prefixAware') {
+    if (field === 'prefixAware' || field === 'refModelKl') {
       if (typeof v === 'boolean') out.set(field, v);
+      continue;
+    }
+    if (field === 'algorithm' || field === 'gpuMode' || field === 'syncMode' || field === 'outputTokenTail') {
+      if (typeof v === 'string') out.set(field, v);
       continue;
     }
     if (typeof v === 'number' && Number.isFinite(v)) out.set(field, v);
@@ -1100,8 +1123,16 @@ function packValue(w: Writer, field: ConfigField, v: ConfigValue): void {
     w.varint(v === 'wait' ? 1 : 0);
   } else if (field === 'lookupMode') {
     w.varint(v === 'context' ? 1 : 0);
-  } else if (field === 'prefixAware') {
+  } else if (field === 'prefixAware' || field === 'refModelKl') {
     w.varint(v === true ? 1 : 0);
+  } else if (field === 'algorithm') {
+    w.varint(v === 'ppo' ? 1 : v === 'dpo' ? 2 : 0);
+  } else if (field === 'gpuMode') {
+    w.varint(v === 'colocated' ? 1 : 0);
+  } else if (field === 'syncMode') {
+    w.varint(v === 'async' ? 1 : 0);
+  } else if (field === 'outputTokenTail') {
+    w.varint(v === 'heavy' ? 1 : 0);
   } else {
     w.num(v as number);
   }
@@ -1142,7 +1173,7 @@ function packEdge(w: Writer, edge: SimEdge, index: Map<string, number>): void {
   if (finite(edge.latencyMs)) flags |= EDGE_LATENCY;
   if (finite(edge.bandwidthRps)) flags |= EDGE_BANDWIDTH;
   if (finite(edge.lossRate)) flags |= EDGE_LOSS;
-  if (edge.mode === 'tap' || edge.mode === 'parallel' || edge.mode === 'fallback') flags |= EDGE_MODE;
+  if (edge.mode === 'tap' || edge.mode === 'parallel' || edge.mode === 'fallback' || edge.mode === 'weight-sync' || edge.mode === 'batch') flags |= EDGE_MODE;
   w.varint(from);
   // The flags byte is folded away for the plain edge, which is nearly all
   // of them: one bit on `to` says whether it follows.
@@ -1153,7 +1184,15 @@ function packEdge(w: Writer, edge: SimEdge, index: Map<string, number>): void {
   if (flags & EDGE_LATENCY) w.num(edge.latencyMs as number);
   if (flags & EDGE_BANDWIDTH) w.num(edge.bandwidthRps as number);
   if (flags & EDGE_LOSS) w.num(edge.lossRate as number);
-  if (flags & EDGE_MODE) w.varint(edge.mode === 'tap' ? 1 : edge.mode === 'parallel' ? 2 : 3);
+  if (flags & EDGE_MODE) {
+    const mode = edge.mode === 'tap' ? 1 : edge.mode === 'parallel' ? 2 : edge.mode === 'fallback' ? 3 : edge.mode === 'weight-sync' ? 4 : 5;
+    w.varint(mode);
+    if (mode === 5) {
+      w.varint(Math.max(1, Math.min(10000, Math.floor(edge.batchSize ?? 16))));
+      w.varint(edge.barrierMode === 'group' ? 1 : 0);
+      w.num(Math.max(0, Math.min(100, edge.zeroVarianceDropPct ?? 0)));
+    }
+  }
 }
 
 function finite(v: number | undefined): v is number {
@@ -1409,10 +1448,32 @@ function unpackValue(r: Reader, field: ConfigField): ConfigValue {
     if (mode > 1) throw new WireError('unknown lookup mode');
     return mode === 1 ? 'context' : 'answer';
   }
-  if (field === 'prefixAware') {
+  if (field === 'prefixAware' || field === 'refModelKl') {
     const mode = r.varint();
-    if (mode > 1) throw new WireError('unknown prefix flag');
+    if (mode > 1) throw new WireError('unknown flag');
     return mode === 1;
+  }
+  if (field === 'algorithm') {
+    const mode = r.varint();
+    if (mode === 1) return 'ppo';
+    if (mode === 2) return 'dpo';
+    if (mode === 0) return 'grpo';
+    throw new WireError('unknown algorithm');
+  }
+  if (field === 'gpuMode') {
+    const mode = r.varint();
+    if (mode > 1) throw new WireError('unknown gpu mode');
+    return mode === 1 ? 'colocated' : 'disaggregated';
+  }
+  if (field === 'syncMode') {
+    const mode = r.varint();
+    if (mode > 1) throw new WireError('unknown sync mode');
+    return mode === 1 ? 'async' : 'blocking';
+  }
+  if (field === 'outputTokenTail') {
+    const mode = r.varint();
+    if (mode > 1) throw new WireError('unknown token tail');
+    return mode === 1 ? 'heavy' : 'normal';
   }
   return r.num();
 }
@@ -1479,7 +1540,13 @@ function unpackEdge(
     if (mode === 1) edge.mode = 'tap';
     else if (mode === 2) edge.mode = 'parallel';
     else if (mode === 3) edge.mode = 'fallback';
-    else throw new WireError('unknown edge mode');
+    else if (mode === 4) edge.mode = 'weight-sync';
+    else if (mode === 5) {
+      edge.mode = 'batch';
+      edge.batchSize = r.varint();
+      edge.barrierMode = r.varint() === 1 ? 'group' : 'count';
+      edge.zeroVarianceDropPct = r.num();
+    } else throw new WireError('unknown edge mode');
   }
   return edge;
 }

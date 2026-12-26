@@ -204,6 +204,7 @@ export function cardWidthFor(kind: NodeKind): number {
     case 'decay':
     case 'guard':
     case 'ragtrace':
+    case 'sandbox':
       return 240;
     default:
       return NODE_W;
@@ -876,6 +877,7 @@ export const FOOTER_CELLS: Record<NodeKind, readonly FooterCell[]> = {
   decay: ['util', 'p95'],
   guard: ['util', 'p95', 'done'],
   ragtrace: ['util', 'p95'],
+  sandbox: ['queue', 'p95', 'done'],
 };
 
 /** The drawer-footer cells that apply to this kind (may be none). */
@@ -2147,17 +2149,24 @@ export function readoutFor(
     }
 
     case 'rltrainer': {
-      const cost = s.costPerBatchUsd ?? 0;
-      const jobs = s.jobsDonePerS ?? 0;
+      const step = s.stepTimeMs ?? 0;
+      const stale = s.policyStaleness ?? 0;
+      const maxStale = Math.max(0, cfg.maxStalenessSteps ?? 4);
+      const bubble = s.gpuIdleBubblePct ?? 0;
       return {
-        primary: { value: formatCount(s.inFlight ?? 0), label: 'jobs' },
-        a: { value: `$${cost.toFixed(4)}`, label: 'batch' },
-        b: { value: perHour(jobs), label: 'done' },
+        primary: { value: formatMs(step), label: 'step' },
+        a: { value: formatMs(s.stragglerWaitMs ?? 0), label: 'straggler' },
+        b: { value: formatCount(stale), label: 'stale' },
+        chips: [
+          { label: 'sync', value: `${(s.weightSyncOverheadPct ?? 0).toFixed(0)}%` },
+          { label: 'bubble', value: `${bubble.toFixed(0)}%` },
+          { label: 'ver', value: formatCount(s.policyVersion ?? 0) },
+        ],
         load: util,
-        health: healthOfLoad(util),
-        spark: s.inFlight ?? 0,
+        health: stale > maxStale ? 'warn' : healthOfLoad(util),
+        spark: step,
         sparkUnit: false,
-        losing,
+        losing: losing || stale > maxStale,
       };
     }
 
@@ -2346,6 +2355,31 @@ export function readoutFor(
         spark: traced,
         sparkUnit: false,
         losing,
+      };
+    }
+
+    case 'sandbox': {
+      // Expected unit-test fails are verdicts. Health follows the container
+      // queue and timeout/OOM kills, not the test-fail share.
+      const queued = s.sandboxQueued ?? s.queued;
+      const limit = Math.max(1, s.queueLimit || 1);
+      const kills = (s.timeoutsPerS ?? 0) + (s.oomsPerS ?? 0);
+      const offered = Math.max(s.arrivalRate, 0.001);
+      const killShare = kills / offered;
+      const overflow = s.shedRate > 0 || queued >= limit;
+      return {
+        primary: { value: formatRate(s.throughput), label: 'runs' },
+        a: { value: formatCount(queued), label: 'queued' },
+        b: { value: formatRate(kills), label: 'kills' },
+        chips: [
+          { label: 'cold', value: formatRate(s.coldStartsPerS ?? 0) },
+          { label: 'fail', value: formatPct(s.testFailRate ?? 0) },
+        ],
+        load: util,
+        health: overflow || killShare > 0.15 ? 'danger' : killShare > 0.05 || queued > limit * 0.5 ? 'warn' : healthOfLoad(util),
+        spark: queued,
+        sparkUnit: false,
+        losing: overflow || kills > 0,
       };
     }
   }
@@ -2989,7 +3023,7 @@ const EdgeView = memo(function EdgeView({
       ref={groupRef}
       className={`cv-edge${selected ? ' is-selected' : ''}${
         active ? ' is-active' : ''
-      }${control ? ' is-control' : ''}${tap ? ' is-tap' : ''} is-state-${state} is-${
+      }${control ? ' is-control' : ''}${tap ? ' is-tap' : ''}${edge.mode === 'weight-sync' ? ' is-sync' : ''}${edge.mode === 'batch' ? ' is-batch' : ''} is-state-${state} is-${
         /* A severed wire takes its own state, not the health of the node
            behind it. A breaker that is doing its job protects a downstream
            that is failing, so colouring the blocked wire by that downstream's
@@ -3077,9 +3111,14 @@ const EdgeView = memo(function EdgeView({
           scales
         </text>
       )}
-      {showLabel && !control && (edge.mode === 'tap' || edge.mode === 'fallback' || edge.mode === 'parallel') && (
+      {showLabel && !control && (edge.mode === 'tap' || edge.mode === 'fallback' || edge.mode === 'parallel' || edge.mode === 'weight-sync') && (
         <text className="cv-edge-label is-control" x={midX} y={midY - 6 + labelDy}>
           {edge.mode}
+        </text>
+      )}
+      {showLabel && !control && edge.mode === 'batch' && (
+        <text className="cv-edge-label is-control" x={midX} y={midY - 6 + labelDy}>
+          {`×${Math.max(1, Math.floor(edge.batchSize ?? 16))}`}
         </text>
       )}
 

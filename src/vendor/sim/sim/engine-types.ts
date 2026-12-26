@@ -27,6 +27,20 @@ export interface NodeStateLike {
   readonly out: readonly SimEdge[];
   /** Buildsys patch: failover edges, used only while the source is failing over. */
   readonly fallback: readonly SimEdge[];
+  /** Buildsys patch: weight-sync control edges. Never a prompt path. */
+  readonly weightSync: readonly SimEdge[];
+  /** Buildsys patch: batch barrier edges. The producer never waits on them. */
+  readonly batches: readonly SimEdge[];
+  /** Buildsys patch: trainer weight version, or the rollout's loaded version. */
+  policyVersion: number;
+  /** Buildsys patch: version currently loaded on a rollout engine. */
+  rolloutVersion: number;
+  /** Buildsys patch: version a sync has published but not yet loaded. */
+  pendingRolloutVersion: number;
+  /** Buildsys patch: cumulative sync pause booked on this trainer, ms. */
+  syncPauseMsTotal: number;
+  /** Buildsys patch: admission stays paused until this simulated time. */
+  syncPausedUntil: number;
   /** Queue nodes feeding this node, for pull-based kinds. */
   readonly sources: readonly string[];
   /**
@@ -73,6 +87,8 @@ export interface ReqLike {
   readonly specSpeedup: number;
   /** Buildsys patch: reward of the RL step an environment upstream took; NaN = unset. */
   readonly stepReward: number;
+  /** Buildsys patch: wait for the slowest member of a GRPO group, ms; 0 = unset. */
+  readonly stragglerWaitMs: number;
   /** Buildsys patch: episode progress 0..1 after that step; -1 = unset. */
   readonly stepProgress: number;
   /** Buildsys patch: an environment downstream ended an episode on this call. */
@@ -315,6 +331,14 @@ export interface BehaviourCtx {
   setSpecSpeedup(req: ReqLike, factor: number): void;
   /** Buildsys patch: record an RL step's reward and progress; `episodeEnded` also reaches upstream callers. */
   setStepResult(req: ReqLike, reward: number, progress: number, episodeEnded: boolean): void;
+  /** Buildsys patch: publish a weight sync from this trainer or checkpoint store. */
+  beginWeightSync(state: NodeStateLike): void;
+  /** Buildsys patch: hold rollout admission on weight-sync targets for `pauseMs`. */
+  pauseRollouts(state: NodeStateLike, pauseMs: number): void;
+  /** Buildsys patch: largest trainer-minus-rollout version gap on this node's sync edges. */
+  policyStalenessOf(state: NodeStateLike): number;
+  /** Buildsys patch: stamp GRPO group wait onto a request and its copies. */
+  setStragglerWait(req: ReqLike, waitMs: number): void;
 
   /** Mark a read as served by a replica set's primary rather than a replica. */
   markFromPrimary(req: ReqLike): void;

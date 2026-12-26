@@ -1399,7 +1399,16 @@ export default function Workspace() {
               onDeleteEdge={() => selectedEdge && useWorkspaceStore.getState().removeEdge(selectedEdge.id)}
               onEdgeMode={(mode) => selectedEdge && useWorkspaceStore.getState().updateEdge(selectedEdge.id, (edge) => ({
                 ...edge,
-                data: { protocol: edge.data?.protocol ?? "HTTP", ...(edge.data?.weight ? { weight: edge.data.weight } : {}), ...(mode === "request" ? {} : { mode }) },
+                data: {
+                  protocol: edge.data?.protocol ?? "HTTP",
+                  ...(edge.data?.weight ? { weight: edge.data.weight } : {}),
+                  ...(mode === "request" ? {} : { mode }),
+                  ...(mode === "batch" ? { batchSize: edge.data?.batchSize ?? 16, barrierMode: edge.data?.barrierMode ?? "count", ...(edge.data?.zeroVarianceDropPct ? { zeroVarianceDropPct: edge.data.zeroVarianceDropPct } : {}) } : {}),
+                },
+              }))}
+              onEdgePatch={(patch) => selectedEdge && useWorkspaceStore.getState().updateEdge(selectedEdge.id, (edge) => ({
+                ...edge,
+                data: { protocol: edge.data?.protocol ?? "HTTP", ...(edge.data?.weight ? { weight: edge.data.weight } : {}), mode: "batch", batchSize: patch.batchSize ?? edge.data?.batchSize ?? 16, barrierMode: patch.barrierMode ?? edge.data?.barrierMode ?? "count", zeroVarianceDropPct: patch.zeroVarianceDropPct ?? edge.data?.zeroVarianceDropPct ?? 0 },
               }))}
               selectedIds={selectedIds}
               groups={documentState.groups}
@@ -1716,7 +1725,8 @@ function Inspector(props: {
   onRename: () => void;
   onDelete: () => void;
   onDeleteEdge: () => void;
-  onEdgeMode: (mode: "request" | "tap" | "parallel" | "fallback") => void;
+  onEdgeMode: (mode: "request" | "tap" | "parallel" | "fallback" | "weight-sync" | "batch") => void;
+  onEdgePatch: (patch: { batchSize?: number; barrierMode?: "count" | "group"; zeroVarianceDropPct?: number }) => void;
   selectedIds: readonly string[];
   groups?: WorkspaceDocument["groups"];
   onGroupSelected: () => void;
@@ -1762,10 +1772,40 @@ function Inspector(props: {
               { label: "Tap (fire and forget)", value: "tap" },
               { label: "Parallel call", value: "parallel" },
               { label: "Fallback", value: "fallback" },
+              { label: "Weight sync", value: "weight-sync" },
+              { label: "Batch barrier", value: "batch" },
             ]}
-            onValueChange={(v) => props.onEdgeMode(v as "request" | "tap" | "parallel" | "fallback")}
-            hint="Request is the ordinary path. Tap copies the request and never waits. Parallel is always called, even when the source otherwise picks one edge. Fallback is used only when a circuit breaker is open."
+            onValueChange={(v) => props.onEdgeMode(v as "request" | "tap" | "parallel" | "fallback" | "weight-sync" | "batch")}
+            hint="Request is the ordinary path. Tap copies the request and never waits. Parallel is always called. Fallback is used only when a circuit breaker is open. Weight sync publishes trainer weights and never sends a prompt. Batch waits for N completions, then emits one job."
           />
+          {mode === "batch" ? (
+            <>
+              <SelectField
+                label="Barrier"
+                value={edge.data?.barrierMode ?? "count"}
+                options={[{ label: "Count", value: "count" }, { label: "Group", value: "group" }]}
+                onValueChange={(v) => props.onEdgePatch({ barrierMode: v === "group" ? "group" : "count" })}
+                hint="Count fires every N arrivals. Group waits for N rollouts that share a prompt, then the slowest one sets the wait."
+              />
+              <NumberField
+                label="Batch size"
+                value={edge.data?.batchSize ?? 16}
+                min={1}
+                max={10000}
+                onChange={(e) => { const v = Number(e.currentTarget.value); if (Number.isFinite(v)) props.onEdgePatch({ batchSize: Math.max(1, Math.min(10000, Math.round(v))) }); }}
+                hint="Default 16. Range 1 to 10000."
+              />
+              <NumberField
+                label="Zero-variance drop"
+                suffix="%"
+                value={edge.data?.zeroVarianceDropPct ?? 0}
+                min={0}
+                max={100}
+                onChange={(e) => { const v = Number(e.currentTarget.value); if (Number.isFinite(v)) props.onEdgePatch({ zeroVarianceDropPct: Math.max(0, Math.min(100, v)) }); }}
+                hint="Group mode only. Share of all-pass or all-fail groups dropped before the trainer. 20–40% is a common GRPO assumption."
+              />
+            </>
+          ) : null}
           <div className="inspector-actions">
             <Button variant="danger" onClick={props.onDeleteEdge}><Trash2 size={16} aria-hidden="true" /> Delete connection</Button>
             <Button variant="ghost" onClick={props.onClearSelection}>Clear selection</Button>
@@ -1882,6 +1922,14 @@ function Inspector(props: {
                 {props.simNode.cacheHitRate > 0 ? ` · recent hit rate ${(props.simNode.cacheHitRate * 100).toFixed(0)}%` : ""}
                 {props.simNode.jobsCompleted > 0 ? ` · jobs completed ${props.simNode.jobsCompleted.toLocaleString()}` : ""}
                 {props.simNode.queueBuffered > 0 ? ` · jobs still queued ${props.simNode.queueBuffered.toLocaleString()}` : ""}
+                {props.simNode.stepTimeMs !== undefined ? ` · step ${props.simNode.stepTimeMs.toFixed(0)} ms` : ""}
+                {props.simNode.stragglerWaitMs !== undefined ? ` · straggler ${props.simNode.stragglerWaitMs.toFixed(0)} ms` : ""}
+                {props.simNode.weightSyncOverheadPct !== undefined ? ` · sync ${props.simNode.weightSyncOverheadPct.toFixed(1)}%` : ""}
+                {props.simNode.policyStaleness !== undefined ? ` · staleness ${props.simNode.policyStaleness.toFixed(0)}` : ""}
+                {props.simNode.gpuIdleBubblePct !== undefined ? ` · GPU bubble ${props.simNode.gpuIdleBubblePct.toFixed(1)}%` : ""}
+                {props.simNode.refModelKlMs !== undefined && props.simNode.refModelKlMs > 0 ? ` · KL ${props.simNode.refModelKlMs.toFixed(0)} ms` : ""}
+                {props.simNode.timeoutsPerS !== undefined ? ` · timeouts ${props.simNode.timeoutsPerS.toFixed(2)}/s` : ""}
+                {props.simNode.oomsPerS !== undefined ? ` · OOM ${props.simNode.oomsPerS.toFixed(2)}/s` : ""}
               </p>
             </div>
           </AccordionSection>
@@ -2249,6 +2297,9 @@ function ConfigFields({ schemaKey, config, onChange, kind, registryType, unlimit
         {numField("sttUsdPerMin", "STT price", "$/min", 0, 1, 0, "Measured list. 0 = unpriced.")}
         {numField("charsPerReq", "Speech chars", undefined, 0, 100000, 0, "TTS list $15/$30 per 1M chars. Speaking rate unmeasured.")}
         {numField("ttsMsPerChar", "TTS time", "ms/char", 0, 10, 0, "Unmeasured slider.")}
+        {numField("rolloutsPerPrompt", "Rollouts per prompt", "G", 1, 16, 1, "GRPO group size. One prompt fans out G completions.")}
+        <SelectField label="Output tail" value={str("outputTokenTail", "normal")} options={[{ label: "Normal", value: "normal" }, { label: "Heavy CoT", value: "heavy" }]} onValueChange={(v) => onChange("outputTokenTail", v)} hint="Heavy draws a log-normal length tail, sigma 1.15 (assumption), clipped at 8192 tokens." />
+        {numField("maxStalenessSteps", "Max staleness", "steps", 0, 64, 4, "Warn when the loaded policy lags the trainer by more than this.")}
         {numField("ttsUsdPer1MChars", "TTS price", "$/1M", 0, 100, 0, "Measured list. 0 = unpriced.")}
         <SelectField label="Pricing" value={str("pricingMode", "interactive")} options={[{ label: "Interactive", value: "interactive" }, { label: "Batch ×0.5", value: "batch" }]} onValueChange={(v) => onChange("pricingMode", v)} hint="Batch multiplies cost counters ×0.5 (OpenAI + Anthropic docs)." />
         {numField("deadlineHours", "Batch deadline", "h", 1, 72, 24, "Measured 24 h expiry.")}
@@ -2438,9 +2489,30 @@ function ConfigFields({ schemaKey, config, onChange, kind, registryType, unlimit
         {numField("batchSize", "Batch size", "samples", 1, 4096, 32)}
         {numField("tokensPerSample", "Tokens/sample", "tok", 1, 100000, 512)}
         {numField("epochsPerBatch", "Epochs/batch", undefined, 1, 32, 4, "PPO update epochs per minibatch.")}
-        {numField("tokPerSecPerGpu", "Throughput", "tok/s/GPU", 1, 1000000, 20000, "Display only - step time comes from the trainer's service time, not this rate.")}
+        {numField("tokPerSecPerGpu", "Throughput", "tok/s/GPU", 1, 1000000, 20000, "Step time = batch × tokens × epochs / (tok/s × slots) × 1000.")}
         {numField("pricePer1M", "Train price", "$/1M", 0, 1000, 0, "0 = unpriced.")}
         {numField("checkpointEveryFrac", "Checkpoint every", "frac", 0.05, 1, 0.25)}
+        <SelectField label="Algorithm" value={str("algorithm", "grpo")} options={[{ label: "GRPO", value: "grpo" }, { label: "PPO", value: "ppo" }, { label: "DPO", value: "dpo" }]} onValueChange={(v) => onChange("algorithm", v)} hint="Assumption: PPO step ×1.25, DPO ×0.8, GRPO ×1, before the KL term." />
+        <SelectField label="Reference KL" value={boolOf("refModelKl") === false ? "off" : "on"} options={[{ label: "On", value: "on" }, { label: "Off", value: "off" }]} onValueChange={(v) => onChange("refModelKl", v === "on")} hint="Assumption: reference-policy forward and KL add 30% of the base step." />
+        <SelectField label="GPU mode" value={str("gpuMode", "disaggregated")} options={[{ label: "Disaggregated", value: "disaggregated" }, { label: "Colocated", value: "colocated" }]} onValueChange={(v) => onChange("gpuMode", v)} hint="Colocated pauses rollouts for the step. Disaggregated syncs weights over a weight-sync edge." />
+        <SelectField label="Sync mode" value={str("syncMode", "blocking")} options={[{ label: "Blocking", value: "blocking" }, { label: "Async", value: "async" }]} onValueChange={(v) => onChange("syncMode", v)} hint="Blocking pauses rollout admission for the sync. Async keeps sampling a stale policy." />
+        {numField("syncPauseMs", "Sync pause", "ms", 0, 10000, 500, "Assumption: NCCL broadcast or vLLM wake-sleep reload, typically 200–2000 ms.")}
+        {numField("syncEverySteps", "Sync every", "steps", 1, 1000, 1)}
+        {numField("maxStalenessSteps", "Max staleness", "steps", 0, 64, 4, "Warn when async rollouts lag the trainer by more than this.")}
+      </div>
+    );
+  }
+  if (kind === "sandbox") {
+    return (
+      <div className="inspector-fields">
+        {numField("replicas", "Containers", undefined, 1, 512, 8, "Containers or microVMs in the pool.")}
+        {numField("coldStartMs", "Cold start", "ms", 0, 10000, 150, "Paid when the pool has been idle.")}
+        {numField("execMeanMs", "Mean execution", "ms", 1, 60000, 800, "Mean test runtime. The tail is log-normal, sigma 0.7 (assumption).")}
+        {numField("timeoutMs", "Timeout", "ms", 1, 120000, 10000)}
+        {numField("timeoutRatePct", "Timeout rate", "%", 0, 100, 2)}
+        {numField("oomRatePct", "OOM rate", "%", 0, 100, 0.5)}
+        {numField("testFailPct", "Test fail share", "%", 0, 100, 30, "Assumption. A failed test is a verdict, not a sandbox failure.")}
+        {queueField()}
       </div>
     );
   }

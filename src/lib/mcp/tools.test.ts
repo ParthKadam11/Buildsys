@@ -216,4 +216,40 @@ describe("mcp tools", () => {
     expect(supportsReplicas("service")).toBe(true);
     expect(supportsReplicas("shard")).toBe(false);
   });
+
+  it("create_design preserves groups, weight-sync, batch edges, and sandbox-pool", () => {
+    const res = create({
+      name: "RL loop",
+      nodes: [
+        { id: "c", type: "client" },
+        { id: "inf", type: "inference-service", config: { rolloutsPerPrompt: 8, outputTokenTail: "heavy" } },
+        { id: "sb", type: "sandbox-pool" },
+        { id: "tr", type: "rl-trainer", config: { algorithm: "grpo", refModelKl: true } },
+        { id: "kv", type: "kv-router", config: { prefixAware: true } },
+        { id: "bad", type: "inference-service", config: { speculativeDraft: "7b" } },
+      ],
+      edges: [
+        { from: "c", to: "kv" },
+        { from: "kv", to: "inf" },
+        { from: "inf", to: "sb" },
+        { from: "sb", to: "tr", mode: "batch", batchSize: 8, barrierMode: "group", zeroVarianceDropPct: 30 },
+        { from: "tr", to: "inf", mode: "weight-sync" },
+      ],
+      groups: [{ id: "g1", label: "Rollout", nodeIds: ["inf", "sb"] }],
+    }) as { document: WorkspaceDocument; warnings: string[] };
+    expect(res.document.groups).toEqual([{ id: "g1", label: "Rollout", nodeIds: ["inf", "sb"] }]);
+    expect(res.document.edges.find((e) => e.source === "tr")?.data?.mode).toBe("weight-sync");
+    expect(res.document.edges.find((e) => e.source === "sb")?.data).toMatchObject({ mode: "batch", batchSize: 8, barrierMode: "group", zeroVarianceDropPct: 30 });
+    expect(res.document.nodes.some((n) => n.data.registryType === "sandbox-pool")).toBe(true);
+    expect(res.warnings.some((w) => w.includes("prefixAware"))).toBe(false);
+    expect(res.warnings.some((w) => w.includes("speculativeDraft"))).toBe(true);
+    const fromDoc = create({
+      name: "From doc",
+      nodes: [{ id: "a", type: "server" }, { id: "b", type: "database" }],
+      edges: [{ from: "a", to: "b" }],
+      document: { groups: [{ id: "g2", label: "Store", nodeIds: ["a", "b"] }] },
+    }) as { document: WorkspaceDocument };
+    expect(fromDoc.document.groups?.[0]?.label).toBe("Store");
+    expect(MCP_HANDLERS.get_simulation).toBeTypeOf("function");
+  });
 });

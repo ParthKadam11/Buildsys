@@ -106,6 +106,7 @@ import {
   History as icDecay,
   ShieldCheck as icGuard,
   PlayCircle as icRagtrace,
+  Box as icSandbox,
 } from 'lucide';
 
 /**
@@ -286,6 +287,7 @@ export const KIND_ICON: Record<NodeKind, IconNode> = {
   decay: icDecay,
   guard: icGuard,
   ragtrace: icRagtrace,
+  sandbox: icSandbox,
 };
 
 /**
@@ -372,6 +374,7 @@ export const KIND_NAME: Record<NodeKind, string> = {
   decay: 'Recency filter',
   guard: 'Context guard',
   ragtrace: 'RAG tracer',
+  sandbox: 'Sandbox pool',
 };
 
 /**
@@ -473,6 +476,7 @@ export const KIND_TERM: Record<NodeKind, string> = {
   decay: 'decay',
   guard: 'guard',
   ragtrace: 'ragtrace',
+  sandbox: 'sandbox',
 };
 
 /* ================================================================== *
@@ -728,6 +732,7 @@ export const KIND_GROUPS: KindGroup[] = [
       'rewardshaper',
       'citation',
       'ragtrace',
+      'sandbox',
     ],
   },
 ];

@@ -219,6 +219,9 @@ interface InfExt {
   queuedAt: WeakMap<ReqLike, number>;
   /** KV bytes each running request reserved, released exactly on drain. */
   reservedKv: WeakMap<ReqLike, number>;
+  /** Buildsys patch: sampled output length and GRPO sequence count per request. */
+  outTok: WeakMap<ReqLike, number>;
+  reservedSeqs: WeakMap<ReqLike, number>;
 }
 
 function infExt(state: NodeStateLike): InfExt {
@@ -265,11 +268,26 @@ function promptOf(state: NodeStateLike, req: ReqLike): number {
   return Math.max(0, own) + visualTokens(state);
 }
 
+function rolloutCount(state: NodeStateLike): number {
+  return Math.max(1, Math.min(16, Math.floor(num(state.config.rolloutsPerPrompt, 1))));
+}
+
+/** Buildsys patch: heavy CoT tail. Log-normal, sigma 1.15 (assumption), clip 8192. */
+function sampleOutTok(ctx: BehaviourCtx, state: NodeStateLike): number {
+  const base = Math.max(0, num(state.config.outputTokens, 500));
+  if (state.config.outputTokenTail !== 'heavy' || base <= 0) return base;
+  const u1 = ctx.roll();
+  const u2 = ctx.roll();
+  const z = Math.sqrt(-2 * Math.log(Math.max(1e-9, u1))) * Math.cos(2 * Math.PI * u2);
+  return Math.max(1, Math.min(8192, Math.round(base * Math.exp(1.15 * z))));
+}
+
 function kvNeed(state: NodeStateLike, req: ReqLike): number {
   const prompt = promptOf(state, req);
-  const out = Math.max(0, num(state.config.outputTokens, 500));
+  const sampled = infExt(state).outTok.get(req);
+  const out = sampled ?? Math.max(0, num(state.config.outputTokens, 500));
   const gpus = Math.max(1, Math.floor(num(state.config.gpusPerReplica, 1)));
-  return ((prompt + out) * kvBytesPerToken(cardOf(state))) / gpus;
+  return ((prompt + out) * kvBytesPerToken(cardOf(state)) * rolloutCount(state)) / gpus;
 }
 function kvCap(ctx: BehaviourCtx, state: NodeStateLike): number {
   return gibToBytes(Math.max(0, num(state.config.kvPoolGiB, 60))) * ctx.effectiveInstances(state);
@@ -283,7 +301,8 @@ function seqCap(ctx: BehaviourCtx, state: NodeStateLike): number {
   return maxBatch > 0 ? maxBatch : Number.POSITIVE_INFINITY;
 }
 function canAdmit(ctx: BehaviourCtx, state: NodeStateLike, ext: InfExt, req: ReqLike): boolean {
-  if (ext.activeSeqs >= seqCap(ctx, state)) return false;
+  if (state.syncPausedUntil > ctx.now) return false;
+  if (ext.activeSeqs + rolloutCount(state) > seqCap(ctx, state)) return false;
   if (hosted(state)) return true;
   return ext.activeKv + kvNeed(state, req) <= kvCap(ctx, state) + 1e-6;
 }
@@ -296,7 +315,9 @@ function startInf(
 ): void {
   const ext = infExt(state);
   ext.busy++;
-  ext.activeSeqs++;
+  const seqs = rolloutCount(state);
+  ext.activeSeqs += seqs;
+  ext.reservedSeqs.set(req, seqs);
   // Buildsys patch: remember what this request reserved. Releasing
   // kvNeed() re-read at drain time drifted the pool whenever token counts
   // or the mode were edited mid-run: lowering them leaked capacity for
@@ -309,7 +330,17 @@ function startInf(
   const queueWaitMs = Math.max(0, ctx.now - queuedAt);
 
   const prompt = promptOf(state, req);
-  const outTok = Math.max(0, num(state.config.outputTokens, 500));
+  // Buildsys patch: G rollouts share one prompt; the slowest sampled length
+  // sets this generation's decode work. Rolls are taken even for a normal tail
+  // only when the tail is heavy, so existing normal runs keep their stream.
+  let outTok = ext.outTok.get(req);
+  if (outTok === undefined) {
+    outTok = sampleOutTok(ctx, state);
+    if (seqs > 1) {
+      for (let i = 1; i < seqs; i++) outTok = Math.max(outTok, sampleOutTok(ctx, state));
+    }
+    ext.outTok.set(req, outTok);
+  }
   const mfu = Math.max(0.01, num(state.config.mfuPct, 40) / 100);
   const hitRoll = ctx.roll();
   const missRoll = ctx.roll();
@@ -505,14 +536,80 @@ function finishJob(ctx: BehaviourCtx, state: NodeStateLike, job: InfJob): void {
   ctx.serveWithin(state, job.req, infDrained);
 }
 
+function drainInfQueue(ctx: BehaviourCtx, state: NodeStateLike): void {
+  const ext = infExt(state);
+  while (state.syncPausedUntil <= ctx.now && ext.activeSeqs + rolloutCount(state) <= seqCap(ctx, state) && ext.head < ext.queue.length) {
+    const next = ext.queue[ext.head];
+    ext.queue[ext.head] = null;
+    ext.head++;
+    if (ext.head > 64 && ext.head * 2 >= ext.queue.length) {
+      ext.queue.splice(0, ext.head);
+      ext.head = 0;
+    }
+    if (!next) continue;
+    if (!canAdmit(ctx, state, ext, next)) {
+      ext.queue.splice(ext.head, 0, next);
+      break;
+    }
+    startInf(ctx, state, next, infDrained);
+  }
+}
+
+function inferenceWake(ctx: BehaviourCtx, state: NodeStateLike, req: ReqLike): void {
+  const ext = infExt(state);
+  if (!ext.ticking) return;
+  if (!ext.jobs.some((job) => job.req === req)) {
+    if (ext.jobs.length === 0) {
+      ext.ticking = false;
+      return;
+    }
+    ext.stepJobs = ext.jobs.slice();
+    ext.stepDur = stepMs(state, ext);
+    ctx.wakeAfter(state, ext.jobs[0].req, ext.stepDur);
+    return;
+  }
+  const elapsed = ext.stepDur > 0 ? ext.stepDur : stepMs(state, ext);
+  const chunkCap = Math.max(0, Math.floor(num(state.config.chunkedPrefillTokens, 0)));
+  const done: InfJob[] = [];
+  const active = ext.stepJobs.length > 0 ? ext.stepJobs : ext.jobs;
+  for (const job of active) {
+    if (!ext.jobs.includes(job)) continue;
+    if (job.prefilled < job.prompt) {
+      const left = job.prompt - job.prefilled;
+      const take = chunkCap > 0 ? Math.min(chunkCap, left) : left;
+      job.prefilled += take;
+      if (job.prefilled >= job.prompt && job.firstTokenAt < 0) job.firstTokenAt = ctx.now;
+    } else if (job.decoded < job.outTok) {
+      job.decoded += 1;
+      job.decodeSum += elapsed;
+      job.decodeSteps += 1;
+    }
+    if (job.prefilled >= job.prompt && job.decoded >= job.outTok) done.push(job);
+  }
+  if (done.length > 0) {
+    ext.jobs = ext.jobs.filter((job) => !done.includes(job));
+    for (const job of done) finishJob(ctx, state, job);
+  }
+  if (ext.jobs.length === 0) {
+    ext.ticking = false;
+    return;
+  }
+  ext.stepJobs = ext.jobs.slice();
+  ext.stepDur = stepMs(state, ext);
+  ctx.wakeAfter(state, ext.jobs[0].req, ext.stepDur);
+}
+
 const infDrained = (ctx: BehaviourCtx, state: NodeStateLike, req: ReqLike): void => {
   const ext = infExt(state);
   if (ext.busy > 0) ext.busy--;
-  if (ext.activeSeqs > 0) ext.activeSeqs--;
+  const seqs = ext.reservedSeqs.get(req) ?? 1;
+  ext.reservedSeqs.delete(req);
+  ext.outTok.delete(req);
+  ext.activeSeqs = Math.max(0, ext.activeSeqs - seqs);
   const reserved = ext.reservedKv.get(req) ?? 0;
   ext.reservedKv.delete(req);
   ext.activeKv = Math.max(0, ext.activeKv - reserved);
-  while (ext.busy < seqCap(ctx, state) && ext.head < ext.queue.length) {
+  while (state.syncPausedUntil <= ctx.now && ext.activeSeqs + rolloutCount(state) <= seqCap(ctx, state) && ext.head < ext.queue.length) {
     const next = ext.queue[ext.head];
     ext.queue[ext.head] = null;
     ext.head++;
@@ -559,6 +656,8 @@ const inference: ComponentBehaviour = {
     stepDur: 0,
     queuedAt: new WeakMap(),
     reservedKv: new WeakMap(),
+    outTok: new WeakMap(),
+    reservedSeqs: new WeakMap(),
   }),
 
   onDiscard(ctx, state) {
@@ -576,63 +675,47 @@ const inference: ComponentBehaviour = {
     }
   },
 
-  onWake(ctx, state, req) {
-    const ext = infExt(state);
-    if (!ext.ticking) return;
-    if (!ext.jobs.some((job) => job.req === req)) {
-      if (ext.jobs.length === 0) {
-        ext.ticking = false;
-        return;
-      }
-      ext.stepJobs = ext.jobs.slice();
-      ext.stepDur = stepMs(state, ext);
-      ctx.wakeAfter(state, ext.jobs[0].req, ext.stepDur);
-      return;
-    }
-    const elapsed = ext.stepDur > 0 ? ext.stepDur : stepMs(state, ext);
-    const chunkCap = Math.max(0, Math.floor(num(state.config.chunkedPrefillTokens, 0)));
-    const done: InfJob[] = [];
-    const active = ext.stepJobs.length > 0 ? ext.stepJobs : ext.jobs;
-    for (const job of active) {
-      if (!ext.jobs.includes(job)) continue;
-      if (job.prefilled < job.prompt) {
-        const left = job.prompt - job.prefilled;
-        const take = chunkCap > 0 ? Math.min(chunkCap, left) : left;
-        job.prefilled += take;
-        if (job.prefilled >= job.prompt && job.firstTokenAt < 0) job.firstTokenAt = ctx.now;
-      } else if (job.decoded < job.outTok) {
-        job.decoded += 1;
-        job.decodeSum += elapsed;
-        job.decodeSteps += 1;
-      }
-      if (job.prefilled >= job.prompt && job.decoded >= job.outTok) done.push(job);
-    }
-    if (done.length > 0) {
-      ext.jobs = ext.jobs.filter((job) => !done.includes(job));
-      for (const job of done) finishJob(ctx, state, job);
-    }
-    if (ext.jobs.length === 0) {
-      ext.ticking = false;
-      return;
-    }
-    ext.stepJobs = ext.jobs.slice();
-    ext.stepDur = stepMs(state, ext);
-    ctx.wakeAfter(state, ext.jobs[0].req, ext.stepDur);
-  },
-
   onAdmit(ctx, state, req): AdmitAction {
     const ext = infExt(state);
-    if (canAdmit(ctx, state, ext, req) && ext.busy < seqCap(ctx, state)) {
+    if (!ext.outTok.has(req)) {
+      let sampled = sampleOutTok(ctx, state);
+      const g = rolloutCount(state);
+      for (let i = 1; i < g; i++) sampled = Math.max(sampled, sampleOutTok(ctx, state));
+      ext.outTok.set(req, sampled);
+    }
+    if (canAdmit(ctx, state, ext, req)) {
       startInf(ctx, state, req, infDrained);
       return 'handled';
     }
     if (ext.queue.length - ext.head >= ctx.effectiveQueueLimit(state)) return 'shed';
     ext.queue.push(req);
     ext.queuedAt.set(req, ctx.now);
+    if (state.syncPausedUntil > ctx.now) ctx.wakeAfter(state, req, state.syncPausedUntil - ctx.now);
     return 'handled';
   },
 
+  onWake(ctx, state, req) {
+    const ext = infExt(state);
+    if (ext.queuedAt.has(req) && !ext.jobs.some((job) => job.req === req)) {
+      if (state.syncPausedUntil > ctx.now) {
+        ctx.wakeAfter(state, req, state.syncPausedUntil - ctx.now);
+        return;
+      }
+      drainInfQueue(ctx, state);
+      return;
+    }
+    // existing scheduler wake continues below
+    inferenceWake(ctx, state, req);
+  },
+
   onServiceComplete(ctx, state, req) {
+    const g = rolloutCount(state);
+    if (g > 1 && state.out.length > 0) {
+      for (let i = 0; i < g; i++) {
+        for (const edge of state.out) ctx.emitDetached(state, edge, req.key, req);
+      }
+      return 'complete';
+    }
     const fanout = Math.max(0, Math.floor(num(state.config.fanoutCount, 0)));
     if (fanout <= 0) return 'downstream';
     fanoutDetached(ctx, state, req, fanout);
@@ -641,6 +724,7 @@ const inference: ComponentBehaviour = {
 
   onTick(ctx, state) {
     const ext = infExt(state);
+    if (state.syncPausedUntil <= ctx.now) drainInfQueue(ctx, state);
     const cap = Math.max(1, hosted(state) ? seqCap(ctx, state) : kvCap(ctx, state));
     const busy = hosted(state) ? ext.busy : ext.activeKv;
     ctx.reportOccupancy(state, busy, cap);
@@ -716,6 +800,8 @@ const inference: ComponentBehaviour = {
     const gpus = Math.max(1, Math.floor(num(state.config.gpusPerReplica, 1)));
     const mem = tierOf(state).gpuMemGiB * (1024 ** 3) * gpus;
     stats.fitsOnGpus = weightBytes(cardOf(state), precOf(state)) <= mem;
+    stats.policyVersion = state.rolloutVersion;
+    stats.policyStaleness = Math.max(0, state.pendingRolloutVersion - state.rolloutVersion);
   },
 };
 
@@ -1603,6 +1689,8 @@ const rewardmodel: ComponentBehaviour = {
     if (scoreMs > 0) ctx.addServiceDelay(req, scoreMs);
     ctx.countCustom(state, 'scored', 1);
     ctx.countCustom(state, 'scoreSum', score);
+    // Buildsys patch: stamp the score so a GRPO group barrier can see variance.
+    ctx.setStepResult(req, score, 0, false);
     // Buildsys patch: 'serve' so scoreMs is honoured (passthru dropped it).
     return 'serve';
   },
@@ -1630,12 +1718,13 @@ interface ReplayExt {
   outSum: number;
   /** Minibatches sampled at admission, emitted when that write is acked. */
   pendingBatches: number;
+  stragglerMax: number;
 }
 
 function replayExt(state: NodeStateLike): ReplayExt {
   const e = state.ext as ReplayExt | undefined;
   if (e) return e;
-  const fresh: ReplayExt = { depth: 0, sinceBatch: 0, inSum: 0, outSum: 0, pendingBatches: 0 };
+  const fresh: ReplayExt = { depth: 0, sinceBatch: 0, inSum: 0, outSum: 0, pendingBatches: 0, stragglerMax: 0 };
   state.ext = fresh;
   return fresh;
 }
@@ -1668,6 +1757,7 @@ const replay: ComponentBehaviour = {
     const cap = Math.max(1, Math.floor(num(state.config.queueLimit, 100000)));
     ext.depth = Math.min(cap, ext.depth + 1);
     ext.sinceBatch += 1;
+    ext.stragglerMax = Math.max(ext.stragglerMax, req.stragglerWaitMs);
     ext.inSum += 1;
     ctx.countCustom(state, 'in', 1);
 
@@ -1689,6 +1779,9 @@ const replay: ComponentBehaviour = {
     const ext = replayExt(state);
     if (ext.pendingBatches > 0) {
       ext.pendingBatches -= 1;
+      // Buildsys patch: the minibatch carries the slowest group wait stored since the last sample.
+      ctx.setStragglerWait(req, Math.max(req.stragglerWaitMs, ext.stragglerMax));
+      ext.stragglerMax = 0;
       fanoutDetached(ctx, state, req, 1);
     }
     return 'complete';
@@ -1712,14 +1805,25 @@ interface TrainerExt {
   jobs: number;
   costSum: number;
   inFlight: number;
+  stepMsSum: number;
+  stragglerSum: number;
+  stragglerN: number;
 }
 
 function trainerExt(state: NodeStateLike): TrainerExt {
   const e = state.ext as TrainerExt | undefined;
   if (e) return e;
-  const fresh: TrainerExt = { jobs: 0, costSum: 0, inFlight: 0 };
+  const fresh: TrainerExt = { jobs: 0, costSum: 0, inFlight: 0, stepMsSum: 0, stragglerSum: 0, stragglerN: 0 };
   state.ext = fresh;
   return fresh;
+}
+
+/** Buildsys patch: step-time multipliers. Assumptions, labelled in the inspector. */
+function trainerCostFactor(state: NodeStateLike): number {
+  const algo = state.config.algorithm ?? 'grpo';
+  let factor = algo === 'ppo' ? 1.25 : algo === 'dpo' ? 0.8 : 1;
+  if (state.config.refModelKl !== false) factor += 0.3;
+  return factor;
 }
 
 const rltrainer: ComponentBehaviour = {
@@ -1735,7 +1839,19 @@ const rltrainer: ComponentBehaviour = {
   creditsJoinCompletion: true,
 
   initState(): TrainerExt {
-    return { jobs: 0, costSum: 0, inFlight: 0 };
+    return { jobs: 0, costSum: 0, inFlight: 0, stepMsSum: 0, stragglerSum: 0, stragglerN: 0 };
+  },
+
+  onAdmit(ctx, state, req): AdmitAction {
+    const ext = trainerExt(state);
+    ext.inFlight += 1;
+    // Buildsys patch: colocated rollout and train share the GPUs, so a step
+    // pauses rollout admission for the mapped step time.
+    if (state.config.gpuMode === 'colocated') {
+      ctx.pauseRollouts(state, Math.max(0, num(state.config.serviceMs, 0)) * trainerCostFactor(state));
+    }
+    void req;
+    return 'serve';
   },
 
   onServiceComplete(ctx, state, req): CompleteAction {
@@ -1751,11 +1867,19 @@ const rltrainer: ComponentBehaviour = {
     ext.jobs += 1;
     ext.costSum += cost;
     ext.inFlight = Math.max(0, ext.inFlight - 1);
+    ext.stepMsSum += Math.max(0, req.ownMs);
+    if (req.stragglerWaitMs > 0) {
+      ext.stragglerSum += req.stragglerWaitMs;
+      ext.stragglerN += 1;
+    }
 
     // Emit detached checkpoints: 1/frac per job
     const frac = Math.max(0.01, num(state.config.checkpointEveryFrac, 0.25));
     const checks = Math.max(1, Math.round(1 / frac));
     fanoutDetached(ctx, state, req, checks);
+
+    const every = Math.max(1, Math.floor(num(state.config.syncEverySteps, 1)));
+    if (ext.jobs % every === 0) ctx.beginWeightSync(state);
 
     ctx.countCustom(state, 'jobsDone', 1);
     ctx.countCustom(state, 'costUsd', cost);
@@ -1768,6 +1892,19 @@ const rltrainer: ComponentBehaviour = {
     stats.jobsDonePerS = jobsRate;
     stats.costPerBatchUsd = jobsRate > 0 ? ctx.counterRate(state, 'costUsd') / jobsRate : 0;
     stats.inFlight = ext.inFlight;
+    stats.stepTimeMs = ext.jobs > 0 ? ext.stepMsSum / ext.jobs : 0;
+    stats.stragglerWaitMs = ext.stragglerN > 0 ? ext.stragglerSum / ext.stragglerN : 0;
+    const stepMs = stats.stepTimeMs;
+    const pause = state.syncPauseMsTotal;
+    const denom = pause + stepMs * Math.max(1, ext.jobs);
+    stats.weightSyncOverheadPct = denom > 0 && ext.jobs > 0 ? (pause / denom) * 100 : 0;
+    stats.policyVersion = state.policyVersion;
+    stats.policyStaleness = ctx.policyStalenessOf(state);
+    const elapsed = Math.max(1, ctx.now);
+    const bubble = state.config.syncMode === 'async' && state.config.gpuMode !== 'colocated' ? 0 : pause;
+    stats.gpuIdleBubblePct = Math.min(100, (bubble / elapsed) * 100);
+    const base = Math.max(0, num(state.config.serviceMs, 0));
+    stats.refModelKlMs = state.config.refModelKl === false ? 0 : base * 0.3;
   },
 };
 
@@ -2517,6 +2654,104 @@ const ragtrace: ComponentBehaviour = {
   },
 };
 
+/* ---- Sandbox pool ------------------------------------------------- *
+ * Code / math verifier containers. A failed unit test is a verdict, not
+ * a sandbox failure. Timeouts, OOM kills and a full container queue are.
+ * ------------------------------------------------------------------ */
+
+interface SandboxExt {
+  busy: number;
+  lastDone: number;
+  outcome: WeakMap<ReqLike, 'ok' | 'timeout' | 'oom'>;
+  passed: WeakMap<ReqLike, boolean>;
+}
+
+function sandboxExt(state: NodeStateLike): SandboxExt {
+  const e = state.ext as SandboxExt | undefined;
+  if (e) return e;
+  const fresh: SandboxExt = { busy: 0, lastDone: -1e12, outcome: new WeakMap(), passed: new WeakMap() };
+  state.ext = fresh;
+  return fresh;
+}
+
+const sandbox: ComponentBehaviour = {
+  kind: 'sandbox',
+  blocksOnDownstream: false,
+  servesRequests: true,
+  instanceModel: 'slots',
+  scaleField: 'instances',
+  generatesLoad: false,
+  pullsFromQueues: false,
+  buffersForConsumers: false,
+  pump: 'none',
+  creditsJoinCompletion: true,
+
+  initState(): SandboxExt {
+    return { busy: 0, lastDone: -1e12, outcome: new WeakMap(), passed: new WeakMap() };
+  },
+
+  onAdmit(ctx, state, req): AdmitAction {
+    const ext = sandboxExt(state);
+    const timeoutRoll = ctx.roll();
+    const oomRoll = ctx.roll();
+    const failRoll = ctx.roll();
+    const z1 = ctx.roll();
+    const z2 = ctx.roll();
+    const mean = Math.max(1, num(state.config.execMeanMs, 800));
+    const timeoutMs = Math.max(1, num(state.config.timeoutMs, 10000));
+    const z = Math.sqrt(-2 * Math.log(Math.max(1e-9, z1))) * Math.cos(2 * Math.PI * z2);
+    // Assumption: execution time is log-normal around execMeanMs, sigma 0.7.
+    let exec = Math.max(1, mean * Math.exp(0.7 * z));
+    const coldGap = Math.max(mean, num(state.config.coldStartMs, 150));
+    if (ctx.now - ext.lastDone > coldGap) {
+      exec += Math.max(0, num(state.config.coldStartMs, 150));
+      ctx.countCustom(state, 'cold', 1);
+    }
+    let outcome: 'ok' | 'timeout' | 'oom' = 'ok';
+    if (timeoutRoll < Math.max(0, num(state.config.timeoutRatePct, 2)) / 100 || exec >= timeoutMs) {
+      outcome = 'timeout';
+      exec = Math.min(exec, timeoutMs);
+      ctx.countCustom(state, 'timeout', 1);
+    } else if (oomRoll < Math.max(0, num(state.config.oomRatePct, 0.5)) / 100) {
+      outcome = 'oom';
+      ctx.countCustom(state, 'oom', 1);
+    }
+    const passed = failRoll >= Math.max(0, Math.min(100, num(state.config.testFailPct, 30))) / 100;
+    ext.outcome.set(req, outcome);
+    ext.passed.set(req, passed);
+    ctx.addServiceDelay(req, exec);
+    return 'serve';
+  },
+
+  onServiceComplete(ctx, state, req): CompleteAction {
+    const ext = sandboxExt(state);
+    ext.lastDone = ctx.now;
+    const outcome = ext.outcome.get(req) ?? 'ok';
+    if (outcome === 'timeout') {
+      ctx.reject(state, req, 'timeout');
+      return 'complete';
+    }
+    if (outcome === 'oom') {
+      ctx.reject(state, req, 'error');
+      return 'complete';
+    }
+    const passed = ext.passed.get(req) !== false;
+    ctx.setStepResult(req, passed ? 1 : 0, 0, false);
+    ctx.countCustom(state, 'verdict', 1);
+    if (!passed) ctx.countCustom(state, 'testFail', 1);
+    return 'downstream';
+  },
+
+  decorateStats(ctx, state, stats: NodeStats): void {
+    stats.sandboxQueued = stats.queued;
+    stats.coldStartsPerS = ctx.counterRate(state, 'cold');
+    stats.timeoutsPerS = ctx.counterRate(state, 'timeout');
+    stats.oomsPerS = ctx.counterRate(state, 'oom');
+    const verdicts = ctx.counterRate(state, 'verdict');
+    stats.testFailRate = verdicts > 0 ? ctx.counterRate(state, 'testFail') / verdicts : 0;
+  },
+};
+
 export const AI_BEHAVIOURS: ComponentBehaviour[] = [
   observability,
   evals,
@@ -2550,5 +2785,6 @@ export const AI_BEHAVIOURS: ComponentBehaviour[] = [
   decay,
   guard,
   ragtrace,
+  sandbox,
 ];
 

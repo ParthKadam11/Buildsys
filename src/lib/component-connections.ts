@@ -286,9 +286,9 @@ export const COMPONENT_CONNECTIONS: Readonly<Record<string, ConnectionGuide>> = 
     hint: "Buffers environment transitions and feeds random minibatches to an RL Trainer.",
   },
   "rl-trainer": {
-    from: ["replay-buffer", "reward-model"],
-    to: ["object-storage", "agent"],
-    hint: "Pulls minibatches from a Replay Buffer to run PPO-style policy updates.",
+    from: ["replay-buffer", "reward-model", "sandbox-pool"],
+    to: ["object-storage", "inference-service", "evals", "fine-tuning"],
+    hint: "Pulls minibatches and runs a GRPO, PPO, or DPO step. A weight-sync edge publishes the new policy back to the rollout engine.",
   },
   "multi-agent-env": {
     from: ["agent", "curriculum", "self-play-arena"],
@@ -349,6 +349,11 @@ export const COMPONENT_CONNECTIONS: Readonly<Record<string, ConnectionGuide>> = 
     from: ["client", "ai-gateway", "orchestrator"],
     to: ["retriever", "inference-service", "observability"],
     hint: "Sits on a RAG request path to attribute latency across embedding, retrieval, rerank, and generation.",
+  },
+  "sandbox-pool": {
+    from: ["inference-service", "orchestrator"],
+    to: ["replay-buffer", "reward-model", "rl-trainer"],
+    hint: "Runs code or math checks on rollout completions. A failed test is a verdict; timeouts and OOM kills fail the run.",
   },
 };
 

@@ -16,6 +16,7 @@ const MCP_TOOLS = [
   { name: "create_design", desc: "Compose nodes and edges" },
   { name: "validate_design", desc: "Check the graph" },
   { name: "simulate_design", desc: "Run the engine" },
+  { name: "get_simulation", desc: "Poll a background run" },
 ] as const;
 
 function subscribeView(callback: () => void) {

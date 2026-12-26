@@ -119,7 +119,10 @@ export const workspaceEdgeSchema = z.object({
   data: z.object({
     protocol: z.string().max(40).default("HTTP"),
     weight: z.number().positive().optional(),
-    mode: z.enum(["request", "tap", "parallel", "fallback"]).optional(),
+    mode: z.enum(["request", "tap", "parallel", "fallback", "weight-sync", "batch"]).optional(),
+    batchSize: z.number().int().min(1).max(10000).optional(),
+    barrierMode: z.enum(["count", "group"]).optional(),
+    zeroVarianceDropPct: z.number().min(0).max(100).optional(),
   }).optional(),
 });
 

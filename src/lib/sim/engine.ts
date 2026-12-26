@@ -76,6 +76,17 @@ export interface NodeSimStats {
   jobsCompleted: number;
   /** Vectordb memory from config: K×1000×dims×4B / tierFactor. */
   vectorMemoryBytes?: number;
+  stepTimeMs?: number;
+  stragglerWaitMs?: number;
+  weightSyncOverheadPct?: number;
+  policyStaleness?: number;
+  gpuIdleBubblePct?: number;
+  policyVersion?: number;
+  refModelKlMs?: number;
+  timeoutsPerS?: number;
+  oomsPerS?: number;
+  coldStartsPerS?: number;
+  testFailRate?: number;
 }
 
 export interface SeriesPoint {
@@ -311,6 +322,17 @@ function* runSimulation(document: WorkspaceDocument, options: SimulateOptions): 
               return (sizeK * 1000 * dims * 4) / factor;
             })()
           : undefined,
+      ...(st?.stepTimeMs !== undefined ? { stepTimeMs: st.stepTimeMs } : {}),
+      ...(st?.stragglerWaitMs !== undefined ? { stragglerWaitMs: st.stragglerWaitMs } : {}),
+      ...(st?.weightSyncOverheadPct !== undefined ? { weightSyncOverheadPct: st.weightSyncOverheadPct } : {}),
+      ...(st?.policyStaleness !== undefined ? { policyStaleness: st.policyStaleness } : {}),
+      ...(st?.gpuIdleBubblePct !== undefined ? { gpuIdleBubblePct: st.gpuIdleBubblePct } : {}),
+      ...(st?.policyVersion !== undefined ? { policyVersion: st.policyVersion } : {}),
+      ...(st?.refModelKlMs !== undefined ? { refModelKlMs: st.refModelKlMs } : {}),
+      ...(st?.timeoutsPerS !== undefined ? { timeoutsPerS: st.timeoutsPerS } : {}),
+      ...(st?.oomsPerS !== undefined ? { oomsPerS: st.oomsPerS } : {}),
+      ...(st?.coldStartsPerS !== undefined ? { coldStartsPerS: st.coldStartsPerS } : {}),
+      ...(st?.testFailRate !== undefined ? { testFailRate: st.testFailRate } : {}),
     };
   });
 

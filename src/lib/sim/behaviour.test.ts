@@ -3,6 +3,7 @@ import { Engine } from "../../vendor/sim/sim/engine";
 import { createNodeFromRegistry } from "../workspace-actions";
 import { simulateArchitecture, type SimulateOptions } from "./engine";
 import { buildTopology, carriedClientLoad, documentFromTopology } from "./topology";
+import { MCP_HANDLERS } from "../mcp/tools";
 import type { WorkspaceDocument } from "../domain";
 
 /**
@@ -3070,6 +3071,175 @@ describe("edge modes, context lookup, and routing", () => {
     };
     const topo = buildTopology(document, { trafficRps: 10 });
     expect(topo.annotations?.[0]).toMatchObject({ kind: "section", label: "Serving Engine" });
+  });
+});
+
+describe("post-training loop edges and sandbox", () => {
+  function edged(
+    nodes: DocNode[],
+    edges: { source: string; target: string; mode?: "tap" | "parallel" | "fallback" | "weight-sync" | "batch"; batchSize?: number; barrierMode?: "count" | "group"; zeroVarianceDropPct?: number }[],
+  ): WorkspaceDocument {
+    return {
+      version: 1,
+      name: "RL",
+      nodes,
+      edges: edges.map((edge, i) => ({
+        id: `e${i}`,
+        source: edge.source,
+        target: edge.target,
+        type: "buildsys" as const,
+        data: {
+          protocol: "HTTP",
+          ...(edge.mode ? { mode: edge.mode } : {}),
+          ...(edge.batchSize !== undefined ? { batchSize: edge.batchSize } : {}),
+          ...(edge.barrierMode ? { barrierMode: edge.barrierMode } : {}),
+          ...(edge.zeroVarianceDropPct !== undefined ? { zeroVarianceDropPct: edge.zeroVarianceDropPct } : {}),
+        },
+      })),
+      snapToGrid: true,
+      selectedNodeId: null,
+      onboardingDismissed: true,
+    };
+  }
+
+  it("weight-sync validates, versions the policy, and does not inject prompt traffic", () => {
+    const document = edged(
+      [
+        withConfig(node("client", "c"), { timeoutMs: 30000, rps: 8 }),
+        withConfig(node("client", "train", 0, 180), { timeoutMs: 30000, rps: 8 }),
+        withConfig(node("inference-service", "inf", 220), { inferenceMode: "hosted", hostedLatencyMs: 5, promptTokens: 8, outputTokens: 2 }),
+        withConfig(node("rl-trainer", "tr", 440), { batchSize: 1, tokensPerSample: 8, epochsPerBatch: 1, tokPerSecPerGpu: 100000, gpuSlots: 2, syncMode: "async", syncPauseMs: 40, syncEverySteps: 1 }),
+      ],
+      [
+        { source: "c", target: "inf" },
+        { source: "train", target: "tr" },
+        { source: "tr", target: "inf", mode: "weight-sync" },
+      ],
+    );
+    const checked = MCP_HANDLERS.validate_design({ document }) as { ok: boolean; errors: string[] };
+    expect(checked.ok).toBe(true);
+    expect(checked.errors).toEqual([]);
+    const snap = liveSnap(document, opts({ trafficRps: 16, durationSec: 4 }));
+    expect(snap.nodes.tr?.policyVersion ?? 0).toBeGreaterThan(0);
+    expect(snap.nodes.inf?.policyVersion ?? 0).toBeGreaterThan(0);
+    const promptDone = snap.nodes.c?.totalCompleted ?? 0;
+    const trainerDone = snap.nodes.tr?.totalCompleted ?? 0;
+    expect(promptDone).toBeGreaterThan(10);
+    expect(trainerDone).toBeGreaterThan(0);
+    expect(Math.abs((snap.nodes.inf?.totalCompleted ?? 0) - promptDone)).toBeLessThan(3);
+    expect(snap.nodes.inf?.totalCompleted ?? 0).toBeLessThan(promptDone + trainerDone - 2);
+  });
+
+  it("blocking sync pauses rollouts and async sync records staleness", () => {
+    const mk = (syncMode: "blocking" | "async") => liveSnap(
+      edged(
+        [
+          withConfig(node("client", "c"), { timeoutMs: 60000 }),
+          withConfig(node("inference-service", "inf", 220), { inferenceMode: "hosted", hostedLatencyMs: 20, promptTokens: 8, outputTokens: 2 }),
+          withConfig(node("rl-trainer", "tr", 440), { batchSize: 1, tokensPerSample: 8, epochsPerBatch: 1, tokPerSecPerGpu: 200000, syncMode, syncPauseMs: 800, syncEverySteps: 1, maxStalenessSteps: 4 }),
+        ],
+        [
+          { source: "c", target: "tr" },
+          { source: "c", target: "inf" },
+          { source: "tr", target: "inf", mode: "weight-sync" },
+        ],
+      ),
+      opts({ trafficRps: 6, durationSec: 3 }),
+    );
+    const blocking = mk("blocking");
+    const asyncSnap = mk("async");
+    expect(blocking.nodes.tr?.weightSyncOverheadPct ?? 0).toBeGreaterThan(0);
+    expect((blocking.nodes.inf?.queued ?? 0) + (blocking.nodes.inf?.totalCompleted ?? 0)).toBeGreaterThan(0);
+    expect(asyncSnap.nodes.inf?.totalCompleted ?? 0).toBeGreaterThanOrEqual(blocking.nodes.inf?.totalCompleted ?? 0);
+    expect((asyncSnap.nodes.tr?.policyStaleness ?? 0) >= 0).toBe(true);
+  });
+
+  it("batch count emits one downstream job per batchSize arrivals", () => {
+    const snap = liveSnap(
+      edged(
+        [
+          withConfig(node("client", "c"), { timeoutMs: 5000 }),
+          withConfig(node("server", "up", 200), { serviceMs: 1, capacity: 64 }),
+          withConfig(node("server", "down", 400), { serviceMs: 1, capacity: 64 }),
+        ],
+        [
+          { source: "c", target: "up" },
+          { source: "up", target: "down", mode: "batch", batchSize: 10, barrierMode: "count" },
+        ],
+      ),
+      opts({ trafficRps: 20, durationSec: 5 }),
+    );
+    const upstream = snap.nodes.up?.totalCompleted ?? 0;
+    const downstream = snap.nodes.down?.totalCompleted ?? 0;
+    expect(upstream).toBeGreaterThan(80);
+    expect(downstream).toBeGreaterThanOrEqual(Math.floor(upstream / 10) - 1);
+    expect(downstream).toBeLessThanOrEqual(Math.floor(upstream / 10));
+    expect(downstream * 10).toBeLessThanOrEqual(upstream);
+  });
+
+  it("batch group waits for the slowest rollout and can drop zero-variance groups", () => {
+    const mk = (drop: number) => liveSnap(
+      edged(
+        [
+          withConfig(node("client", "c"), { timeoutMs: 30000 }),
+          withConfig(node("inference-service", "inf", 200), { inferenceMode: "hosted", hostedLatencyMs: 4, promptTokens: 8, outputTokens: 2, rolloutsPerPrompt: 4 }),
+          withConfig(node("sandbox-pool", "sb", 400), { replicas: 8, execMeanMs: 8, coldStartMs: 1, timeoutRatePct: 0, oomRatePct: 0, testFailPct: 0 }),
+          withConfig(node("replay-buffer", "rb", 600), { sampleBatchSize: 4, sampleMs: 0 }),
+        ],
+        [
+          { source: "c", target: "inf" },
+          { source: "inf", target: "sb" },
+          { source: "sb", target: "rb", mode: "batch", batchSize: 4, barrierMode: "group", zeroVarianceDropPct: drop },
+        ],
+      ),
+      opts({ trafficRps: 4, durationSec: 4 }),
+    );
+    const kept = mk(0);
+    const dropped = mk(100);
+    expect(kept.nodes.rb?.totalCompleted ?? 0).toBeGreaterThan(0);
+    expect(dropped.nodes.rb?.totalCompleted ?? 0).toBe(0);
+    expect(kept.nodes.sb?.totalCompleted ?? 0).toBeGreaterThan(kept.nodes.rb?.totalCompleted ?? 0);
+  });
+
+  it("sandbox-pool queues containers, cold-starts, and records timeout and OOM kills", () => {
+    const queued = liveSnap(
+      edged(
+        [
+          withConfig(node("client", "c"), { timeoutMs: 20000 }),
+          withConfig(node("sandbox-pool", "sb", 220), { replicas: 1, execMeanMs: 80, coldStartMs: 20, timeoutRatePct: 0, oomRatePct: 0, testFailPct: 0, queueLimit: 4 }),
+        ],
+        [{ source: "c", target: "sb" }],
+      ),
+      opts({ trafficRps: 40, durationSec: 3 }),
+    );
+    expect(queued.nodes.sb?.coldStartsPerS ?? 0).toBeGreaterThan(0);
+    expect((queued.nodes.sb?.queued ?? 0) + (queued.nodes.sb?.shedRate ?? 0)).toBeGreaterThan(0);
+
+    const killed = liveSnap(
+      edged(
+        [
+          withConfig(node("client", "c"), { timeoutMs: 20000 }),
+          withConfig(node("sandbox-pool", "sb", 220), { replicas: 4, execMeanMs: 5, coldStartMs: 0, timeoutRatePct: 100, oomRatePct: 0, testFailPct: 0 }),
+        ],
+        [{ source: "c", target: "sb" }],
+      ),
+      opts({ trafficRps: 10, durationSec: 2 }),
+    );
+    expect(killed.nodes.sb?.timeoutsPerS ?? 0).toBeGreaterThan(0);
+    expect(killed.nodes.c?.totalFailed ?? 0).toBeGreaterThan(0);
+
+    const verdict = liveSnap(
+      edged(
+        [
+          withConfig(node("client", "c"), { timeoutMs: 20000 }),
+          withConfig(node("sandbox-pool", "sb", 220), { replicas: 4, execMeanMs: 5, coldStartMs: 0, timeoutRatePct: 0, oomRatePct: 0, testFailPct: 100 }),
+        ],
+        [{ source: "c", target: "sb" }],
+      ),
+      opts({ trafficRps: 10, durationSec: 2 }),
+    );
+    expect(verdict.nodes.sb?.testFailRate ?? 0).toBeGreaterThan(0.9);
+    expect(verdict.nodes.sb?.totalFailed ?? 0).toBe(0);
   });
 });
 

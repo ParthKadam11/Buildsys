@@ -134,12 +134,21 @@ export const MCP_TOOLS: readonly McpToolDefinition[] = [
         },
         edges: {
           type: "array",
-          description: "Connections by node id: [{from, to, mode?}]. mode is request, tap, parallel, or fallback.",
+          description: "Connections by node id: [{from, to, mode?, batchSize?, barrierMode?, zeroVarianceDropPct?}]. mode is request, tap, parallel, fallback, weight-sync, or batch.",
           items: { type: "object", additionalProperties: true },
         },
         trafficRps: {
           type: "number",
           description: "Optional starting Load slider rate (req/s) carried onto client nodes when opened on the canvas.",
+        },
+        groups: {
+          type: "array",
+          description: "Optional visual groups: [{id, label, nodeIds}]. Also accepted inside document.groups. Groups draw a labeled box and add no hop.",
+          items: { type: "object", additionalProperties: true },
+        },
+        document: {
+          type: "object",
+          description: "Optional existing workspace document. groups inside it are preserved when top-level groups are omitted.",
         },
       },
       ["nodes"],
@@ -254,7 +263,7 @@ interface SpecNode {
 /** Depth from sources (longest path), for automatic layout columns. */
 function depths(
   specs: readonly SpecNode[],
-  edges: readonly { from?: string; source?: string; to?: string; target?: string }[],
+  edges: readonly { from?: string; source?: string; to?: string; target?: string; mode?: string; data?: { mode?: string } }[],
 ): Map<string, number> {
   const depth = new Map(specs.map((s) => [s.id, 0]));
   for (let i = 0; i < specs.length; i++) {
@@ -263,6 +272,7 @@ function depths(
       const from = e.from ?? e.source;
       const to = e.to ?? e.target;
       if (!from || !to) continue;
+      if (e.mode === "weight-sync" || e.data?.mode === "weight-sync") continue;
       const want = (depth.get(from) ?? 0) + 1;
       if (want > (depth.get(to) ?? 0) && want <= specs.length) {
         depth.set(to, want);
@@ -305,7 +315,33 @@ const KNOWN_TOPOLOGY_CONFIG_KEYS = new Set([
   "maxSubQueries", "decompositionLatencyMs", "classificationLatencyMs",
   "retrievalSharePct", "generalSharePct", "calcSharePct", "timeoutMs", "rps",
   "traffic", "trafficPeriodS", "burstSize",
+  "prefixAware", "rolloutsPerPrompt", "outputTokenTail", "algorithm", "refModelKl",
+  "gpuMode", "syncMode", "syncPauseMs", "syncEverySteps", "maxStalenessSteps",
+  "execMeanMs", "timeoutRatePct", "oomRatePct", "testFailPct", "gpuSlots",
+  "batchSize", "tokensPerSample", "epochsPerBatch", "sampleBatchSize", "scoreMs",
+  "startDifficultyPct", "endDifficultyPct", "curriculumEpisodes",
 ]);
+
+function parseGroups(raw: unknown, nodeIds: ReadonlySet<string>, warnings: string[]): WorkspaceDocument["groups"] {
+  if (raw === undefined) return undefined;
+  if (!Array.isArray(raw)) {
+    warnings.push("groups must be an array of {id, label, nodeIds}");
+    return undefined;
+  }
+  const groups: NonNullable<WorkspaceDocument["groups"]> = [];
+  for (const item of raw) {
+    const g = record(item);
+    const id = str(g.id);
+    const label = str(g.label);
+    const ids = Array.isArray(g.nodeIds) ? g.nodeIds.filter((n): n is string => typeof n === "string" && nodeIds.has(n)) : [];
+    if (!id || !label || ids.length === 0) {
+      warnings.push("skipped a group missing id, label, or known nodeIds");
+      continue;
+    }
+    groups.push({ id, label: label.slice(0, 80), nodeIds: ids.slice(0, 200) });
+  }
+  return groups.length > 0 ? groups.slice(0, 50) : undefined;
+}
 
 function createDesign(args: Args) {
   const rawNodes = arr(args.nodes ?? []);
@@ -334,6 +370,11 @@ function createDesign(args: Args) {
     const mergedCfg: Record<string, unknown> = { ...def.defaultConfig, ...rawCfg };
     if (type === "client" && defaultTrafficRps !== undefined && mergedCfg.rps === undefined) {
       mergedCfg.rps = defaultTrafficRps;
+    }
+    if (mergedCfg.speculativeDraft !== undefined) {
+      const draft = mergedCfg.speculativeDraft;
+      const allowed = draft === "off" || draft === "on" || draft === "1b" || draft === "3b" || draft === "8b" || draft === true;
+      if (!allowed) warnings.push(`node ${id} (${type}): speculativeDraft "${String(draft)}" is not off, on, 1b, 3b, or 8b`);
     }
     return {
       id,
@@ -375,9 +416,22 @@ function createDesign(args: Args) {
       continue;
     }
     const mode = str(r.mode);
-    const edgeMode = mode === "tap" || mode === "parallel" || mode === "fallback" ? mode : undefined;
+    const edgeMode = mode === "tap" || mode === "parallel" || mode === "fallback" || mode === "weight-sync" || mode === "batch" ? mode : undefined;
     if (mode && mode !== "request" && !edgeMode) warnings.push(`edge ${from} -> ${to}: unknown mode "${mode}" (using request)`);
-    edges.push({ id: `e-${from}-${to}`, source: from, target: to, type: "buildsys", data: { protocol: "HTTP", ...(edgeMode ? { mode: edgeMode } : {}) } });
+    const batchSize = typeof r.batchSize === "number" && Number.isFinite(r.batchSize) ? Math.max(1, Math.min(10000, Math.round(r.batchSize))) : 16;
+    const barrierMode = r.barrierMode === "group" ? "group" as const : "count" as const;
+    const drop = typeof r.zeroVarianceDropPct === "number" && Number.isFinite(r.zeroVarianceDropPct) ? Math.max(0, Math.min(100, r.zeroVarianceDropPct)) : undefined;
+    edges.push({
+      id: `e-${from}-${to}`,
+      source: from,
+      target: to,
+      type: "buildsys",
+      data: {
+        protocol: "HTTP",
+        ...(edgeMode ? { mode: edgeMode } : {}),
+        ...(edgeMode === "batch" ? { batchSize, barrierMode, ...(drop !== undefined ? { zeroVarianceDropPct: drop } : {}) } : {}),
+      },
+    });
   }
 
   // Automatic layout for nodes without a position: columns by depth,
@@ -447,6 +501,13 @@ function createDesign(args: Args) {
     warnings.push("the design has no client node - add one so traffic has a source");
   }
 
+  const rawGroups = args.groups !== undefined
+    ? args.groups
+    : args.document && typeof args.document === "object" && !Array.isArray(args.document)
+      ? (args.document as { groups?: unknown }).groups
+      : undefined;
+  const groups = parseGroups(rawGroups, seenIds, warnings);
+
   const document: WorkspaceDocument = {
     version: 1,
     name: str(args.name) ?? "Untitled design",
@@ -455,6 +516,7 @@ function createDesign(args: Args) {
     snapToGrid: true,
     selectedNodeId: null,
     onboardingDismissed: true,
+    ...(groups ? { groups } : {}),
   };
   const parsed = workspaceDocumentSchema.safeParse(document);
   if (!parsed.success) throw new Error(`created document is invalid: ${parsed.error.issues.map((i) => i.message).join("; ")}`);

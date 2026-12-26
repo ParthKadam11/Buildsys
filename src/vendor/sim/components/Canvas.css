@@ -1609,6 +1609,19 @@
   stroke-dasharray: 5 4;
 }
 
+/* Buildsys patch: weight-sync is a control loop, not prompt traffic. */
+.cv-edge.is-sync .cv-edge-line {
+  stroke-dasharray: 2 6;
+}
+.cv-edge.is-sync .cv-edge-flow {
+  display: none;
+}
+
+/* Buildsys patch: batch barriers keep a quiet dash; the ×N label carries the size. */
+.cv-edge.is-batch .cv-edge-line {
+  stroke-dasharray: 8 3;
+}
+
 /* --------------------------------------------------------------------------
    Overlays
    -------------------------------------------------------------------------- */

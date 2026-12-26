@@ -107,6 +107,7 @@ const UNIT_OF: Partial<Record<NodeKind, WorkloadId>> = {
   rewardshaper: "transitions",
   rltrainer: "batches",
   rewardmodel: "responses",
+  sandbox: "jobs",
   curriculum: "episodes",
   selfplay: "matches",
   finetune: "jobs",
