@@ -3,7 +3,7 @@ export const OG_IMAGE = {
   url: "/opengraph-image",
   width: 1200,
   height: 630,
-  alt: "Buildsys - system design simulator and learning canvas",
+  alt: "Buildsys - System design simulator and learning canvas",
 };
 
 export const HOME_TITLE = "System design simulator and learning canvas";

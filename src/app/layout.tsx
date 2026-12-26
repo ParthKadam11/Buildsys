@@ -57,7 +57,12 @@ const structuredData = {
       "@id": "https://buildsys.xyz/#organization",
       name: "Buildsys",
       url: "https://buildsys.xyz/",
-      logo: "https://buildsys.xyz/icon.svg",
+      logo: {
+        "@type": "ImageObject",
+        url: "https://buildsys.xyz/icon-512.png",
+        width: 512,
+        height: 512,
+      },
       description: SITE_DESCRIPTION,
       slogan: "Build systems to understand them.",
       knowsAbout: [
