@@ -65,6 +65,7 @@ import { MORPH_MS, blend, easeOut, polylineD, resample, shapeChanged } from './e
 import { nudgeRoutes, type NudgeInput } from './edgeNudge';
 import {
   beginPinch,
+  dragCompanionDelta,
   dragThresholdFor,
   endPointer,
   isPalmTouch,
@@ -6521,12 +6522,13 @@ export default function Canvas({
         setDropSection(
           sectionAtPoint(topoRef.current.annotations, nx + dragW / 2, ny + NODE_H / 2),
         );
-        // Grouped members translate by the same snapped delta, so the shape
-        // of a multi-selection is preserved exactly rather than each member
-        // being snapped independently.
+        // Companions translate by the grabbed object's real displacement, so
+        // the shape of a multi-selection is preserved. Buildsys patch: the
+        // origin is not snapped first — a group frame is padded off the grid,
+        // and snapping it shifted the cards, which made the box grow.
         if (p.groupIds.length > 0 || p.groupAnnIds.length > 0) {
-          const mdx = nx - place(p.worldX + p.grabDx);
-          const mdy = ny - place(p.worldY + p.grabDy);
+          const mdx = dragCompanionDelta(nx, p.worldX + p.grabDx);
+          const mdy = dragCompanionDelta(ny, p.worldY + p.grabDy);
           for (const other of p.groupIds) {
             const o = p.groupOrigins.get(other);
             if (o) onMoveNode(other, o.x + mdx, o.y + mdy);
@@ -6546,8 +6548,10 @@ export default function Canvas({
         const ny = place(w.y + p.grabDy);
         onMoveAnnotation?.(id, nx, ny);
         if (p.groupIds.length > 0 || p.groupAnnIds.length > 0) {
-          const mdx = nx - place(p.worldX + p.grabDx);
-          const mdy = ny - place(p.worldY + p.grabDy);
+          // Buildsys patch: members follow the frame's real origin, including
+          // a frame whose padded origin sits off the snap grid.
+          const mdx = dragCompanionDelta(nx, p.worldX + p.grabDx);
+          const mdy = dragCompanionDelta(ny, p.worldY + p.grabDy);
           for (const other of p.groupIds) {
             const o = p.groupOrigins.get(other);
             if (o) onMoveNode(other, o.x + mdx, o.y + mdy);

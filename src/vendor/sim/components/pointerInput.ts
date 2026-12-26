@@ -250,6 +250,22 @@ export interface LongPress {
  * The one piece of state with a clock in this module, kept here so the
  * surface handlers carry a start and a cancel rather than timer bookkeeping.
  */
+/**
+ * Displacement shared by everything riding with a drag.
+ *
+ * The grabbed object moves from `origin` to `next`. `next` is often snapped,
+ * so the displacement is `next - origin`. Snapping the origin first looks
+ * equivalent when the origin already sits on the grid, and it is wrong when
+ * it does not: companions then shift relative to the grabbed object. A group
+ * frame is padded off the 8px grid on purpose, so that shift is what made a
+ * dragged group grow — the box expanded again to re-contain the cards.
+ *
+ * Buildsys patch: keep companions locked to the grabbed object's real origin.
+ */
+export function dragCompanionDelta(next: number, origin: number): number {
+  return next - origin;
+}
+
 export function startLongPress(
   pointerId: number,
   fire: () => void,
