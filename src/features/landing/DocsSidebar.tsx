@@ -163,13 +163,11 @@ export default function DocsSidebar({
           <button type="button" aria-pressed={view === "mcp"} onClick={() => onSelect("mcp")}>
             MCP server
           </button>
-          <Link href="/docs/guides">Guides</Link>
         </>
       ) : (
         <>
           <Link href="/docs?view=workspace">Workspace</Link>
           <Link href="/docs?view=mcp">MCP server</Link>
-          <Link href="/docs/guides">Guides</Link>
         </>
       )}
 
