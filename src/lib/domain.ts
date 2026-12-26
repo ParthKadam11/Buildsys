@@ -154,6 +154,10 @@ export const workspaceDocumentSchema = z.object({
     id: z.string().min(1),
     label: z.string().min(1).max(80),
     nodeIds: z.array(z.string().min(1)).min(1).max(200),
+    x: z.number().finite().optional(),
+    y: z.number().finite().optional(),
+    width: z.number().positive().optional(),
+    height: z.number().positive().optional(),
   })).max(50).optional(),
   updatedAt: z.string().datetime({ offset: true }).optional(),
 });

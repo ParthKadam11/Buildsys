@@ -339,27 +339,91 @@ function inheritKvFleet(topology: Topology): void {
   }
 }
 
-/** Bounding boxes for named groups, drawn as canvas sections. */
-export function sectionsForGroups(document: WorkspaceDocument): Section[] {
+/** Padding around the outermost member card. */
+export const GROUP_PAD = 28;
+/** Room above the frame for the label plate. */
+export const GROUP_LABEL_GAP = 18;
+/**
+ * Open metrics drawer (120) plus the chip row (28). Matches the canvas hit
+ * box so an extended card stays inside its group.
+ */
+export const GROUP_DRAWER_H = 148;
+
+export type GroupMemberSize = { width: number; height: number };
+
+function finite(n: number | undefined): n is number {
+  return typeof n === "number" && Number.isFinite(n);
+}
+
+function defaultMemberSize(node: WorkspaceDocument["nodes"][number]): GroupMemberSize {
+  const width = typeof node.width === "number" && Number.isFinite(node.width)
+    ? Math.min(420, Math.max(192, Math.round(node.width)))
+    : 216;
+  const body = typeof node.height === "number" && Number.isFinite(node.height)
+    ? Math.min(280, Math.max(88, Math.round(node.height)))
+    : 104;
+  return { width, height: body + GROUP_DRAWER_H };
+}
+
+/** Content bounds of a group's members, including padding and the open drawer. */
+export function groupContentBounds(
+  document: WorkspaceDocument,
+  nodeIds: readonly string[],
+  sizeOf: (node: WorkspaceDocument["nodes"][number]) => GroupMemberSize = defaultMemberSize,
+): { x: number; y: number; width: number; height: number } | null {
   const byId = new Map(document.nodes.map((n) => [n.id, n]));
+  const members = nodeIds.map((id) => byId.get(id)).filter((n): n is NonNullable<typeof n> => Boolean(n));
+  if (members.length === 0) return null;
+  const left = Math.min(...members.map((n) => n.position.x)) - GROUP_PAD;
+  const top = Math.min(...members.map((n) => n.position.y)) - GROUP_PAD - GROUP_LABEL_GAP;
+  const right = Math.max(...members.map((n) => n.position.x + sizeOf(n).width)) + GROUP_PAD;
+  const bottom = Math.max(...members.map((n) => n.position.y + sizeOf(n).height)) + GROUP_PAD;
+  return {
+    x: left,
+    y: top,
+    width: Math.max(80, right - left),
+    height: Math.max(80, bottom - top),
+  };
+}
+
+/** Keep a resized frame large enough that every member stays fully inside. */
+export function clampGroupFrame(
+  document: WorkspaceDocument,
+  nodeIds: readonly string[],
+  frame: { x: number; y: number; width: number; height: number },
+  sizeOf?: (node: WorkspaceDocument["nodes"][number]) => GroupMemberSize,
+): { x: number; y: number; width: number; height: number } {
+  const content = groupContentBounds(document, nodeIds, sizeOf);
+  if (!content) return frame;
+  const x = Math.min(frame.x, content.x);
+  const y = Math.min(frame.y, content.y);
+  const right = Math.max(frame.x + frame.width, content.x + content.width);
+  const bottom = Math.max(frame.y + frame.height, content.y + content.height);
+  return { x, y, width: right - x, height: bottom - y };
+}
+
+/** Bounding boxes for named groups, drawn as canvas sections. */
+export function sectionsForGroups(
+  document: WorkspaceDocument,
+  sizeOf: (node: WorkspaceDocument["nodes"][number]) => GroupMemberSize = defaultMemberSize,
+): Section[] {
   const sections: Section[] = [];
   for (const group of document.groups ?? []) {
-    const members = group.nodeIds.map((id) => byId.get(id)).filter((n): n is NonNullable<typeof n> => Boolean(n));
-    if (members.length === 0) continue;
-    const pad = 28;
-    const left = Math.min(...members.map((n) => n.position.x)) - pad;
-    const top = Math.min(...members.map((n) => n.position.y)) - pad - 18;
-    const right = Math.max(...members.map((n) => n.position.x + (n.width ?? 216))) + pad;
-    const bottom = Math.max(...members.map((n) => n.position.y + (n.height ?? 104))) + pad;
+    const content = groupContentBounds(document, group.nodeIds, sizeOf);
+    if (!content) continue;
+    const framed = finite(group.x) && finite(group.y) && finite(group.width) && finite(group.height)
+      ? clampGroupFrame(document, group.nodeIds, { x: group.x, y: group.y, width: group.width, height: group.height }, sizeOf)
+      : content;
     sections.push({
       id: group.id,
       kind: "section",
       label: group.label,
-      x: left,
-      y: top,
-      width: Math.max(80, right - left),
-      height: Math.max(80, bottom - top),
+      x: framed.x,
+      y: framed.y,
+      width: framed.width,
+      height: framed.height,
       tone: sections.length % 6,
+      nodeIds: group.nodeIds,
     });
   }
   return sections;

@@ -117,6 +117,12 @@ export interface Section {
   tone: number;
   /** An explicit CSS colour, overriding `tone`. See Note.color. */
   color?: string;
+  /**
+   * Buildsys patch: explicit members of a document group. The canvas grows
+   * the frame to the rendered card, including an open metrics drawer, so a
+   * member never sits half outside the box.
+   */
+  nodeIds?: readonly string[];
 }
 
 /**

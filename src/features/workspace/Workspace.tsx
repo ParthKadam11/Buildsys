@@ -27,7 +27,7 @@ import { LiveDockSummary, LiveRunLabel, LiveRunPanel, LiveTransportMetrics } fro
 import { defaultConfig } from "../../vendor/sim/sim/presets";
 import { clampLoad, loadToPos, posToLoad, workloadProfile } from "../../lib/sim/workload";
 import type { LearnHost } from "../../vendor/sim/learn/interview/useLearn";
-import { LATENCY_KINDS, carriedClientLoad, documentFromTopology, supportsReplicas } from "../../lib/sim/topology";
+import { LATENCY_KINDS, carriedClientLoad, clampGroupFrame, documentFromTopology, sectionsForGroups, supportsReplicas } from "../../lib/sim/topology";
 import { LessonLayer } from "../learn/LessonLayer";
 import { FindProblem } from "../learn/FindProblem";
 import { WhatHappenedPanel, WhatHappenedStatus } from "../learn/WhatHappened";
@@ -167,8 +167,10 @@ export default function Workspace() {
   const saveErrorNotifiedRef = useRef(false);
 
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
+  const pendingGroupFrames = useRef<Record<string, { x: number; y: number; width: number; height: number }>>({});
   const [selectedEdgeIds, setSelectedEdgeIds] = useState<string[]>([]);
-  const nothingSelected = selectedIds.length === 0 && selectedEdgeIds.length === 0;
+  const nothingSelected = selectedIds.length === 0 && selectedEdgeIds.length === 0 && !selectedGroupId;
   const [search, setSearch] = useState("");
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [confirm, setConfirm] = useState<null | { kind: "clear" }>(null);
@@ -817,6 +819,8 @@ export default function Workspace() {
     const doc = useWorkspaceStore.getState().document;
     setSelectedIds(doc.nodes.filter((n) => ids.has(n.id)).map((n) => n.id));
     setSelectedEdgeIds(doc.edges.filter((e) => ids.has(e.id)).map((e) => e.id));
+    const group = (doc.groups ?? []).find((item) => ids.has(item.id));
+    setSelectedGroupId(group && !doc.nodes.some((n) => ids.has(n.id)) ? group.id : null);
   }, []);
 
   const handleSimMoveStart = useCallback(() => {
@@ -853,14 +857,25 @@ export default function Workspace() {
     dragBaselineRef.current = null;
     const transient = useWorkspaceStore.getState().dragPositions;
     useWorkspaceStore.setState({ dragPositions: {} });
-    if (!base || !Object.keys(transient).length) return;
+    const frames = pendingGroupFrames.current;
+    pendingGroupFrames.current = {};
+    if (!base || (!Object.keys(transient).length && Object.keys(frames).length === 0)) return;
     /* Commit the whole gesture as one history entry: restore the baseline,
        then apply the final transient positions. */
-    const finalDoc = {
+    const moved = {
       ...base,
       nodes: base.nodes.map((n) => {
         const p = transient[n.id];
         return p ? { ...n, position: p } : n;
+      }),
+    };
+    const finalDoc = {
+      ...moved,
+      groups: moved.groups?.map((group) => {
+        const frame = frames[group.id];
+        if (!frame) return group;
+        const clamped = clampGroupFrame(moved, group.nodeIds, frame);
+        return { ...group, ...clamped };
       }),
     };
     if (JSON.stringify(base) === JSON.stringify(finalDoc)) return;
@@ -1009,9 +1024,11 @@ export default function Workspace() {
   }, [search]);
 
   const selectionSet = useMemo(
-    () => new Set([...selectedIds, ...selectedEdgeIds]),
-    [selectedIds, selectedEdgeIds],
+    () => new Set([...selectedIds, ...selectedEdgeIds, ...(selectedGroupId ? [selectedGroupId] : [])]),
+    [selectedIds, selectedEdgeIds, selectedGroupId],
   );
+  const selectedGroup = selectedGroupId ? documentState.groups?.find((group) => group.id === selectedGroupId) : undefined;
+  const selectedGroupSection = selectedGroup ? sectionsForGroups(documentState).find((section) => section.id === selectedGroup.id) : undefined;
 
   if (!hydrated) {
     return (
@@ -1079,6 +1096,11 @@ export default function Workspace() {
                     onResizeNode={handleBsResize}
                     onMoveStart={handleSimMoveStart}
                     onMoveEnd={handleSimMoveEnd}
+                    onGroupFrames={(frames) => { pendingGroupFrames.current = frames; }}
+                    onRenameGroup={(id, label) => {
+                      const groups = (useWorkspaceStore.getState().document.groups ?? []).map((group) => group.id === id ? { ...group, label: label.slice(0, 80) || group.label } : group);
+                      useWorkspaceStore.getState().setGroups(groups);
+                    }}
                     onConnect={handleSimConnect}
                     onDeleteSelection={handleSimDelete}
                     onAddNodeByKind={(kind, x, y) => {
@@ -1412,6 +1434,18 @@ export default function Workspace() {
               }))}
               selectedIds={selectedIds}
               groups={documentState.groups}
+              group={selectedGroup}
+              groupSection={selectedGroupSection}
+              onResizeGroup={(frame) => {
+                if (!selectedGroup) return;
+                const groups = (useWorkspaceStore.getState().document.groups ?? []).map((group) => group.id === selectedGroup.id ? { ...group, ...clampGroupFrame(documentState, group.nodeIds, frame) } : group);
+                useWorkspaceStore.getState().setGroups(groups);
+              }}
+              onRenameGroup={(label) => {
+                if (!selectedGroup) return;
+                const groups = (useWorkspaceStore.getState().document.groups ?? []).map((group) => group.id === selectedGroup.id ? { ...group, label: label.slice(0, 80) || group.label } : group);
+                useWorkspaceStore.getState().setGroups(groups);
+              }}
               onGroupSelected={() => {
                 if (selectedIds.length < 2) return;
                 const groups = [...(useWorkspaceStore.getState().document.groups ?? [])];
@@ -1421,9 +1455,10 @@ export default function Workspace() {
               onUngroup={(groupId) => {
                 const groups = (useWorkspaceStore.getState().document.groups ?? []).filter((group) => group.id !== groupId);
                 useWorkspaceStore.getState().setGroups(groups.length > 0 ? groups : undefined);
+                setSelectedGroupId(null);
               }}
               onDuplicate={duplicateSelection}
-              onClearSelection={() => { setSelectedIds([]); setSelectedEdgeIds([]); }}
+              onClearSelection={() => { setSelectedIds([]); setSelectedEdgeIds([]); setSelectedGroupId(null); }}
               simNode={simResult?.nodes.find((n) => n.id === selectedNode?.id)}
             />
         </div>
@@ -1729,6 +1764,10 @@ function Inspector(props: {
   onEdgePatch: (patch: { batchSize?: number; barrierMode?: "count" | "group"; zeroVarianceDropPct?: number }) => void;
   selectedIds: readonly string[];
   groups?: WorkspaceDocument["groups"];
+  group?: NonNullable<WorkspaceDocument["groups"]>[number];
+  groupSection?: { x: number; y: number; width: number; height: number };
+  onResizeGroup?: (frame: { x: number; y: number; width: number; height: number }) => void;
+  onRenameGroup?: (label: string) => void;
   onGroupSelected: () => void;
   onUngroup: (groupId: string) => void;
   onDuplicate: () => void;
@@ -1808,6 +1847,26 @@ function Inspector(props: {
           ) : null}
           <div className="inspector-actions">
             <Button variant="danger" onClick={props.onDeleteEdge}><Trash2 size={16} aria-hidden="true" /> Delete connection</Button>
+            <Button variant="ghost" onClick={props.onClearSelection}>Clear selection</Button>
+          </div>
+        </div>
+      </aside>
+    );
+  }
+
+  if (props.group && props.groupSection && !node) {
+    const section = props.groupSection;
+    return (
+      <aside className="side-panel inspector-panel" aria-label="Inspector">
+        <div className="panel-heading"><SurfaceLabel>Inspector</SurfaceLabel></div>
+        <div className="inspector-empty">
+          <h2>{props.group.label}</h2>
+          <p>Drag the group box handles to resize it. The box stays large enough for every component inside it.</p>
+          <TextField label="Name" value={props.group.label} maxLength={80} onChange={(e) => props.onRenameGroup?.(e.currentTarget.value)} />
+          <NumberField label="Width" suffix="px" value={Math.round(section.width)} min={80} max={8000} onChange={(e) => { const width = Number(e.currentTarget.value); if (Number.isFinite(width)) props.onResizeGroup?.({ ...section, width }); }} />
+          <NumberField label="Height" suffix="px" value={Math.round(section.height)} min={80} max={8000} onChange={(e) => { const height = Number(e.currentTarget.value); if (Number.isFinite(height)) props.onResizeGroup?.({ ...section, height }); }} />
+          <div className="inspector-actions">
+            <Button variant="ghost" onClick={() => props.onUngroup(props.group!.id)}>Ungroup</Button>
             <Button variant="ghost" onClick={props.onClearSelection}>Clear selection</Button>
           </div>
         </div>

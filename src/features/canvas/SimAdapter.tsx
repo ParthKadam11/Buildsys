@@ -14,7 +14,7 @@
 
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode } from "react";
 import "../../vendor/sim/tokens.css";
-import Canvas, { readoutFor, sourceBacklogs, SPARK_LEN } from "../../vendor/sim/components/Canvas";
+import Canvas, { nodeHOf, nodeWOf, readoutFor, sourceBacklogs, SPARK_LEN } from "../../vendor/sim/components/Canvas";
 import { Engine } from "../../vendor/sim/sim/engine";
 import { SpeedMeter, advanceAtSpeed, shortfall, type Speed } from "../../vendor/sim/speed";
 import type { FailureKind, FailureOpts, NodeKind, RouteStats, SimSnapshot } from "../../vendor/sim/sim/types";
@@ -24,7 +24,8 @@ import { currentFinding, spotlightOf, type Finding } from "../../vendor/sim/lear
 import { doubleChargesAt } from "../../vendor/sim/learn/interview/doubleCharges";
 import { oldReadsAt } from "../../vendor/sim/learn/interview/oldReads";
 import type { WorkspaceDocument } from "../../lib/domain";
-import { buildTopology, sectionsForGroups } from "../../lib/sim/topology";
+import { buildTopology, GROUP_DRAWER_H, sectionsForGroups } from "../../lib/sim/topology";
+import type { Section } from "../../vendor/sim/sim/annotations";
 import { useWorkspaceStore } from "../../store/workspace";
 import { setPreference } from "../../vendor/sim/content/preferences";
 
@@ -71,6 +72,8 @@ interface AdapterProps {
   onResizeNode?: (id: string, w: number, h: number) => void;
   onMoveStart?: () => void;
   onMoveEnd?: () => void;
+  onGroupFrames?: (frames: Record<string, { x: number; y: number; width: number; height: number }>) => void;
+  onRenameGroup?: (id: string, label: string) => void;
   onConnect: (fromId: string, toId: string) => void;
   onDeleteSelection: (nodeIds: readonly string[], edgeIds: readonly string[]) => void;
   onAddNodeByKind: (kind: NodeKind, x: number, y: number) => void;
@@ -149,6 +152,26 @@ export const SimAdapter = forwardRef<SimHandle, AdapterProps>(function SimAdapte
     () => buildTopology(doc, { trafficRps: props.trafficRps, timeoutMs: props.timeoutMs, retries: props.retries, seed }),
     [doc, props.trafficRps, props.timeoutMs, props.retries, seed],
   );
+  const [liveFrames, setLiveFrames] = useState<Record<string, { x: number; y: number; width: number; height: number }>>({});
+  const liveFramesRef = useRef(liveFrames);
+  liveFramesRef.current = liveFrames;
+  const memberSize = useCallback((node: WorkspaceDocument["nodes"][number]) => {
+    const sim = topology.nodes.find((n) => n.id === node.id);
+    return {
+      width: sim ? nodeWOf(sim) : (node.width ?? 216),
+      height: (sim ? nodeHOf(sim) : (node.height ?? 104)) + GROUP_DRAWER_H,
+    };
+  }, [topology.nodes]);
+  const framedDoc = useCallback((source: WorkspaceDocument, frames: typeof liveFrames) => {
+    if (!source.groups?.length) return source;
+    return {
+      ...source,
+      groups: source.groups.map((group) => {
+        const live = frames[group.id];
+        return live ? { ...group, ...live } : group;
+      }),
+    };
+  }, []);
 
   /* Transient drag positions (written per pointermove without touching the
      document): applied only to the render topology, so drags re-render just
@@ -168,12 +191,20 @@ export const SimAdapter = forwardRef<SimHandle, AdapterProps>(function SimAdapte
         return p ? { ...n, position: { x: p.x, y: p.y } } : n;
       }),
     };
+    const sections = sectionsForGroups(framedDoc(dragged, liveFrames), memberSize);
     return {
       ...topology,
       nodes,
-      ...(doc.groups && doc.groups.length > 0 ? { annotations: sectionsForGroups(dragged) } : {}),
+      ...(sections.length > 0 ? { annotations: sections } : {}),
     };
-  }, [topology, dragPositions, doc]);
+  }, [topology, dragPositions, doc, framedDoc, memberSize, liveFrames]);
+
+  const renderTopologyWithGroups = useMemo(() => {
+    if (Object.keys(dragPositions).length) return renderTopology;
+    const sections = sectionsForGroups(framedDoc(doc, liveFrames), memberSize);
+    if (sections.length === 0) return topology;
+    return { ...topology, annotations: sections };
+  }, [renderTopology, dragPositions, doc, framedDoc, memberSize, topology, liveFrames]);
 
   // Engine identity follows structure/config, not positions or labels:
   // setTopology hot-swaps while preserving runtime state and faults.
@@ -375,7 +406,7 @@ export const SimAdapter = forwardRef<SimHandle, AdapterProps>(function SimAdapte
 
   return (
     <Canvas
-      topology={renderTopology}
+      topology={renderTopologyWithGroups}
       snapshot={snap}
       spotlightId={spotlightOf(current)}
       spotlightKey={current?.atMs ?? null}
@@ -386,7 +417,21 @@ export const SimAdapter = forwardRef<SimHandle, AdapterProps>(function SimAdapte
       onMoveNode={props.onMoveNode}
       onResizeNode={props.onResizeNode}
       onMoveStart={props.onMoveStart}
-      onMoveEnd={props.onMoveEnd}
+      onMoveEnd={() => {
+        const frames = liveFramesRef.current;
+        if (Object.keys(frames).length > 0) props.onGroupFrames?.(frames);
+        setLiveFrames({});
+        props.onMoveEnd?.();
+      }}
+      onMoveAnnotation={(id, x, y) => {
+        const section = (renderTopologyWithGroups.annotations ?? []).find((a): a is Section => a.kind === "section" && a.id === id);
+        if (!section) return;
+        setLiveFrames((prev) => ({ ...prev, [id]: { x, y, width: section.width, height: section.height } }));
+      }}
+      onResizeSection={(id, x, y, w, h) => {
+        setLiveFrames((prev) => ({ ...prev, [id]: { x, y, width: w, height: h } }));
+      }}
+      onEditSectionLabel={(id, label) => props.onRenameGroup?.(id, label)}
       onConnect={props.onConnect}
       onDeleteSelection={props.onDeleteSelection}
       onDropNode={props.onAddNodeByKind}

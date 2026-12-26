@@ -5438,7 +5438,33 @@ export default function Canvas({
   );
   const labelEditDoneRef = useRef(false);
 
-  const annotations = topology.annotations ?? EMPTY_ANNOTATIONS;
+  /* Buildsys patch: a document group is drawn around the rendered card,
+     including a live resize and the open metrics drawer, so extending a
+     member grows the group instead of leaving half the card outside. */
+  const annotations = useMemo(() => {
+    const raw = topology.annotations ?? EMPTY_ANNOTATIONS;
+    if (!raw.some((a) => isSection(a) && a.nodeIds && a.nodeIds.length > 0)) return raw;
+    const byId = new Map(topology.nodes.map((n) => [n.id, n]));
+    return raw.map((a) => {
+      if (!isSection(a) || !a.nodeIds || a.nodeIds.length === 0) return a;
+      let x = a.x;
+      let y = a.y;
+      let right = a.x + a.width;
+      let bottom = a.y + a.height;
+      for (const id of a.nodeIds) {
+        const n = byId.get(id);
+        if (!n) continue;
+        const size = sizeOfNode(n);
+        const drawnH = size.h + DRAWER_H + 28;
+        x = Math.min(x, n.x - 28);
+        y = Math.min(y, n.y - 28 - 18);
+        right = Math.max(right, n.x + size.w + 28);
+        bottom = Math.max(bottom, n.y + drawnH + 28);
+      }
+      if (x === a.x && y === a.y && right === a.x + a.width && bottom === a.y + a.height) return a;
+      return { ...a, x, y, width: right - x, height: bottom - y };
+    });
+  }, [topology.annotations, topology.nodes, sizeOfNode]);
   const annIdSet = useMemo(() => new Set(annotations.map((a) => a.id)), [annotations]);
 
   /* ---------------- live mirrors for pointer handlers ---------------- */
@@ -5453,9 +5479,9 @@ export default function Canvas({
   const topoRef = useRef(topology);
   const selRef = useRef(selectedIds);
   useLayoutEffect(() => {
-    topoRef.current = topology;
+    topoRef.current = { ...topology, annotations: [...annotations] };
     selRef.current = selectedIds;
-  }, [topology, selectedIds]);
+  }, [topology, annotations, selectedIds]);
 
   /* ---------------- coordinate conversion ---------------- */
 
@@ -6243,11 +6269,13 @@ export default function Canvas({
              */
             if (ann.kind === 'section') {
               for (const n of topoRef.current.nodes) {
+                const size = sizeOfNode(n);
+                const drawnH = size.h + DRAWER_H + 28;
                 const inside =
                   n.x >= ann.x &&
                   n.y >= ann.y &&
-                  n.x + nodeWOf(n) <= ann.x + ann.width &&
-                  n.y + NODE_H <= ann.y + ann.height;
+                  n.x + size.w <= ann.x + ann.width &&
+                  n.y + drawnH <= ann.y + ann.height;
                 if (inside) {
                   p.groupIds.push(n.id);
                   p.groupOrigins.set(n.id, { x: n.x, y: n.y });

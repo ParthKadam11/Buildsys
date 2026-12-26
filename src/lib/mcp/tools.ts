@@ -338,7 +338,13 @@ function parseGroups(raw: unknown, nodeIds: ReadonlySet<string>, warnings: strin
       warnings.push("skipped a group missing id, label, or known nodeIds");
       continue;
     }
-    groups.push({ id, label: label.slice(0, 80), nodeIds: ids.slice(0, 200) });
+    const frame = {
+      ...(typeof g.x === "number" && Number.isFinite(g.x) ? { x: g.x } : {}),
+      ...(typeof g.y === "number" && Number.isFinite(g.y) ? { y: g.y } : {}),
+      ...(typeof g.width === "number" && Number.isFinite(g.width) && g.width > 0 ? { width: g.width } : {}),
+      ...(typeof g.height === "number" && Number.isFinite(g.height) && g.height > 0 ? { height: g.height } : {}),
+    };
+    groups.push({ id, label: label.slice(0, 80), nodeIds: ids.slice(0, 200), ...frame });
   }
   return groups.length > 0 ? groups.slice(0, 50) : undefined;
 }
