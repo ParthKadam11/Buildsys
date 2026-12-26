@@ -4,14 +4,14 @@ import { AI_COMPONENTS, FOUNDATION_COMPONENTS } from "../../features/landing/com
 import { OG_IMAGE } from "../../lib/seo";
 
 const DOCS_DESCRIPTION =
-  "Buildsys documentation: open the hosted workspace, connect your AI agent over MCP, and explore every component from foundations to applied AI.";
+  "System design guides for the Buildsys canvas: component behavior, MCP setup, and worked designs for caching, rate limits, RAG, and inference.";
 
 export const metadata: Metadata = {
-  title: "Docs",
+  title: "System design guides",
   description: DOCS_DESCRIPTION,
   alternates: { canonical: "/docs" },
   openGraph: {
-    title: "Docs - Buildsys",
+    title: "System design guides - Buildsys",
     description: DOCS_DESCRIPTION,
     url: "https://buildsys.xyz/docs",
     type: "website",
@@ -19,7 +19,7 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "Docs - Buildsys",
+    title: "System design guides - Buildsys",
     description: DOCS_DESCRIPTION,
     images: [OG_IMAGE],
   },
@@ -32,7 +32,7 @@ const docsSchema = {
   "@type": "CollectionPage",
   "@id": "https://buildsys.xyz/docs#page",
   url: "https://buildsys.xyz/docs",
-  name: "Buildsys Documentation",
+  name: "System design guides",
   description: DOCS_DESCRIPTION,
   inLanguage: "en-US",
   isPartOf: { "@id": "https://buildsys.xyz/#website" },

@@ -4,12 +4,13 @@ import { OG_IMAGE } from "../../lib/seo";
 import "../../features/wishlist/wishlist.css";
 
 const DESCRIPTION =
-  "Join the Buildsys wishlist to receive early access.";
+  "Leave an email if you want Buildsys updates. The workspace is already free to use.";
 
 export const metadata: Metadata = {
   title: "Wishlist",
   description: DESCRIPTION,
   alternates: { canonical: "/wishlist" },
+  robots: { index: false, follow: false },
   openGraph: {
     title: "Wishlist - Buildsys",
     description: DESCRIPTION,

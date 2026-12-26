@@ -583,11 +583,11 @@ export default function Landing({ heroPoints, cachedDbLoadPct }: { heroPoints: H
           <div className="landing-hero-content">
             <h1>
               <MorphText className="landing-hero-title" duration={600}>
-                {"Build systems to\nunderstand them."}
+                {"Learn system design\nby building it."}
               </MorphText>
             </h1>
             <p className="landing-hero-sub">
-              A working architecture canvas in your browser.
+              A free system design simulator. Place components on a canvas, wire them, and measure latency, queues, and failures.
             </p>
             <div className="landing-hero-actions">
               <Link href="/workspace" className="ui-button ui-button--primary landing-hero-button">

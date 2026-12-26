@@ -4,7 +4,8 @@
 workspace is a visual architecture canvas, supported by a searchable component
 library and a contextual inspector with short learning notes - not a
 general-purpose dashboard and not a chatbot. Visitors enter through the
-landing page at `/`; the workspace itself is served at `/workspace`.
+landing page at `/`; the workspace itself is served at `/workspace`. Public
+learning pages live at `/docs`, `/docs/components/[slug]`, and `/docs/guides`.
 
 ## The user loop
 

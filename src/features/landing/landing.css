@@ -2523,6 +2523,10 @@ html.theme-switching .landing .t-text-swap {
   letter-spacing: -0.01em;
 }
 
+.landing-docs-section h2:not(:first-child) {
+  margin-top: 2rem;
+}
+
 .landing-docs-section p {
   max-width: 38rem;
   margin: 0.75rem 0 0;

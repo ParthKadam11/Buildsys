@@ -2,12 +2,13 @@ import { componentRegistry } from "../../lib/registry";
 import { COMPONENT_CATEGORIES } from "../../features/landing/componentData";
 import { getCategoryGuide, getComponentResources } from "../../features/landing/componentBlogData";
 import { FAQS } from "../../features/landing/faqData";
+import { SYSTEM_DESIGN_GUIDES } from "../../features/landing/guides";
 import { formatUpdatedDate } from "../../lib/site";
 
 const UPDATED = formatUpdatedDate();
 
 const SITE_SUMMARY =
-  "Buildsys is a free, browser-based system design learning workspace. Drag components onto an infinite canvas, wire them together, tune typed configuration in the inspector, and run a real simulation engine that measures latency percentiles, queueing, throughput, and failures. No account or installation is needed.";
+  "Buildsys is a free system design simulator. Drag components onto an infinite canvas, wire them together, tune typed configuration in the inspector, and run a real simulation engine that measures latency percentiles, queueing, throughput, and failures. No account or installation is needed.";
 
 function componentSection(slug: string, name: string, category: string, description: string): string[] {
   const guide = getCategoryGuide(category, name);
@@ -50,7 +51,8 @@ export function GET() {
     "",
     "- Home: https://buildsys.xyz/ - product overview, component library explorer, MCP section, learning paths, and FAQ.",
     "- Workspace: https://buildsys.xyz/workspace - the interactive architecture canvas. Place components, connect them, tune typed configuration, and simulate.",
-    "- Docs: https://buildsys.xyz/docs - workspace and MCP documentation plus the full component library.",
+    "- Docs: https://buildsys.xyz/docs - system design guides for the workspace, MCP, and the full component library.",
+    "- Guides: https://buildsys.xyz/docs/guides - cache-aside, rate limiting, RAG pipeline design, and LLM inference serving.",
     "- Foundational components: https://buildsys.xyz/docs?view=foundation - compute, networking, data, caching, messaging, storage, reliability, and observability.",
     "- AI components: https://buildsys.xyz/docs?view=ai - retrieval, inference, safety, evals, and training.",
     "",
@@ -63,11 +65,28 @@ export function GET() {
     "Buildsys ships an MCP (Model Context Protocol) server so AI hosts such as Claude Code, Cursor, and OpenCode can list components, compose designs, validate them, and simulate them with the same engine as the web app.",
     "",
     "- Endpoint: https://mcp.buildsys.xyz",
-    "- Tools: `list_components`, `get_component`, `create_design`, `validate_design`, `simulate_design`",
+    "- Tools: `list_components`, `get_component`, `create_design`, `validate_design`, `simulate_design`, `get_simulation`, `design_from_infra`",
     "",
     "## Frequently asked questions",
     "",
     ...FAQS.flatMap((faq) => [`### ${faq.q}`, "", faq.a, ""]),
+    "## System design guides",
+    "",
+    ...SYSTEM_DESIGN_GUIDES.flatMap((guide) => [
+      `### ${guide.title}`,
+      "",
+      `URL: https://buildsys.xyz/docs/guides/${guide.slug}`,
+      guide.lede,
+      "",
+      ...guide.sections.flatMap((section) => [
+        `#### ${section.heading}`,
+        "",
+        ...section.paragraphs,
+        "",
+        ...(section.bullets ?? []).map((item) => `- ${item}`),
+        section.bullets ? "" : "",
+      ]),
+    ]),
     "## Component guides",
     "",
   ];

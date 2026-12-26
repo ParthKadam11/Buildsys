@@ -2,7 +2,7 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Buildsys - Build Systems to Understand Them",
+    name: "Buildsys - System design simulator",
     short_name: "Buildsys",
     description:
       "A free system design learning workspace. Drag components onto a canvas, wire them together, and run a real simulation engine.",

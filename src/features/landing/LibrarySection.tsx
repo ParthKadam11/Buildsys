@@ -23,7 +23,7 @@ export default function LibrarySection() {
           <span className="landing-eyebrow">Browse the catalog</span>
           <h2 id="library-title">The library</h2>
           <p className="landing-library-sub">
-            Place any of these on the canvas. The engine measures the rest.
+            Open a component guide, then place it on the canvas. The engine measures the rest.
           </p>
         </div>
 
@@ -50,7 +50,7 @@ export default function LibrarySection() {
               return (
                 <Link
                   key={component.type}
-                  href="/workspace"
+                  href={`/docs/components/${component.type}`}
                   className="landing-library-item"
                   style={{ animationDelay: `${Math.min(i * 35, 240)}ms` }}
                 >

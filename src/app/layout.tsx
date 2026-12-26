@@ -5,7 +5,7 @@ import Script from "next/script";
 import "./globals.css";
 import { BuildsysToaster } from "../components/ui/toasts";
 import { AgentationDev } from "../components/ui/agentation-dev";
-import { OG_IMAGE } from "../lib/seo";
+import { HOME_DESCRIPTION, HOME_TITLE, OG_IMAGE } from "../lib/seo";
 import { UMAMI_DOMAINS, UMAMI_SCRIPT_URL, UMAMI_WEBSITE_ID } from "../lib/analytics";
 
 const geistSans = localFont({
@@ -38,8 +38,7 @@ const geistMono = localFont({
   adjustFontFallback: "Arial",
 });
 
-const SITE_DESCRIPTION =
-  "Buildsys is a free system design learning workspace. Drag components onto a canvas, wire them together, and run a real simulation engine. No account needed.";
+const SITE_DESCRIPTION = HOME_DESCRIPTION;
 
 const structuredData = {
   "@context": "https://schema.org",
@@ -95,7 +94,7 @@ const structuredData = {
 export const metadata: Metadata = {
   metadataBase: new URL("https://buildsys.xyz"),
   title: {
-    default: "Buildsys - Build Systems to Understand Them",
+    default: `${HOME_TITLE} - Buildsys`,
     template: "%s - Buildsys",
   },
   description: SITE_DESCRIPTION,
@@ -122,7 +121,7 @@ export const metadata: Metadata = {
     googleBot: { index: true, follow: true, "max-image-preview": "large", "max-snippet": -1 },
   },
   openGraph: {
-    title: "Buildsys - Build Systems to Understand Them",
+    title: `${HOME_TITLE} - Buildsys`,
     description: SITE_DESCRIPTION,
     url: "https://buildsys.xyz/",
     siteName: "Buildsys",
@@ -132,7 +131,7 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "Buildsys - Build Systems to Understand Them",
+    title: `${HOME_TITLE} - Buildsys`,
     description: SITE_DESCRIPTION,
     images: [OG_IMAGE],
   },

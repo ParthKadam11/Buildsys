@@ -1,16 +1,17 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import Workspace from "../../features/workspace/Workspace";
 import { OG_IMAGE } from "../../lib/seo";
 
 const DESCRIPTION =
-  "Open the Buildsys canvas: drag components, wire them together, tune typed configuration, and run a real simulation in your browser. Free, no account needed.";
+  "Open the Buildsys system design workspace: drag components, wire them together, tune typed configuration, and run a real simulation in your browser. Free, no account needed.";
 
 export const metadata: Metadata = {
-  title: "Workspace",
+  title: "System design workspace",
   description: DESCRIPTION,
   alternates: { canonical: "/workspace" },
   openGraph: {
-    title: "Workspace - Buildsys",
+    title: "System design workspace - Buildsys",
     description: DESCRIPTION,
     url: "https://buildsys.xyz/workspace",
     type: "website",
@@ -18,12 +19,20 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "Workspace - Buildsys",
+    title: "System design workspace - Buildsys",
     description: DESCRIPTION,
     images: [OG_IMAGE],
   },
 };
 
 export default function WorkspacePage() {
-  return <Workspace />;
+  return (
+    <>
+      <p className="sr-only">
+        Buildsys is a free system design workspace. Place components on the canvas, wire them, tune configuration, and run a simulation that measures latency, queueing, throughput, and failures.{" "}
+        <Link href="/docs/guides">Read the system design guides</Link>.
+      </p>
+      <Workspace />
+    </>
+  );
 }

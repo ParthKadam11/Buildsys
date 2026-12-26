@@ -1,6 +1,6 @@
 # Buildsys
 
-> Buildsys is a free, browser-based system design learning workspace. Drag components onto an infinite canvas, wire them together, tune their configuration, and run a real simulation engine that measures latency percentiles, queueing, throughput, and failures. No account or installation is needed; the workspace runs at https://buildsys.xyz/workspace.
+> Buildsys is a free system design simulator. Drag components onto an infinite canvas, wire them together, tune their configuration, and run a real simulation engine that measures latency percentiles, queueing, throughput, and failures. No account or installation is needed; the workspace runs at https://buildsys.xyz/workspace.
 
 Full documentation, with every component guide in complete text: https://buildsys.xyz/llms-full.txt
 
@@ -8,7 +8,12 @@ Full documentation, with every component guide in complete text: https://buildsy
 
 - [Home](https://buildsys.xyz/): product overview, component library explorer, MCP section, learning paths, and FAQ.
 - [Workspace](https://buildsys.xyz/workspace): the interactive architecture canvas. Place components from the library, connect them, tune typed configuration in the inspector, and simulate.
-- [Docs](https://buildsys.xyz/docs): documentation for the workspace, the MCP server, and every component.
+- [Docs](https://buildsys.xyz/docs): system design guides for the workspace, the MCP server, and every component.
+- [Guides](https://buildsys.xyz/docs/guides): cache-aside, rate limiting, RAG pipeline design, and LLM inference serving.
+- [Cache-aside](https://buildsys.xyz/docs/guides/cache-aside): hot reads from memory, misses to the database.
+- [Rate limiting](https://buildsys.xyz/docs/guides/rate-limiting): rate limiters, load shedders, and circuit breakers.
+- [RAG pipeline](https://buildsys.xyz/docs/guides/rag-pipeline): embeddings, hybrid retrieval, and generation.
+- [Inference serving](https://buildsys.xyz/docs/guides/inference-serving): TTFT, TPOT, and KV memory.
 - [Foundational components](https://buildsys.xyz/docs?view=foundation): the regular component library grouped for learning.
 - [AI components](https://buildsys.xyz/docs?view=ai): AI components for retrieval, inference, safety, evals, and training.
 
@@ -16,7 +21,7 @@ Full documentation, with every component guide in complete text: https://buildsy
 
 Buildsys ships an MCP (Model Context Protocol) server so AI hosts such as Claude Code, Cursor, and OpenCode can list components, compose designs, validate them, and simulate them with the same engine as the web app. Hosted endpoint: https://mcp.buildsys.xyz
 
-Tools: `list_components`, `get_component`, `create_design`, `validate_design`, `simulate_design`.
+Tools: `list_components`, `get_component`, `create_design`, `validate_design`, `simulate_design`, `get_simulation`, `design_from_infra`.
 
 ## What the simulation measures
 
@@ -30,8 +35,8 @@ A canvas-first workspace for learning system design by building. Drag components
 ### Is Buildsys free?
 Yes. Buildsys is completely free with no paywall. Every component, lesson, and simulation is available without an account.
 
-### Do I need a big screen?
-For the workspace, yes. The canvas is built for desktop and laptop screens and shows a notice on smaller ones. This page and the docs work on any screen.
+### Does it work on my phone?
+Yes. On a phone the workspace opens on the canvas with the side panels folded away, and the live numbers sit under the load slider. Building larger designs is still easier on a desktop or laptop screen.
 
 ### Can my AI agent use Buildsys?
 Yes. The MCP server lets hosts such as Claude Code, Cursor, and OpenCode list components, compose designs, validate them, and run simulations with the same engine. Connect your host to mcp.buildsys.xyz.

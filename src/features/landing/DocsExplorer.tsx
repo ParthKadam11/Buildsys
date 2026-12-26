@@ -7,6 +7,7 @@ import Navbar from "./Navbar";
 import Footer from "./Footer";
 import DocsSidebar from "./DocsSidebar";
 import { AI_COMPONENTS, FOUNDATION_COMPONENTS } from "./componentData";
+import { SYSTEM_DESIGN_GUIDES } from "./guides";
 import CodeBlock from "../../components/ui/code-block";
 import "./landing.css";
 
@@ -17,6 +18,7 @@ const MCP_TOOLS = [
   { name: "validate_design", desc: "Check the graph" },
   { name: "simulate_design", desc: "Run the engine" },
   { name: "get_simulation", desc: "Poll a background run" },
+  { name: "design_from_infra", desc: "Build a design from infrastructure files" },
 ] as const;
 
 function subscribeView(callback: () => void) {
@@ -61,8 +63,8 @@ export default function DocsExplorer() {
         <div className="landing-wrap landing-docs-inner">
           <div className="landing-docs-head">
             <span className="landing-eyebrow">Documentation</span>
-            <h1 className="landing-docs-title">Docs</h1>
-            <p className="landing-docs-sub">Open the hosted workspace, connect your agent over MCP, or pick a component to learn from.</p>
+            <h1 className="landing-docs-title">System design guides</h1>
+            <p className="landing-docs-sub">Open the hosted workspace, connect your agent over MCP, or pick a component guide.</p>
           </div>
 
           <div className="landing-docs-layout">
@@ -76,6 +78,20 @@ export default function DocsExplorer() {
                   <Link href="/workspace" className="ui-button ui-button--primary landing-docs-cta">
                     Open workspace
                   </Link>
+                  <h2>Guides</h2>
+                  <p>Read a worked design, then build the same path on the canvas.</p>
+                  <ul className="landing-blog-resources">
+                    {SYSTEM_DESIGN_GUIDES.map((guide) => (
+                      <li key={guide.slug}>
+                        <Link href={`/docs/guides/${guide.slug}`}>
+                          <span className="landing-blog-resource-text">
+                            <span className="landing-blog-resource-title">{guide.title}</span>
+                            <span className="landing-blog-resource-host">{guide.description}</span>
+                          </span>
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
                 </section>
               )}
 
