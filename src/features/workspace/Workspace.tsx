@@ -248,7 +248,8 @@ export default function Workspace() {
   const loadSharedDesignUrl = useCallback(async (raw: string, signal?: AbortSignal) => {
     let url: URL;
     try {
-      url = new URL(raw);
+      // Published designs ship with the app and use a short same-origin path.
+      url = /^\/designs\/[a-z0-9-]+\.json$/.test(raw) ? new URL(raw, window.location.origin) : new URL(raw);
     } catch {
       notify({ title: "Could not open the shared design", description: "The link is not a valid URL.", tone: "error" });
       return;
@@ -261,7 +262,7 @@ export default function Workspace() {
     }
     try {
       const res = await fetch(url, { headers: { accept: "application/json" }, cache: "no-store", signal });
-      if (!res.ok) throw new Error(res.status === 404 ? "The design has expired. Ask the assistant to create it again." : `The server answered ${res.status}.`);
+      if (!res.ok) throw new Error(res.status === 404 ? (raw.startsWith("/designs/") ? "This published design could not be found." : "The design has expired. Ask the assistant to create it again.") : `The server answered ${res.status}.`);
       const text = await res.text();
       if (signal?.aborted) return;
       const result = parseWorkspaceImport(text);

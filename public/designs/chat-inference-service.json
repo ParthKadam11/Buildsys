@@ -1,0 +1,908 @@
+{
+  "version": 1,
+  "name": "Chat Inference Service (complex, high-load tuned) — designed by Parth",
+  "nodes": [
+    {
+      "id": "client",
+      "type": "buildsys",
+      "position": {
+        "x": 816,
+        "y": 680
+      },
+      "data": {
+        "registryType": "client",
+        "label": "Chat App Client",
+        "description": "A person or application initiating requests.",
+        "config": {
+          "traffic": "steady",
+          "trafficPeriodS": 60,
+          "burstSize": 10,
+          "timeoutMs": 180000,
+          "rps": 100
+        },
+        "resources": {
+          "capacity": "",
+          "latencyMs": 0,
+          "replicas": 1
+        }
+      }
+    },
+    {
+      "id": "ws",
+      "type": "buildsys",
+      "position": {
+        "x": 1144,
+        "y": 696
+      },
+      "data": {
+        "registryType": "websocket-gateway",
+        "label": "Streaming Connection (WebSocket)",
+        "description": "Holds long-lived connections for real-time updates.",
+        "config": {
+          "connectionSec": 30,
+          "messagesPerConnection": 1000,
+          "replicas": 64
+        },
+        "resources": {
+          "capacity": "",
+          "latencyMs": 0,
+          "replicas": 64
+        }
+      }
+    },
+    {
+      "id": "aigw",
+      "type": "buildsys",
+      "position": {
+        "x": 1560,
+        "y": 688
+      },
+      "data": {
+        "registryType": "ai-gateway",
+        "label": "AI Gateway",
+        "description": "Front door for model routing, limits, and spend.",
+        "config": {
+          "rateLimitRps": 0,
+          "burst": 0,
+          "authFailRatePct": 0,
+          "budgetUsdPerWindow": 0,
+          "budgetWindowSec": 3600,
+          "flushIntervalSec": 60,
+          "requestCostUsd": 0,
+          "abuseBlockAbovePct": 100,
+          "abuseChallengeAbovePct": 100,
+          "challengeMs": 0
+        },
+        "resources": {
+          "capacity": "",
+          "latencyMs": 0,
+          "replicas": 1
+        }
+      }
+    },
+    {
+      "id": "shed",
+      "type": "buildsys",
+      "position": {
+        "x": 1880,
+        "y": 672
+      },
+      "data": {
+        "registryType": "load-shedder",
+        "label": "Load Shedder",
+        "description": "Drops excess requests to protect the system.",
+        "config": {
+          "rateLimitRps": 0,
+          "burst": 0,
+          "lowPrioritySharePct": 30,
+          "priorityReservePct": 30
+        },
+        "resources": {
+          "capacity": "",
+          "latencyMs": 0,
+          "replicas": 1
+        }
+      }
+    },
+    {
+      "id": "rl",
+      "type": "buildsys",
+      "position": {
+        "x": 2192,
+        "y": 704
+      },
+      "data": {
+        "registryType": "rate-limiter",
+        "label": "Per-User Rate Limiter",
+        "description": "Constrains request rates per caller or endpoint.",
+        "config": {
+          "rateLimitRps": 10000,
+          "burst": 10000
+        },
+        "resources": {
+          "capacity": "",
+          "latencyMs": 0,
+          "replicas": 1
+        }
+      }
+    },
+    {
+      "id": "pii",
+      "type": "buildsys",
+      "position": {
+        "x": 2520,
+        "y": 680
+      },
+      "data": {
+        "registryType": "pii-redaction",
+        "label": "PII Redaction",
+        "description": "Masks or vaults personal data before it leaves.",
+        "config": {
+          "entitiesPerRequest": 2,
+          "detectionRecallPct": 90,
+          "overRedactPct": 5,
+          "tokensApprox": 500,
+          "msPerToken": 0.01,
+          "vaultEnabled": "off"
+        },
+        "resources": {
+          "capacity": "",
+          "latencyMs": 0,
+          "replicas": 1
+        }
+      }
+    },
+    {
+      "id": "guard",
+      "type": "buildsys",
+      "position": {
+        "x": 2832,
+        "y": 672
+      },
+      "data": {
+        "registryType": "guardrails",
+        "label": "Input Guardrails",
+        "description": "Screens prompts and answers before they continue.",
+        "config": {
+          "attackSharePct": 0,
+          "detectionPct": 95,
+          "falsePositivePct": 0
+        },
+        "resources": {
+          "capacity": "",
+          "latencyMs": 0,
+          "replicas": 1
+        }
+      }
+    },
+    {
+      "id": "sc",
+      "type": "buildsys",
+      "position": {
+        "x": 3128,
+        "y": 672
+      },
+      "data": {
+        "registryType": "semantic-cache",
+        "label": "Semantic Cache",
+        "description": "Caches answers by meaning, using the cache substrate.",
+        "config": {
+          "hitRatePct": 0
+        },
+        "resources": {
+          "capacity": "",
+          "latencyMs": 0,
+          "replicas": 1
+        }
+      }
+    },
+    {
+      "id": "mr",
+      "type": "buildsys",
+      "position": {
+        "x": 3424,
+        "y": 664
+      },
+      "data": {
+        "registryType": "model-router",
+        "label": "Model Router (small / large)",
+        "description": "Splits easy/hard traffic across downstream inference models.",
+        "config": {
+          "easyThresholdPct": 60,
+          "routeBy": "difficultyRoll"
+        },
+        "resources": {
+          "capacity": "",
+          "latencyMs": 0,
+          "replicas": 1
+        }
+      }
+    },
+    {
+      "id": "pcs",
+      "type": "buildsys",
+      "position": {
+        "x": 3816,
+        "y": 624
+      },
+      "data": {
+        "registryType": "prompt-compressor",
+        "label": "Prompt Compressor (small)",
+        "description": "Compresses long prompts into fewer tokens before inference.",
+        "config": {
+          "compressionRatio": 0.5,
+          "compressMsPerTok": 0.005,
+          "minPromptTokens": 64
+        },
+        "resources": {
+          "capacity": "",
+          "latencyMs": 0,
+          "replicas": 1
+        }
+      }
+    },
+    {
+      "id": "pcl",
+      "type": "buildsys",
+      "position": {
+        "x": 3636,
+        "y": 1000
+      },
+      "data": {
+        "registryType": "prompt-compressor",
+        "label": "Prompt Compressor (large)",
+        "description": "Compresses long prompts into fewer tokens before inference.",
+        "config": {
+          "compressionRatio": 0.5,
+          "compressMsPerTok": 0.005,
+          "minPromptTokens": 64
+        },
+        "resources": {
+          "capacity": "",
+          "latencyMs": 0,
+          "replicas": 1
+        }
+      }
+    },
+    {
+      "id": "kvrs",
+      "type": "buildsys",
+      "position": {
+        "x": 4200,
+        "y": 624
+      },
+      "data": {
+        "registryType": "kv-router",
+        "label": "KV Router (small replicas)",
+        "description": "Sends a request toward a replica that may already hold the prefix.",
+        "config": {},
+        "resources": {
+          "capacity": "",
+          "latencyMs": 0,
+          "replicas": 1
+        }
+      }
+    },
+    {
+      "id": "kvrl",
+      "type": "buildsys",
+      "position": {
+        "x": 4040,
+        "y": 1000
+      },
+      "data": {
+        "registryType": "kv-router",
+        "label": "KV Router (large replicas)",
+        "description": "Sends a request toward a replica that may already hold the prefix.",
+        "config": {},
+        "resources": {
+          "capacity": "",
+          "latencyMs": 0,
+          "replicas": 1
+        }
+      }
+    },
+    {
+      "id": "cbs",
+      "type": "buildsys",
+      "position": {
+        "x": 4608,
+        "y": 632
+      },
+      "data": {
+        "registryType": "continuous-batcher",
+        "label": "Continuous Batcher (small)",
+        "description": "Groups requests into GPU-ready batches before inference.",
+        "config": {
+          "maxBatchSize": 16,
+          "maxWaitMs": 50,
+          "minBatchSize": 1,
+          "formMs": 1
+        },
+        "resources": {
+          "capacity": "",
+          "latencyMs": 0,
+          "replicas": 1
+        }
+      }
+    },
+    {
+      "id": "cbl",
+      "type": "buildsys",
+      "position": {
+        "x": 4444,
+        "y": 1000
+      },
+      "data": {
+        "registryType": "continuous-batcher",
+        "label": "Continuous Batcher (large)",
+        "description": "Groups requests into GPU-ready batches before inference.",
+        "config": {
+          "maxBatchSize": 16,
+          "maxWaitMs": 50,
+          "minBatchSize": 1,
+          "formMs": 1
+        },
+        "resources": {
+          "capacity": "",
+          "latencyMs": 0,
+          "replicas": 1
+        }
+      }
+    },
+    {
+      "id": "cbs1",
+      "type": "buildsys",
+      "position": {
+        "x": 4936,
+        "y": 592
+      },
+      "data": {
+        "registryType": "circuit-breaker",
+        "label": "Circuit Breaker (small)",
+        "description": "Stops calls after repeated dependency failures.",
+        "config": {
+          "errorThresholdPct": 50,
+          "windowSec": 5,
+          "cooldownSec": 3,
+          "halfOpenProbes": 3
+        },
+        "resources": {
+          "capacity": "",
+          "latencyMs": 0,
+          "replicas": 1
+        }
+      }
+    },
+    {
+      "id": "cbl1",
+      "type": "buildsys",
+      "position": {
+        "x": 4848,
+        "y": 1000
+      },
+      "data": {
+        "registryType": "circuit-breaker",
+        "label": "Circuit Breaker (large)",
+        "description": "Stops calls after repeated dependency failures.",
+        "config": {
+          "errorThresholdPct": 50,
+          "windowSec": 5,
+          "cooldownSec": 3,
+          "halfOpenProbes": 3
+        },
+        "resources": {
+          "capacity": "",
+          "latencyMs": 0,
+          "replicas": 1
+        }
+      }
+    },
+    {
+      "id": "sds",
+      "type": "buildsys",
+      "position": {
+        "x": 4992,
+        "y": 312
+      },
+      "data": {
+        "registryType": "speculative-decoder",
+        "label": "Speculative Decoder (small)",
+        "description": "Draft model proposes, target verifies - accepted tokens skip a full pass.",
+        "config": {
+          "draftTokensPerStep": 4,
+          "acceptanceRatePct": 75,
+          "draftLatencyMs": 5,
+          "targetLatencyMs": 20,
+          "rollbackCostMs": 2
+        },
+        "resources": {
+          "capacity": "",
+          "latencyMs": 0,
+          "replicas": 1
+        }
+      }
+    },
+    {
+      "id": "sdl",
+      "type": "buildsys",
+      "position": {
+        "x": 5208,
+        "y": 960
+      },
+      "data": {
+        "registryType": "speculative-decoder",
+        "label": "Speculative Decoder (large)",
+        "description": "Draft model proposes, target verifies - accepted tokens skip a full pass.",
+        "config": {
+          "draftTokensPerStep": 4,
+          "acceptanceRatePct": 75,
+          "draftLatencyMs": 5,
+          "targetLatencyMs": 20,
+          "rollbackCostMs": 2
+        },
+        "resources": {
+          "capacity": "",
+          "latencyMs": 0,
+          "replicas": 1
+        }
+      }
+    },
+    {
+      "id": "infs",
+      "type": "buildsys",
+      "position": {
+        "x": 5232,
+        "y": 536
+      },
+      "data": {
+        "registryType": "inference-service",
+        "label": "Small Model GPU (Llama 3.1 8B)",
+        "description": "Runs a model: hosted API or self-hosted GPU.",
+        "config": {
+          "inferenceMode": "selfHosted",
+          "modelCard": "llama31-8b",
+          "precision": "fp16",
+          "gpuTier": "h100",
+          "promptTokens": 1000,
+          "outputTokens": 128,
+          "kvPoolGiB": 60,
+          "maxBatchSeqs": 0,
+          "mfuPct": 40,
+          "speculativeDraft": "off",
+          "hostedLatencyMs": 800,
+          "inputPricePer1M": 0,
+          "outputPricePer1M": 0,
+          "gpuHourUsd": 0,
+          "replicas": 64
+        },
+        "resources": {
+          "capacity": "",
+          "latencyMs": 0,
+          "replicas": 64
+        }
+      }
+    },
+    {
+      "id": "infl",
+      "type": "buildsys",
+      "position": {
+        "x": 5616,
+        "y": 992
+      },
+      "data": {
+        "registryType": "inference-service",
+        "label": "Large Model GPU (Llama 3.1 70B)",
+        "description": "Runs a model: hosted API or self-hosted GPU.",
+        "config": {
+          "inferenceMode": "hosted",
+          "modelCard": "llama2-7b",
+          "precision": "fp16",
+          "gpuTier": "h100",
+          "promptTokens": 1000,
+          "outputTokens": 128,
+          "kvPoolGiB": 60,
+          "maxBatchSeqs": 0,
+          "mfuPct": 40,
+          "speculativeDraft": "off",
+          "hostedLatencyMs": 800,
+          "inputPricePer1M": 0,
+          "outputPricePer1M": 0,
+          "gpuHourUsd": 0,
+          "replicas": 100
+        },
+        "resources": {
+          "capacity": "",
+          "latencyMs": 0,
+          "replicas": 100
+        }
+      }
+    },
+    {
+      "id": "kvms",
+      "type": "buildsys",
+      "position": {
+        "x": 5688,
+        "y": 256
+      },
+      "data": {
+        "registryType": "kv-cache-manager",
+        "label": "KV Cache Manager (small)",
+        "description": "Manages paged KV-cache blocks beside inference services.",
+        "config": {
+          "poolGiB": 60,
+          "blockTokens": 16,
+          "evictionPolicy": "lru",
+          "prefixResidencyTtlSec": 300,
+          "maxBlocks": 0
+        },
+        "resources": {
+          "capacity": "",
+          "latencyMs": 0,
+          "replicas": 1
+        }
+      }
+    },
+    {
+      "id": "kvml",
+      "type": "buildsys",
+      "position": {
+        "x": 5352,
+        "y": 1352
+      },
+      "data": {
+        "registryType": "kv-cache-manager",
+        "label": "KV Cache Manager (large)",
+        "description": "Manages paged KV-cache blocks beside inference services.",
+        "config": {
+          "poolGiB": 60,
+          "blockTokens": 16,
+          "evictionPolicy": "lru",
+          "prefixResidencyTtlSec": 300,
+          "maxBlocks": 0
+        },
+        "resources": {
+          "capacity": "",
+          "latencyMs": 0,
+          "replicas": 1
+        }
+      }
+    },
+    {
+      "id": "evals",
+      "type": "buildsys",
+      "position": {
+        "x": 5640,
+        "y": 600
+      },
+      "data": {
+        "registryType": "evals",
+        "label": "Evals (sampled LLM judge)",
+        "description": "Samples traffic and scores it with a judge.",
+        "config": {
+          "sampleRatePct": 10,
+          "tokensPerEval": 1000,
+          "judgeMsPerEval": 0,
+          "judgePricePer1M": 8
+        },
+        "resources": {
+          "capacity": "",
+          "latencyMs": 0,
+          "replicas": 1
+        }
+      }
+    },
+    {
+      "id": "db",
+      "type": "buildsys",
+      "position": {
+        "x": 6096,
+        "y": 360
+      },
+      "data": {
+        "registryType": "sharded-database",
+        "label": "Conversation History (sharded, 16 shards)",
+        "description": "Splits data across partitions by key.",
+        "config": {
+          "shardCount": 16
+        },
+        "resources": {
+          "capacity": "",
+          "latencyMs": 0,
+          "replicas": 1
+        }
+      }
+    },
+    {
+      "id": "cache",
+      "type": "buildsys",
+      "position": {
+        "x": 6160,
+        "y": 584
+      },
+      "data": {
+        "registryType": "cache",
+        "label": "Session Cache",
+        "description": "Keeps frequently used data close for fast reads.",
+        "config": {
+          "hitRatePct": 80
+        },
+        "resources": {
+          "capacity": "",
+          "latencyMs": 0,
+          "replicas": 1
+        }
+      }
+    },
+    {
+      "id": "obs",
+      "type": "buildsys",
+      "position": {
+        "x": 6152,
+        "y": 912
+      },
+      "data": {
+        "registryType": "observability",
+        "label": "Observability (traces & metrics)",
+        "description": "Samples traces and metrics from live traffic.",
+        "config": {
+          "sampleRatePct": 100,
+          "overheadMs": 0
+        },
+        "resources": {
+          "capacity": "",
+          "latencyMs": 0,
+          "replicas": 1
+        }
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e-client-ws",
+      "source": "client",
+      "target": "ws",
+      "type": "buildsys",
+      "data": {
+        "protocol": "HTTP"
+      }
+    },
+    {
+      "id": "e-ws-aigw",
+      "source": "ws",
+      "target": "aigw",
+      "type": "buildsys",
+      "data": {
+        "protocol": "HTTP"
+      }
+    },
+    {
+      "id": "e-aigw-shed",
+      "source": "aigw",
+      "target": "shed",
+      "type": "buildsys",
+      "data": {
+        "protocol": "HTTP"
+      }
+    },
+    {
+      "id": "e-shed-rl",
+      "source": "shed",
+      "target": "rl",
+      "type": "buildsys",
+      "data": {
+        "protocol": "HTTP"
+      }
+    },
+    {
+      "id": "e-rl-pii",
+      "source": "rl",
+      "target": "pii",
+      "type": "buildsys",
+      "data": {
+        "protocol": "HTTP"
+      }
+    },
+    {
+      "id": "e-pii-guard",
+      "source": "pii",
+      "target": "guard",
+      "type": "buildsys",
+      "data": {
+        "protocol": "HTTP"
+      }
+    },
+    {
+      "id": "e-guard-sc",
+      "source": "guard",
+      "target": "sc",
+      "type": "buildsys",
+      "data": {
+        "protocol": "HTTP"
+      }
+    },
+    {
+      "id": "e-sc-mr",
+      "source": "sc",
+      "target": "mr",
+      "type": "buildsys",
+      "data": {
+        "protocol": "HTTP"
+      }
+    },
+    {
+      "id": "e-mr-pcs",
+      "source": "mr",
+      "target": "pcs",
+      "type": "buildsys",
+      "data": {
+        "protocol": "HTTP"
+      }
+    },
+    {
+      "id": "e-mr-pcl",
+      "source": "mr",
+      "target": "pcl",
+      "type": "buildsys",
+      "data": {
+        "protocol": "HTTP"
+      }
+    },
+    {
+      "id": "e-pcs-kvrs",
+      "source": "pcs",
+      "target": "kvrs",
+      "type": "buildsys",
+      "data": {
+        "protocol": "HTTP"
+      }
+    },
+    {
+      "id": "e-pcl-kvrl",
+      "source": "pcl",
+      "target": "kvrl",
+      "type": "buildsys",
+      "data": {
+        "protocol": "HTTP"
+      }
+    },
+    {
+      "id": "e-kvrs-cbs",
+      "source": "kvrs",
+      "target": "cbs",
+      "type": "buildsys",
+      "data": {
+        "protocol": "HTTP"
+      }
+    },
+    {
+      "id": "e-kvrl-cbl",
+      "source": "kvrl",
+      "target": "cbl",
+      "type": "buildsys",
+      "data": {
+        "protocol": "HTTP"
+      }
+    },
+    {
+      "id": "e-cbs-cbs1",
+      "source": "cbs",
+      "target": "cbs1",
+      "type": "buildsys",
+      "data": {
+        "protocol": "HTTP"
+      }
+    },
+    {
+      "id": "e-cbl-cbl1",
+      "source": "cbl",
+      "target": "cbl1",
+      "type": "buildsys",
+      "data": {
+        "protocol": "HTTP"
+      }
+    },
+    {
+      "id": "e-cbs1-sds",
+      "source": "cbs1",
+      "target": "sds",
+      "type": "buildsys",
+      "data": {
+        "protocol": "HTTP"
+      }
+    },
+    {
+      "id": "e-cbl1-sdl",
+      "source": "cbl1",
+      "target": "sdl",
+      "type": "buildsys",
+      "data": {
+        "protocol": "HTTP"
+      }
+    },
+    {
+      "id": "e-sds-infs",
+      "source": "sds",
+      "target": "infs",
+      "type": "buildsys",
+      "data": {
+        "protocol": "HTTP"
+      }
+    },
+    {
+      "id": "e-sdl-infl",
+      "source": "sdl",
+      "target": "infl",
+      "type": "buildsys",
+      "data": {
+        "protocol": "HTTP"
+      }
+    },
+    {
+      "id": "e-sds-kvms",
+      "source": "sds",
+      "target": "kvms",
+      "type": "buildsys",
+      "data": {
+        "protocol": "HTTP"
+      }
+    },
+    {
+      "id": "e-sdl-kvml",
+      "source": "sdl",
+      "target": "kvml",
+      "type": "buildsys",
+      "data": {
+        "protocol": "HTTP"
+      }
+    },
+    {
+      "id": "e-infs-evals",
+      "source": "infs",
+      "target": "evals",
+      "type": "buildsys",
+      "data": {
+        "protocol": "HTTP"
+      }
+    },
+    {
+      "id": "e-infl-evals",
+      "source": "infl",
+      "target": "evals",
+      "type": "buildsys",
+      "data": {
+        "protocol": "HTTP"
+      }
+    },
+    {
+      "id": "e-evals-db",
+      "source": "evals",
+      "target": "db",
+      "type": "buildsys",
+      "data": {
+        "protocol": "HTTP"
+      }
+    },
+    {
+      "id": "e-evals-cache",
+      "source": "evals",
+      "target": "cache",
+      "type": "buildsys",
+      "data": {
+        "protocol": "HTTP"
+      }
+    },
+    {
+      "id": "e-evals-obs",
+      "source": "evals",
+      "target": "obs",
+      "type": "buildsys",
+      "data": {
+        "protocol": "HTTP"
+      }
+    }
+  ],
+  "snapToGrid": true,
+  "selectedNodeId": null,
+  "onboardingDismissed": true
+}

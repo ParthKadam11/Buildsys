@@ -1,0 +1,593 @@
+{
+  "version": 1,
+  "name": "Post-Training & RL Feedback Loop",
+  "nodes": [
+    {
+      "id": "sampler",
+      "type": "buildsys",
+      "position": {
+        "x": 56,
+        "y": 224
+      },
+      "data": {
+        "registryType": "client",
+        "label": "Prompt Sampler / Rollout Controller",
+        "description": "A person or application initiating requests.",
+        "config": {
+          "traffic": "steady",
+          "trafficPeriodS": 60,
+          "burstSize": 10,
+          "timeoutMs": 180000,
+          "rps": 100
+        },
+        "resources": {
+          "capacity": "",
+          "latencyMs": 0,
+          "replicas": 1
+        }
+      }
+    },
+    {
+      "id": "prompts",
+      "type": "buildsys",
+      "position": {
+        "x": 448,
+        "y": 224
+      },
+      "data": {
+        "registryType": "object-storage",
+        "label": "Prompt & Task Dataset (Parquet)",
+        "description": "Stores durable files and large objects.",
+        "config": {
+          "replicas": 10
+        },
+        "resources": {
+          "capacity": "",
+          "latencyMs": 0,
+          "replicas": 10
+        }
+      }
+    },
+    {
+      "id": "curr",
+      "type": "buildsys",
+      "position": {
+        "x": 856,
+        "y": 224
+      },
+      "data": {
+        "registryType": "curriculum",
+        "label": "Task Curriculum",
+        "description": "Ramps task difficulty over episodes before the env/agent.",
+        "config": {
+          "startDifficultyPct": 0,
+          "endDifficultyPct": 100,
+          "curriculumEpisodes": 1000
+        },
+        "resources": {
+          "capacity": "",
+          "latencyMs": 0,
+          "replicas": 1
+        }
+      }
+    },
+    {
+      "id": "rollout",
+      "type": "buildsys",
+      "position": {
+        "x": 1176,
+        "y": 222
+      },
+      "data": {
+        "registryType": "inference-service",
+        "label": "Rollout Engine (Policy)",
+        "description": "Runs a model: hosted API or self-hosted GPU.",
+        "config": {
+          "inferenceMode": "selfHosted",
+          "modelCard": "llama31-8b",
+          "precision": "fp16",
+          "gpuTier": "h100",
+          "promptTokens": 512,
+          "outputTokens": 1024,
+          "kvPoolGiB": 480,
+          "maxBatchSeqs": 0,
+          "mfuPct": 40,
+          "speculativeDraft": "off",
+          "hostedLatencyMs": 800,
+          "inputPricePer1M": 0,
+          "outputPricePer1M": 0,
+          "gpuHourUsd": 0,
+          "rolloutsPerPrompt": 8,
+          "outputTokenTail": "heavy",
+          "gpusPerReplica": 8,
+          "replicas": 100
+        },
+        "resources": {
+          "capacity": "",
+          "latencyMs": 0,
+          "replicas": 100
+        }
+      }
+    },
+    {
+      "id": "sandbox",
+      "type": "buildsys",
+      "position": {
+        "x": 1572,
+        "y": 246
+      },
+      "data": {
+        "registryType": "sandbox-pool",
+        "label": "Code / Math Verifier Sandbox",
+        "description": "Runs code and math checks in containers or microVMs.",
+        "config": {
+          "replicas": 100,
+          "coldStartMs": 150,
+          "execMeanMs": 800,
+          "timeoutMs": 10000,
+          "timeoutRatePct": 2,
+          "oomRatePct": 0.5,
+          "testFailPct": 30
+        },
+        "resources": {
+          "capacity": "",
+          "latencyMs": 0,
+          "replicas": 100
+        }
+      }
+    },
+    {
+      "id": "rm",
+      "type": "buildsys",
+      "position": {
+        "x": 1976,
+        "y": 246
+      },
+      "data": {
+        "registryType": "reward-model",
+        "label": "Scalar Reward Model (Format & Process)",
+        "description": "Scores (state, action) pairs into a scalar reward.",
+        "config": {
+          "scoreMs": 15,
+          "pairMode": "off",
+          "rewardBias": 0,
+          "replicas": 50
+        },
+        "resources": {
+          "capacity": "",
+          "latencyMs": 0,
+          "replicas": 50
+        }
+      }
+    },
+    {
+      "id": "buffer",
+      "type": "buildsys",
+      "position": {
+        "x": 2380,
+        "y": 246
+      },
+      "data": {
+        "registryType": "replay-buffer",
+        "label": "Trajectory Buffer",
+        "description": "Stores transitions, serves random minibatches to a trainer.",
+        "config": {
+          "sampleBatchSize": 32,
+          "sampleMs": 1
+        },
+        "resources": {
+          "capacity": "",
+          "latencyMs": 0,
+          "replicas": 1
+        }
+      }
+    },
+    {
+      "id": "trainer",
+      "type": "buildsys",
+      "position": {
+        "x": 4184,
+        "y": -144
+      },
+      "data": {
+        "registryType": "rl-trainer",
+        "label": "GRPO RL Trainer",
+        "description": "Pulls minibatches and runs one GRPO, PPO, or DPO step.",
+        "config": {
+          "gpuSlots": 64,
+          "batchSize": 32,
+          "tokensPerSample": 1024,
+          "epochsPerBatch": 1,
+          "tokPerSecPerGpu": 20000,
+          "pricePer1M": 0,
+          "checkpointEveryFrac": 0.25,
+          "algorithm": "grpo",
+          "refModelKl": true,
+          "gpuMode": "disaggregated",
+          "syncMode": "async",
+          "syncPauseMs": 200,
+          "syncEverySteps": 8,
+          "maxStalenessSteps": 8
+        },
+        "resources": {
+          "capacity": "",
+          "latencyMs": 0,
+          "replicas": 1
+        }
+      }
+    },
+    {
+      "id": "obs",
+      "type": "buildsys",
+      "position": {
+        "x": 4536,
+        "y": -144
+      },
+      "data": {
+        "registryType": "observability",
+        "label": "Training Observability",
+        "description": "Samples traces and metrics from live traffic.",
+        "config": {
+          "sampleRatePct": 100,
+          "overheadMs": 0
+        },
+        "resources": {
+          "capacity": "",
+          "latencyMs": 0,
+          "replicas": 1
+        }
+      }
+    },
+    {
+      "id": "ckpt",
+      "type": "buildsys",
+      "position": {
+        "x": 4160,
+        "y": 160
+      },
+      "data": {
+        "registryType": "object-storage",
+        "label": "Checkpoint Registry",
+        "description": "Stores durable files and large objects.",
+        "config": {
+          "replicas": 4
+        },
+        "resources": {
+          "capacity": "",
+          "latencyMs": 0,
+          "replicas": 4
+        }
+      }
+    },
+    {
+      "id": "eval",
+      "type": "buildsys",
+      "position": {
+        "x": 4480,
+        "y": 152
+      },
+      "data": {
+        "registryType": "evals",
+        "label": "Offline Eval Gate",
+        "description": "Samples traffic and scores it with a judge.",
+        "config": {
+          "sampleRatePct": 100,
+          "tokensPerEval": 1000,
+          "judgeMsPerEval": 500,
+          "judgePricePer1M": 8
+        },
+        "resources": {
+          "capacity": "",
+          "latencyMs": 0,
+          "replicas": 1
+        }
+      }
+    },
+    {
+      "id": "registry",
+      "type": "buildsys",
+      "position": {
+        "x": 4824,
+        "y": 160
+      },
+      "data": {
+        "registryType": "database",
+        "label": "Model Registry (Promotion)",
+        "description": "Stores durable application records.",
+        "config": {
+          "replicas": 10
+        },
+        "resources": {
+          "capacity": "",
+          "latencyMs": 0,
+          "replicas": 10
+        }
+      }
+    },
+    {
+      "id": "pref",
+      "type": "buildsys",
+      "position": {
+        "x": 2756,
+        "y": 232
+      },
+      "data": {
+        "registryType": "object-storage",
+        "label": "Preference Dataset (DPO Pairs)",
+        "description": "Stores durable files and large objects.",
+        "config": {
+          "replicas": 10
+        },
+        "resources": {
+          "capacity": "",
+          "latencyMs": 0,
+          "replicas": 10
+        }
+      }
+    },
+    {
+      "id": "dpoq",
+      "type": "buildsys",
+      "position": {
+        "x": 3232,
+        "y": 224
+      },
+      "data": {
+        "registryType": "message-queue",
+        "label": "DPO Job Queue",
+        "description": "Buffers work or events for asynchronous delivery.",
+        "config": {},
+        "resources": {
+          "capacity": "",
+          "latencyMs": 0,
+          "replicas": 1
+        }
+      }
+    },
+    {
+      "id": "dpo",
+      "type": "buildsys",
+      "position": {
+        "x": 3576,
+        "y": 216
+      },
+      "data": {
+        "registryType": "fine-tuning",
+        "label": "DPO Fine-tuning",
+        "description": "Trains a model from a queued job.",
+        "config": {
+          "trainingTokens": 20000,
+          "epochs": 1,
+          "tokPerSecPerGpu": 20000,
+          "pricePer1M": 0,
+          "checkpointEveryFrac": 0.25,
+          "capacity": 100
+        },
+        "resources": {
+          "capacity": "",
+          "latencyMs": 0,
+          "replicas": 1
+        }
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e-sampler-prompts",
+      "source": "sampler",
+      "target": "prompts",
+      "type": "buildsys",
+      "data": {
+        "protocol": "HTTP"
+      }
+    },
+    {
+      "id": "e-prompts-curr",
+      "source": "prompts",
+      "target": "curr",
+      "type": "buildsys",
+      "data": {
+        "protocol": "HTTP"
+      }
+    },
+    {
+      "id": "e-curr-rollout",
+      "source": "curr",
+      "target": "rollout",
+      "type": "buildsys",
+      "data": {
+        "protocol": "HTTP"
+      }
+    },
+    {
+      "id": "e-rollout-sandbox",
+      "source": "rollout",
+      "target": "sandbox",
+      "type": "buildsys",
+      "data": {
+        "protocol": "HTTP"
+      }
+    },
+    {
+      "id": "e-sandbox-rm",
+      "source": "sandbox",
+      "target": "rm",
+      "type": "buildsys",
+      "data": {
+        "protocol": "HTTP"
+      }
+    },
+    {
+      "id": "e-rm-buffer",
+      "source": "rm",
+      "target": "buffer",
+      "type": "buildsys",
+      "data": {
+        "protocol": "HTTP",
+        "mode": "batch",
+        "batchSize": 8,
+        "barrierMode": "group",
+        "zeroVarianceDropPct": 30
+      }
+    },
+    {
+      "id": "e-buffer-trainer",
+      "source": "buffer",
+      "target": "trainer",
+      "type": "buildsys",
+      "data": {
+        "protocol": "HTTP"
+      }
+    },
+    {
+      "id": "e-trainer-ckpt",
+      "source": "trainer",
+      "target": "ckpt",
+      "type": "buildsys",
+      "data": {
+        "protocol": "HTTP"
+      }
+    },
+    {
+      "id": "e-trainer-rollout",
+      "source": "trainer",
+      "target": "rollout",
+      "type": "buildsys",
+      "data": {
+        "protocol": "HTTP",
+        "mode": "weight-sync"
+      }
+    },
+    {
+      "id": "e-ckpt-eval",
+      "source": "ckpt",
+      "target": "eval",
+      "type": "buildsys",
+      "data": {
+        "protocol": "HTTP",
+        "mode": "batch",
+        "batchSize": 4,
+        "barrierMode": "count"
+      }
+    },
+    {
+      "id": "e-eval-registry",
+      "source": "eval",
+      "target": "registry",
+      "type": "buildsys",
+      "data": {
+        "protocol": "HTTP"
+      }
+    },
+    {
+      "id": "e-trainer-obs",
+      "source": "trainer",
+      "target": "obs",
+      "type": "buildsys",
+      "data": {
+        "protocol": "HTTP",
+        "mode": "tap"
+      }
+    },
+    {
+      "id": "e-buffer-pref",
+      "source": "buffer",
+      "target": "pref",
+      "type": "buildsys",
+      "data": {
+        "protocol": "HTTP",
+        "mode": "tap"
+      }
+    },
+    {
+      "id": "e-pref-dpoq",
+      "source": "pref",
+      "target": "dpoq",
+      "type": "buildsys",
+      "data": {
+        "protocol": "HTTP",
+        "mode": "batch",
+        "batchSize": 32,
+        "barrierMode": "count"
+      }
+    },
+    {
+      "id": "e-dpoq-dpo",
+      "source": "dpoq",
+      "target": "dpo",
+      "type": "buildsys",
+      "data": {
+        "protocol": "HTTP"
+      }
+    },
+    {
+      "id": "e-dpo-ckpt",
+      "source": "dpo",
+      "target": "ckpt",
+      "type": "buildsys",
+      "data": {
+        "protocol": "HTTP"
+      }
+    }
+  ],
+  "snapToGrid": true,
+  "selectedNodeId": null,
+  "onboardingDismissed": true,
+  "groups": [
+    {
+      "id": "g-rollout",
+      "label": "Rollout & Curriculum",
+      "nodeIds": [
+        "sampler",
+        "prompts",
+        "curr",
+        "rollout"
+      ],
+      "x": -64,
+      "y": 176,
+      "width": 1540,
+      "height": 326
+    },
+    {
+      "id": "g-reward",
+      "label": "Hybrid Reward & Verification",
+      "nodeIds": [
+        "sandbox",
+        "rm",
+        "buffer"
+      ],
+      "x": 1544,
+      "y": 200,
+      "width": 1104,
+      "height": 326
+    },
+    {
+      "id": "g-train",
+      "label": "GRPO Training & Weight Sync",
+      "nodeIds": [
+        "trainer",
+        "ckpt",
+        "eval",
+        "registry",
+        "obs"
+      ],
+      "x": 4048,
+      "y": -192,
+      "width": 1136,
+      "height": 632
+    },
+    {
+      "id": "g-dpo",
+      "label": "Offline DPO Pipeline",
+      "nodeIds": [
+        "pref",
+        "dpoq",
+        "dpo"
+      ],
+      "x": 2728,
+      "y": 170,
+      "width": 1253,
+      "height": 366
+    }
+  ]
+}

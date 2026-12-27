@@ -153,6 +153,16 @@ document: a model copying 3-4KB of JSON by hand corrupts it easily. Pass
 the document. Designs live in server memory for 24h (max 500); a restart
 forgets them, so call `create_design` again.
 
+### Permanent workspace links
+
+To publish a design without an expiry, save its exported workspace JSON in
+`public/designs/<name>.json`, using lowercase letters, numbers, and hyphens.
+After deployment, `/workspace?import=/designs/<name>.json` opens it in an
+isolated tab. Published designs:
+
+- `/workspace?import=/designs/chat-inference-service.json`
+- `/workspace?import=/designs/post-training-rl-feedback-loop.json`
+
 Otherwise open the document in `/workspace` any of these ways:
 
 - Drop a `.json` file onto the canvas.
