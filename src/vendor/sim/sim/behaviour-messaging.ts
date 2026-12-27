@@ -114,8 +114,10 @@ interface BrokerGroup {
   targetId: string;
   /** Next sequence number to deliver, per partition. */
   next: Float64Array;
-  /** 1 while a delivery for this partition is in flight (order preserved). */
-  inflight: Uint8Array;
+  /** Buildsys patch: number of deliveries in flight for this partition. */
+  inflight: Uint32Array;
+  /** Buildsys patch: total deliveries in flight across this group. */
+  active: number;
   /** Deliveries resolved (ok or not) since sim start. */
   done: number;
   /** Messages skipped because they aged out of retention. */
@@ -190,7 +192,8 @@ function makeBrokerGroup(
     edgeId: edge.id,
     targetId: edge.to,
     next,
-    inflight: new Uint8Array(partitions),
+    inflight: new Uint32Array(partitions),
+    active: 0,
     done: 0,
     skipped: 0,
     busy: 0,
@@ -266,6 +269,7 @@ function ensureBroker(state: NodeStateLike, ext: BrokerExt, now: number): Broker
       g.next.set(ext.head);
       g.inflight.fill(0);
       g.busy = 0;
+      g.active = 0;
     }
   }
 
@@ -319,10 +323,14 @@ function pumpGroup(
   if (g.pumping) return;
   g.pumping = true;
   let progress = true;
+  // Buildsys patch: pace parallel consumers by their configured capacity.
+  // Read live so changing the consumer's capacity takes effect immediately.
+  const capacity = ctx.brokerConsumerCapacity?.(g.targetId) ?? 0;
+  const parallel = capacity > ext.partitions;
   while (progress) {
     progress = false;
     for (let p = 0; p < ext.partitions; p++) {
-      if (g.inflight[p] !== 0) continue;
+      if (parallel ? g.active >= capacity : g.inflight[p] !== 0) continue;
       // Skip past anything that already aged out of retention. Those messages
       // are gone for this group; that loss is the retentionDropRate readout.
       const oldest = ext.head[p] - ext.retention;
@@ -342,20 +350,22 @@ function pumpGroup(
       // and onDownstreamResult must find the flag set to correlate it
       // (it clears the flag, and this loop's next pass re-fills the slot).
       settleGroup(g, ext.partitions, ctx.now);
-      g.inflight[p] = 1;
-      g.busy += 1;
+      if (g.inflight[p] === 0) g.busy += 1;
+      g.inflight[p] += 1;
+      g.active += 1;
       g.next[p] += 1;
       // A cut edge or missing target refuses the emit: the message stays
       // where it is and the group's lag keeps growing, which is exactly what
       // a partitioned broker link looks like from the outside.
       if (!ctx.emitDetached(state, edge, key, undefined, hop, budget)) {
-        g.inflight[p] = 0;
-        g.busy -= 1;
+        g.inflight[p] -= 1;
+        g.active -= 1;
+        if (g.inflight[p] === 0) g.busy -= 1;
         g.next[p] -= 1;
         g.pumping = false;
         return;
       }
-      if (g.inflight[p] === 0) progress = true;
+      if (parallel || g.inflight[p] === 0) progress = true;
     }
   }
   g.pumping = false;
@@ -452,8 +462,9 @@ const streambroker: ComponentBehaviour = {
       const g = ext.groups[i];
       if (g.targetId !== req.nodeId || g.inflight[p] === 0) continue;
       settleGroup(g, ext.partitions, ctx.now);
-      g.inflight[p] = 0;
-      g.busy -= 1;
+      g.inflight[p] -= 1;
+      g.active -= 1;
+      if (g.inflight[p] === 0) g.busy -= 1;
       g.done += 1;
       // One finished delivery, as a rate per second smoothed over the window.
       g.doneAvg += 1000 / GROUP_SMOOTH_MS;

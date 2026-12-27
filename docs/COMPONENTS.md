@@ -517,7 +517,9 @@ on partition `key mod partitions` in a ring buffer. Delivery is push via
 detached copies, event-driven on append and on each delivery’s resolution,
 **one in-flight delivery per (group, partition)** - partitions are the
 per-group parallelism ceiling (preset 4 ⇒ at most 4 concurrent deliveries per
-consumer). A group’s cursor advances *before* emit; if the emit fails (cut
+consumer). Buildsys patch: consumers other than workers can have more concurrent deliveries
+when their configured capacity exceeds the partition count, up to that capacity
+and, for non-blocking consumers, their direct downstream capacity. A group’s cursor advances *before* emit; if the emit fails (cut
 edge etc.) it rolls back and pumping stalls (lag grows). If a consumer falls
 behind retention, the skipped messages are dropped for that group permanently
 (counted as retention drops). Delivery failure is loss: the cursor is never

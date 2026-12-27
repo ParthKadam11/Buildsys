@@ -4954,6 +4954,27 @@ export class Engine implements BehaviourCtx {
     }
   }
 
+  // Buildsys patch: stream consumers other than ordered workers receive as
+  // many messages as their own slots allow. Workers keep one message per
+  // partition, preserving the per-partition ordering lesson.
+  brokerConsumerCapacity(nodeId: string): number {
+    const target = this.nodes.get(nodeId);
+    if (!target || target.kind === 'worker') return 0;
+    if (!target.behaviour.servesRequests) return 0;
+    let capacity = this.effectiveCapacity(target);
+    // A non-blocking consumer that forwards onward should not flood a smaller
+    // downstream store. Bound its deliveries by the direct downstream slots.
+    if (!target.behaviour.blocksOnDownstream) {
+      for (const edge of target.out) {
+        const next = this.nodes.get(edge.to);
+        if (next && next.behaviour.servesRequests) {
+          capacity = Math.min(capacity, this.effectiveCapacity(next));
+        }
+      }
+    }
+    return capacity;
+  }
+
   effectiveCapacity(state: NodeStateLike): number {
     const instances = this.effectiveInstances(state);
     // One machine down leaves the rest. With only one there is no rest, and

@@ -131,6 +131,8 @@ export interface BehaviourCtx {
   effectiveCapacity(state: NodeStateLike): number;
   /** How many instances this node runs, >= 1. Absent config means one. */
   effectiveInstances(state: NodeStateLike): number;
+  /** Buildsys patch: concurrent deliveries a stream consumer can accept; 0 keeps one per partition. */
+  brokerConsumerCapacity?(nodeId: string): number;
 
   /** Book a cache hit / miss against a node's rolling counters. */
   countHit(state: NodeStateLike): void;
