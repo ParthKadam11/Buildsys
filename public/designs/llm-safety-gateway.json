@@ -1,0 +1,595 @@
+{
+  "version": 1,
+  "name": "LLM Safety, Evals & Shadow Gateway (with Circuit Breaker)",
+  "nodes": [
+    {
+      "id": "client",
+      "type": "buildsys",
+      "position": {
+        "x": 80,
+        "y": 180
+      },
+      "data": {
+        "registryType": "client",
+        "label": "Client Apps",
+        "description": "A person or application initiating requests.",
+        "config": {
+          "traffic": "steady",
+          "trafficPeriodS": 60,
+          "burstSize": 10,
+          "rps": 100,
+          "timeoutMs": 120000
+        },
+        "resources": {
+          "capacity": "",
+          "latencyMs": 0,
+          "replicas": 1
+        }
+      }
+    },
+    {
+      "id": "gw",
+      "type": "buildsys",
+      "position": {
+        "x": 484,
+        "y": 180
+      },
+      "data": {
+        "registryType": "api-gateway",
+        "label": "API Gateway (Auth & Routing)",
+        "description": "Routes requests and applies edge policies.",
+        "config": {
+          "rateLimitRps": 0,
+          "burst": 0
+        },
+        "resources": {
+          "capacity": "",
+          "latencyMs": 0,
+          "replicas": 1
+        }
+      }
+    },
+    {
+      "id": "rl",
+      "type": "buildsys",
+      "position": {
+        "x": 888,
+        "y": 180
+      },
+      "data": {
+        "registryType": "rate-limiter",
+        "label": "Token & Per-Key Rate Limiter",
+        "description": "Constrains request rates per caller or endpoint.",
+        "config": {
+          "rateLimitRps": 5000,
+          "burst": 2000
+        },
+        "resources": {
+          "capacity": "",
+          "latencyMs": 0,
+          "replicas": 1
+        }
+      }
+    },
+    {
+      "id": "inguard",
+      "type": "buildsys",
+      "position": {
+        "x": 1292,
+        "y": 180
+      },
+      "data": {
+        "registryType": "guardrails",
+        "label": "Input Safety & PII Guardrail (Injection, Jailbreak, PII)",
+        "description": "Screens prompts and answers before they continue.",
+        "config": {
+          "attackSharePct": 0.3,
+          "detectionPct": 95,
+          "falsePositivePct": 0.1
+        },
+        "resources": {
+          "capacity": "",
+          "latencyMs": 0,
+          "replicas": 1
+        }
+      }
+    },
+    {
+      "id": "obs",
+      "type": "buildsys",
+      "position": {
+        "x": 2972,
+        "y": 1260
+      },
+      "data": {
+        "registryType": "observability",
+        "label": "Gateway & Safety Observability",
+        "description": "Samples traces and metrics from live traffic.",
+        "config": {
+          "sampleRatePct": 100,
+          "overheadMs": 0
+        },
+        "resources": {
+          "capacity": "",
+          "latencyMs": 0,
+          "replicas": 1
+        }
+      }
+    },
+    {
+      "id": "router",
+      "type": "buildsys",
+      "position": {
+        "x": 1760,
+        "y": 180
+      },
+      "data": {
+        "registryType": "kv-router",
+        "label": "Prefix-Aware KV Router",
+        "description": "Sends a request toward a replica that may already hold the prefix.",
+        "config": {
+          "prefixAware": true
+        },
+        "resources": {
+          "capacity": "",
+          "latencyMs": 0,
+          "replicas": 1
+        }
+      }
+    },
+    {
+      "id": "primary",
+      "type": "buildsys",
+      "position": {
+        "x": 2568,
+        "y": 180
+      },
+      "data": {
+        "registryType": "inference-service",
+        "label": "Primary LLM Pool (70B fp8, 8xH100)",
+        "description": "Runs a model: hosted API or self-hosted GPU.",
+        "config": {
+          "inferenceMode": "selfHosted",
+          "modelCard": "llama31-70b",
+          "precision": "fp8",
+          "gpuTier": "h100",
+          "promptTokens": 512,
+          "outputTokens": 128,
+          "kvPoolGiB": 480,
+          "maxBatchSeqs": 0,
+          "mfuPct": 40,
+          "speculativeDraft": "on",
+          "hostedLatencyMs": 800,
+          "inputPricePer1M": 0,
+          "outputPricePer1M": 0,
+          "gpuHourUsd": 0,
+          "rolloutsPerPrompt": 1,
+          "outputTokenTail": "normal",
+          "gpusPerReplica": 8,
+          "replicas": 100,
+          "prefixCacheHitPct": 30
+        },
+        "resources": {
+          "capacity": "",
+          "latencyMs": 0,
+          "replicas": 100
+        }
+      }
+    },
+    {
+      "id": "outguard",
+      "type": "buildsys",
+      "position": {
+        "x": 2972,
+        "y": 180
+      },
+      "data": {
+        "registryType": "guardrails",
+        "label": "Output Safety & Policy Guardrail",
+        "description": "Screens prompts and answers before they continue.",
+        "config": {
+          "attackSharePct": 0.1,
+          "detectionPct": 90,
+          "falsePositivePct": 0.1
+        },
+        "resources": {
+          "capacity": "",
+          "latencyMs": 0,
+          "replicas": 1
+        }
+      }
+    },
+    {
+      "id": "fallback",
+      "type": "buildsys",
+      "position": {
+        "x": 2568,
+        "y": 500
+      },
+      "data": {
+        "registryType": "inference-service",
+        "label": "Fallback LLM Pool (8B fp8, 1xH100)",
+        "description": "Runs a model: hosted API or self-hosted GPU.",
+        "config": {
+          "inferenceMode": "selfHosted",
+          "modelCard": "llama31-8b",
+          "precision": "fp8",
+          "gpuTier": "h100",
+          "promptTokens": 512,
+          "outputTokens": 128,
+          "kvPoolGiB": 60,
+          "maxBatchSeqs": 0,
+          "mfuPct": 40,
+          "speculativeDraft": "on",
+          "hostedLatencyMs": 800,
+          "inputPricePer1M": 0,
+          "outputPricePer1M": 0,
+          "gpuHourUsd": 0,
+          "rolloutsPerPrompt": 1,
+          "outputTokenTail": "normal",
+          "gpusPerReplica": 1,
+          "replicas": 16
+        },
+        "resources": {
+          "capacity": "",
+          "latencyMs": 0,
+          "replicas": 16
+        }
+      }
+    },
+    {
+      "id": "shadow",
+      "type": "buildsys",
+      "position": {
+        "x": 1760,
+        "y": 900
+      },
+      "data": {
+        "registryType": "inference-service",
+        "label": "Shadow Candidate Model (8B fp8, 1xH100)",
+        "description": "Runs a model: hosted API or self-hosted GPU.",
+        "config": {
+          "inferenceMode": "selfHosted",
+          "modelCard": "llama31-8b",
+          "precision": "fp8",
+          "gpuTier": "h100",
+          "promptTokens": 512,
+          "outputTokens": 128,
+          "kvPoolGiB": 60,
+          "maxBatchSeqs": 0,
+          "mfuPct": 40,
+          "speculativeDraft": "on",
+          "hostedLatencyMs": 800,
+          "inputPricePer1M": 0,
+          "outputPricePer1M": 0,
+          "gpuHourUsd": 0,
+          "rolloutsPerPrompt": 1,
+          "outputTokenTail": "normal",
+          "gpusPerReplica": 1,
+          "replicas": 16
+        },
+        "resources": {
+          "capacity": "",
+          "latencyMs": 0,
+          "replicas": 16
+        }
+      }
+    },
+    {
+      "id": "stream",
+      "type": "buildsys",
+      "position": {
+        "x": 2164,
+        "y": 900
+      },
+      "data": {
+        "registryType": "stream-broker",
+        "label": "Audit & Eval Capture Stream",
+        "description": "Moves durable ordered event streams.",
+        "config": {},
+        "resources": {
+          "capacity": "",
+          "latencyMs": 0,
+          "replicas": 1
+        }
+      }
+    },
+    {
+      "id": "audit",
+      "type": "buildsys",
+      "position": {
+        "x": 2568,
+        "y": 900
+      },
+      "data": {
+        "registryType": "object-storage",
+        "label": "Immutable Audit Log Store",
+        "description": "Stores durable files and large objects.",
+        "config": {
+          "replicas": 4
+        },
+        "resources": {
+          "capacity": "",
+          "latencyMs": 0,
+          "replicas": 4
+        }
+      }
+    },
+    {
+      "id": "evals",
+      "type": "buildsys",
+      "position": {
+        "x": 2164,
+        "y": 1260
+      },
+      "data": {
+        "registryType": "evals",
+        "label": "Online LLM-as-a-Judge Evals",
+        "description": "Samples traffic and scores it with a judge.",
+        "config": {
+          "sampleRatePct": 10,
+          "tokensPerEval": 1500,
+          "judgeMsPerEval": 500,
+          "judgePricePer1M": 8
+        },
+        "resources": {
+          "capacity": "",
+          "latencyMs": 0,
+          "replicas": 1
+        }
+      }
+    },
+    {
+      "id": "results",
+      "type": "buildsys",
+      "position": {
+        "x": 2568,
+        "y": 1260
+      },
+      "data": {
+        "registryType": "database",
+        "label": "Eval Results & Regression Store",
+        "description": "Stores durable application records.",
+        "config": {
+          "replicas": 4
+        },
+        "resources": {
+          "capacity": "",
+          "latencyMs": 0,
+          "replicas": 4
+        }
+      }
+    },
+    {
+      "id": "breaker",
+      "type": "buildsys",
+      "position": {
+        "x": 2164,
+        "y": 180
+      },
+      "data": {
+        "registryType": "circuit-breaker",
+        "label": "Circuit Breaker (Auto Switch)",
+        "description": "Stops calls after repeated dependency failures.",
+        "config": {
+          "errorThresholdPct": 50,
+          "windowSec": 5,
+          "cooldownSec": 3,
+          "halfOpenProbes": 3
+        },
+        "resources": {
+          "capacity": "",
+          "latencyMs": 0,
+          "replicas": 1
+        }
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e-client-gw",
+      "source": "client",
+      "target": "gw",
+      "type": "buildsys",
+      "data": {
+        "protocol": "HTTP"
+      }
+    },
+    {
+      "id": "e-gw-rl",
+      "source": "gw",
+      "target": "rl",
+      "type": "buildsys",
+      "data": {
+        "protocol": "HTTP"
+      }
+    },
+    {
+      "id": "e-rl-inguard",
+      "source": "rl",
+      "target": "inguard",
+      "type": "buildsys",
+      "data": {
+        "protocol": "HTTP"
+      }
+    },
+    {
+      "id": "e-router-breaker",
+      "source": "router",
+      "target": "breaker",
+      "type": "buildsys",
+      "data": {
+        "protocol": "HTTP"
+      }
+    },
+    {
+      "id": "e-breaker-primary",
+      "source": "breaker",
+      "target": "primary",
+      "type": "buildsys",
+      "data": {
+        "protocol": "HTTP"
+      }
+    },
+    {
+      "id": "e-breaker-fallback",
+      "source": "breaker",
+      "target": "fallback",
+      "type": "buildsys",
+      "data": {
+        "protocol": "HTTP",
+        "mode": "fallback"
+      }
+    },
+    {
+      "id": "e-primary-outguard",
+      "source": "primary",
+      "target": "outguard",
+      "type": "buildsys",
+      "data": {
+        "protocol": "HTTP"
+      }
+    },
+    {
+      "id": "e-fallback-outguard",
+      "source": "fallback",
+      "target": "outguard",
+      "type": "buildsys",
+      "data": {
+        "protocol": "HTTP"
+      }
+    },
+    {
+      "id": "e-router-shadow",
+      "source": "router",
+      "target": "shadow",
+      "type": "buildsys",
+      "data": {
+        "protocol": "HTTP",
+        "mode": "tap"
+      }
+    },
+    {
+      "id": "e-outguard-stream",
+      "source": "outguard",
+      "target": "stream",
+      "type": "buildsys",
+      "data": {
+        "protocol": "HTTP",
+        "mode": "tap"
+      }
+    },
+    {
+      "id": "e-shadow-stream",
+      "source": "shadow",
+      "target": "stream",
+      "type": "buildsys",
+      "data": {
+        "protocol": "HTTP"
+      }
+    },
+    {
+      "id": "e-stream-audit",
+      "source": "stream",
+      "target": "audit",
+      "type": "buildsys",
+      "data": {
+        "protocol": "HTTP",
+        "mode": "batch",
+        "batchSize": 100,
+        "barrierMode": "count"
+      }
+    },
+    {
+      "id": "e-stream-evals",
+      "source": "stream",
+      "target": "evals",
+      "type": "buildsys",
+      "data": {
+        "protocol": "HTTP"
+      }
+    },
+    {
+      "id": "e-evals-results",
+      "source": "evals",
+      "target": "results",
+      "type": "buildsys",
+      "data": {
+        "protocol": "HTTP"
+      }
+    },
+    {
+      "id": "e-gw-obs",
+      "source": "gw",
+      "target": "obs",
+      "type": "buildsys",
+      "data": {
+        "protocol": "HTTP",
+        "mode": "tap"
+      }
+    },
+    {
+      "id": "e-inguard-router",
+      "source": "inguard",
+      "target": "router",
+      "type": "buildsys",
+      "data": {
+        "protocol": "HTTP"
+      }
+    },
+    {
+      "id": "e-outguard-obs",
+      "source": "outguard",
+      "target": "obs",
+      "type": "buildsys",
+      "data": {
+        "protocol": "HTTP",
+        "mode": "tap"
+      }
+    }
+  ],
+  "snapToGrid": true,
+  "selectedNodeId": null,
+  "onboardingDismissed": true,
+  "groups": [
+    {
+      "id": "g-edge",
+      "label": "Edge Ingress & Input Safety",
+      "nodeIds": [
+        "client",
+        "gw",
+        "rl",
+        "inguard"
+      ]
+    },
+    {
+      "id": "g-serving",
+      "label": "Model Routing, Serving & Fallback",
+      "nodeIds": [
+        "router",
+        "breaker",
+        "primary",
+        "fallback",
+        "outguard"
+      ]
+    },
+    {
+      "id": "g-shadow",
+      "label": "Shadow Routing & Audit Capture",
+      "nodeIds": [
+        "shadow",
+        "stream",
+        "audit"
+      ]
+    },
+    {
+      "id": "g-evals",
+      "label": "Online Evals & Observability",
+      "nodeIds": [
+        "evals",
+        "results",
+        "obs"
+      ]
+    }
+  ]
+}

@@ -162,6 +162,7 @@ isolated tab. Published designs:
 
 - `/workspace?import=/designs/chat-inference-service.json`
 - `/workspace?import=/designs/post-training-rl-feedback-loop.json`
+- `/workspace?import=/designs/llm-safety-gateway.json`
 
 Otherwise open the document in `/workspace` any of these ways:
 

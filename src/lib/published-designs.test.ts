@@ -9,6 +9,7 @@ describe("published workspace designs", () => {
   it.each([
     ["chat-inference-service.json", 27, 27],
     ["post-training-rl-feedback-loop.json", 15, 16],
+    ["llm-safety-gateway.json", 15, 17],
   ])("%s opens as a complete workspace", (file, nodes, edges) => {
     const parsed = parseWorkspaceImport(readFileSync(join(dir, file), "utf8"));
     expect(parsed.ok).toBe(true);
