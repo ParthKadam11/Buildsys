@@ -22,19 +22,11 @@ Search results, browser tabs, and shared links use the Buildsys mark.
 
 ## Component families
 
-Fifteen components ship today, each with typed configuration and learning
-content in the registry (`src/lib/registry.ts`):
-
-- **Compute:** Client, Server, Worker, Serverless Function
-- **Networking:** API Gateway, Load Balancer, CDN
-- **Databases:** Database, Read Replica
-- **Caching:** Cache
-- **Messaging:** Message Queue, Stream Broker
-- **Storage:** Object Storage
-- **Reliability:** Rate Limiter, Circuit Breaker
-
-Observability and AI Infrastructure exist as honestly-empty categories
-("planned" in the library) - no component is implied there yet.
+71 components ship today, each with typed configuration and learning
+content in the registry (`src/lib/registry.ts`). They cover classic
+distributed systems, observability, RAG, AI inference, AI safety and
+evaluation, and AI training and reinforcement learning. See the
+[component list](../README.md#components).
 
 ## Simulation is the core promise
 
@@ -46,8 +38,9 @@ how numbers are displayed.
 
 ## Learning content
 
-Guided interview lessons (top-bar "Lessons") are the vendored engine's 10 questions,
-from "Scale from zero to millions of users" to payments. A lesson replaces the
+Guided interview lessons (top-bar "Lessons") include 10 foundation lessons,
+from "Scale from zero to millions of users" to hotel reservations, and 25
+lessons on AI components across inference, retrieval, and RL training. A lesson replaces the
 canvas design with its own, asks for a guess, then grades the guess against
 the measured run. Leaving a lesson keeps its last design on the canvas.
 
@@ -58,9 +51,11 @@ to the component you selected, not a course platform.
 
 ## Explicit non-goals (current build)
 
-No auth or cloud sync (documents live in browser localStorage), no AI
-assistant, no guided challenges/challenge checking, and no shareable run
-links. Applied-AI canvas components simulate through the vendored engine.
+No auth or cloud sync (documents live in browser localStorage), and no AI
+assistant built into the workspace. External AI clients can use the
+[MCP server](MCP.md). Designs can be exported as JSON or published through
+temporary MCP links and permanent links to files in `public/designs/`;
+there are no links that replay a recorded run. Applied-AI canvas components simulate through the vendored engine.
 Shadow traffic, KV residency scoring, and GraphRAG-global are not shipped.
 UI language must not suggest an assistant is operational.
 
@@ -69,5 +64,5 @@ UI language must not suggest an assistant is operational.
 The canvas remains the primary surface and the workspace chrome floats around
 it without competing. Components are identified by icon + label, never by
 color. Every drag action has a keyboard/button alternative. Saved status
-reflects the real persistence adapter. Dark is the default theme; light mode
-is available from the top-right workspace menu and persists across visits.
+reflects the real persistence adapter. The initial theme follows the visitor's system preference. The theme toggle
+switches between dark and light, and the choice persists across visits.

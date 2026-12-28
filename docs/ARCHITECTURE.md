@@ -3,8 +3,8 @@
 ## Runtime boundaries
 
 - **App Router shell** (`src/app`) owns document metadata, fonts, the pre-paint
-  theme script, global tokens (`globals.css`), and the two API routes
-  (`api/health`, `api/simulate`). Public brand files live here too:
+  theme script, global tokens (`globals.css`), and the three API routes
+  (`api/health`, `api/simulate`, `api/wishlist`). Public brand files live here too:
   `favicon.ico`, PNG/SVG icons, `apple-icon.png`, `opengraph-image.tsx`, and
   `manifest.ts`. Raster icons are regenerated with
   `python scripts/generate-brand-icons.py`. It also loads the self-hosted

@@ -49,3 +49,10 @@ next-env.d.ts
 
 # local agent skills (third-party licenses; installed per machine)
 /.agents/
+
+# local editor and operating system files
+Thumbs.db
+.idea/
+
+# internal development log
+/decisions.tsv

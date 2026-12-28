@@ -62,7 +62,7 @@ Shadow traffic, the KV-router scorer, and a GraphRAG-global kind stay blocked.
 
 `src/features/canvas/SimAdapter.tsx` is the only seam between Buildsys
 and the vendored canvas/engine. Changes inside `src/vendor/` are kept small,
-commented `Buildsys patch`, and inventoried in `docs/DESIGN_SYSTEM.md` so an
+commented `Buildsys patch`, and inventoried in `docs/SIMULATION.md` so an
 upstream upgrade can re-apply them deliberately instead of discovering them
 by breakage.
 

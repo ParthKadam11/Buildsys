@@ -12,9 +12,9 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
-    // Vendored BreakScale canvas/sim stack (MIT, src/vendor/breakscale):
+    // Vendored BreakScale canvas/sim stack (MIT, src/vendor/sim):
     // linted upstream under their config; excluded here to keep our rules
-    // focused on first-party code. See src/vendor/breakscale/README.md.
+    // focused on first-party code. See src/vendor/sim/README.md.
     "src/vendor/**",
   ]),
 ]);

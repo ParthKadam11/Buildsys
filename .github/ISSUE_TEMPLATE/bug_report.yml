@@ -1,0 +1,26 @@
+name: Bug report
+description: Report a problem with Buildsys
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: For security vulnerabilities, follow the private reporting instructions in SECURITY.md.
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Describe the problem and what you expected to happen.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: You can attach an exported workspace JSON file. Remove any private information first.
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      placeholder: buildsys.xyz or self-hosted, browser and operating system

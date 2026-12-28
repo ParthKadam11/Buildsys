@@ -8,7 +8,7 @@ just by being listed.
 
 - Canvas-first workspace (Next.js App Router) with floating resizable panels,
   dark + light themes, and shared Base UI primitives.
-- Registry-driven library (33 components, one per the vendored engine simulator kind), typed inspector configuration
+- Registry-driven library (71 components), typed inspector configuration
   mirroring the vendor knobs, and learning-first inspector.
 - Vendored simulation canvas + engine: live simulation (play/pause/reset,
   speed model, fault injection, traffic dots, sparklines), close-to-upstream
@@ -19,16 +19,14 @@ just by being listed.
 - Local persistence with real save status; example architecture; interface
   sound system.
 
+- Guided lessons (top-bar "Lessons"): 10 foundation lessons and 25 AI
+  component lessons, plus find-the-problem and the what-happened log.
+- MCP server for creating, validating, and simulating designs.
+- Temporary design links from the MCP server and permanent links to designs
+  published in `public/designs/`.
+
 ## Next
 
-- **Guided learning path:** the 10 interview lessons ship (top-bar "Lessons").
-  the vendored engine's learning path, example tasks, tour, find-the-problem,
-  what-happened log, challenges, and glossary are vendored under
-  `src/vendor/sim/learn` and `content/` but not hosted yet. The lesson
-  shares the right column with the inspector: either one alone fills it, both
-  split it with a persisted, keyboard-adjustable separator, and the width
-  separator on either panel resizes both. Lesson layouts are stretched to fit
-  expanded cards.
 - **Shareable runs:** saved-design links that replay a seeded run (upstream
   has a share/ system that is not vendored today).
 - **Housekeeping:** delete the legacy XYFlow prototype

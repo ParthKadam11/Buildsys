@@ -1,156 +1,202 @@
+<div align="center">
+
+<img src="public/icon-192.png" alt="Buildsys logo" width="72" height="72">
+
 # Buildsys
 
-Learn system design by building systems, not just reading about them.
+**Learn system design by building systems and watching them run.**
 
-Buildsys is a canvas-first learning workspace for system design: drag
-components from the library onto an infinite canvas, wire them together,
-tune typed configuration in the inspector, and watch a real simulation
-engine answer with measured numbers - latency percentiles, queues,
-throughput, failures - instead of opinions. Every component carries
-short learning notes, and 20 guided lessons (10 classic system-design
-product builds and 10 whole-product applied-AI builds) teach by making
-you predict,
-break, and measure.
+[Live app](https://buildsys.xyz) · [Open the workspace](https://buildsys.xyz/workspace) · [User docs](https://buildsys.xyz/docs) · [Beta](https://beta.buildsys.xyz)
 
-## Run
+</div>
 
-```bash
-pnpm install
-pnpm dev
-```
+Buildsys is a free, open-source system design simulator. Drag components onto an infinite canvas, connect them, and run the architecture to see latency, queues, throughput, and failures. It covers traditional distributed systems as well as AI infrastructure: retrieval-augmented generation, LLM inference, AI safety, and reinforcement learning.
 
-Open http://localhost:3000. The site root is the landing page; the
-workspace itself is served at http://localhost:3000/workspace.
+The hosted app needs no account. Your designs are saved in your browser.
 
-## Design with an MCP client
+![Buildsys workspace running a simulation with a web client, application server, cache, and database](docs/images/workspace.png)
 
-Buildsys ships a local MCP server (`pnpm mcp`) so MCP hosts such as
-Claude Desktop, Claude Code, Cursor or OpenCode can list components,
-compose a canvas design, validate it and simulate it with the same
-engine as the web app. See [`docs/MCP.md`](./docs/MCP.md) for host
-configuration and the tool list. To host the app itself on a server
-(Docker Compose or systemd, with measured resource usage), see
-[`docs/DEPLOY.md`](./docs/DEPLOY.md).
+## Try an example
 
-## Verify
+These links open ready-made architectures that you can edit and simulate:
 
-```bash
-pnpm lint
-pnpm typecheck
-pnpm test
-pnpm build
-```
+| Design | What to explore |
+| --- | --- |
+| [Chat inference service](https://buildsys.xyz/workspace?import=/designs/chat-inference-service.json) | How a chat request travels through an LLM serving pipeline |
+| [LLM safety gateway](https://buildsys.xyz/workspace?import=/designs/llm-safety-gateway.json) | Input and output safety checks, with a circuit breaker that switches to a backup model |
+| [Post-training RL feedback loop](https://buildsys.xyz/workspace?import=/designs/post-training-rl-feedback-loop.json) | Rollouts, rewards, training, and weight synchronization |
 
-## What you can do
+## Features
 
-- **Build on the canvas.** 48 registry components in a searchable
-  library: drag-and-drop or click-to-add, connect with compatibility
-  checks, multi-select, duplicate, undo/redo, snap-to-grid, keyboard
-  nudging, right-click menus, and fit/zoom controls. Cards are
-  resizable per component (corner grip, persisted) and show live
-  figures - each kind leads with the numbers that define it, not a
-  generic template.
-- **Learn from the inspector.** Every component opens with Learning
-  notes (what it is, why it exists, how it behaves, trade-offs,
-  failure modes, real examples), then typed Configuration fields and
-  Resources (latency, replicas) that feed the simulation directly.
-- **Run it live.** Play/pause/reset at 0.5x-4x, a logarithmic traffic
-  slider (1-5k req/s) you can drag mid-run until the system breaks,
-  traffic dots flowing along connections (green got through, yellow
-  refused/retried, red failed), one-click crash/slow/stall fault
-  injection, and live transport metrics (p95, goodput, failing %,
-  lost/s, elapsed time). **Find the problem** (topbar) reads the live
-  snapshot and names the part holding the system back (ringing it on
-  the canvas); the bottom dock's **What happened** tab narrates the run
-  as dated lines - faults, queues filling, failures starting - and
-  surfaces itself when something loud happens.
-- **Run it exactly.** The Simulation tab runs the same engine headlessly
-  through `POST /api/simulate` with tally-exact totals and a named
-  bottleneck - the numbers the live view approximates, measured.
-- **Follow the lessons.** The Lessons button opens one ordered path:
-  Foundations chapter (classic product builds), then Applied AI
-  chapter (ten whole-product builds covering every component kind:
-  doc Q&A, coding assistant, moderation, search indexing, support
-  agent, photo sharing, realtime chat, public API, job platform and
-  the data platform capstone). Nothing is locked; jump anywhere.
-- **Make it yours.** Dark/light themes, synthesized interface sound
-  (mutable), resizable/collapsible panels with persisted layout, and a
-  versioned workspace document saved to localStorage with a real save
-  status. An example architecture loads on first run.
+- **Visual architecture canvas.** Add components by dragging, clicking, or using the keyboard. Connect them with compatibility checks, group them, and use undo and redo. Each card shows live figures for that component.
+- **Live simulation.** Play, pause, and change the speed. Raise traffic while the simulation runs, or inject a crash, slowdown, or stall, and watch how the failure spreads.
+- **Bottleneck diagnosis.** **Find the problem** identifies the component holding the system back. The **What happened** tab records faults, growing queues, and failures during the run.
+- **Batch simulation.** Run the same engine headlessly to get exact totals, latency percentiles, and the bottleneck.
+- **Guided lessons.** 35 lessons: 10 foundations lessons on classic systems and 25 lessons on AI components. Each one asks you to predict what will happen, then runs the design so you can check.
+- **Learning notes.** Select any component to read what it does, why it exists, its trade-offs, and how it fails. Configure it in the same inspector.
+- **Import and export.** Save a design as JSON and share the file. Import it by dropping it onto the canvas, pasting it, or using the workspace menu.
+- **MCP server.** Let Claude Code, Cursor, OpenCode, or another Model Context Protocol client create, validate, and simulate designs.
+- **Local workspace preferences.** Dark and light themes, optional interface sounds, and resizable panels whose layout is remembered.
 
 ## Components
 
-Classic: Client, API Gateway, Load Balancer, Server, Worker, Serverless
-Function, Database, Read Replica, Cache, Message Queue, Stream Broker,
-Object Storage, CDN, Rate Limiter, Circuit Breaker, Autoscaler, Region
-Router, Sharded Database, Search Index, Time-Series Database, Graph
-Database, Cold Storage, Pub/Sub, WebSocket Gateway, Sidecar Proxy, Cron
-Scheduler, Bulkhead, Retry Queue, Transcoder, Edge Compute, Write-Behind
-Cache, Load Shedder.
+The library has 71 components.
 
-Applied AI: Inference Service (hosted or self-hosted with KV-cache
-arithmetic, continuous batching, speculative decoding), Embedding
-Model, Vector Database, Hybrid Retriever, Reranker, AI Gateway (model
-routing, spend caps, abuse bands), Guardrails, PII Redaction, Evals,
-Observability, Human Review Queue, Fine-tuning, KV Router, Semantic
-Cache, Orchestrator, Tool Executor.
+| Category | Components |
+| --- | --- |
+| Compute (7) | Client, Server, Worker, Serverless Function, Autoscaler, Cron Scheduler, Transcoder |
+| Networking (7) | API Gateway, Load Balancer, CDN, Region Router, WebSocket Gateway, Sidecar Proxy, Edge Compute |
+| Databases (5) | Database, Read Replica, Sharded Database, Search Index, Graph Database |
+| Caching (3) | Cache, Write-Behind Cache, Semantic Cache |
+| Messaging (4) | Message Queue, Stream Broker, Pub/Sub, Replay Buffer |
+| Storage (2) | Object Storage, Cold Storage |
+| Reliability (5) | Rate Limiter, Circuit Breaker, Bulkhead, Retry Queue, Load Shedder |
+| Observability (2) | Time-Series Database, Observability |
+| RAG Pipeline (10) | Vector Database, Hybrid Retriever, Reranker, Document Chunker, Query Decomposer, Citation Verifier, Intent Classifier, Recency Filter, Context Guard, RAG Tracer |
+| AI Safety & Evals (3) | Evals, Guardrails, PII Redaction |
+| AI Inference (12) | Inference Service, Embedding Model, KV Router, AI Gateway, Orchestrator, Tool Executor, Continuous Batcher, KV Cache Manager, Speculative Decoder, Prompt Compressor, Model Router, Agent / Policy |
+| AI Training & RL (11) | Human Review Queue, Fine-tuning, RL Environment, Reward Model, RL Trainer, Multi-agent Env, Vectorized Env, Curriculum, Self-Play Arena, Reward Shaper, Sandbox Pool |
 
-Not every classic kind has dedicated inspector fields yet; those run on
-vendored defaults. Several applied-AI rates with no published source
-(hosted prices, embedding/reranker/guardrail latencies, human review
-times) ship unpriced or unmeasured and are labelled as such in the
-inspector - the simulator never invents a constant.
+See [docs/COMPONENTS.md](docs/COMPONENTS.md) for how each component behaves and how components interact.
+
+## Getting started
+
+Requirements: **Node.js 22 or later** and **pnpm 12**. The exact pnpm version is pinned in `package.json`.
+
+```bash
+git clone https://github.com/ParthKadam11/Archflow.git
+cd Archflow
+corepack enable
+pnpm install --frozen-lockfile
+pnpm dev
+```
+
+Open [http://localhost:3000](http://localhost:3000) for the landing page or [http://localhost:3000/workspace](http://localhost:3000/workspace) to start building. No environment variables or database are required.
+
+If Corepack is unavailable, install pnpm 12 another way, for example with `npm install -g pnpm@12`.
+
+### Production build
+
+```bash
+pnpm build
+pnpm start
+```
+
+To run Buildsys with Docker Compose:
+
+```bash
+docker compose up -d --build
+```
+
+The Compose setup binds the app to `127.0.0.1:3000` and also starts the MCP server. See [docs/DEPLOY.md](docs/DEPLOY.md) for reverse proxies, systemd, and other hosting options.
+
+## Use Buildsys from an AI client
+
+Connect a remote MCP client to the hosted server:
+
+```text
+https://mcp.buildsys.xyz/mcp
+```
+
+For example, with Claude Code:
+
+```bash
+claude mcp add --transport http buildsys https://mcp.buildsys.xyz/mcp
+```
+
+To run the server locally over stdio, configure your client as follows:
+
+```json
+{
+  "mcpServers": {
+    "buildsys": {
+      "command": "pnpm",
+      "args": ["mcp"],
+      "cwd": "/absolute/path/to/Archflow"
+    }
+  }
+}
+```
+
+The tools can list and describe components, create designs, validate them, run simulations, and turn infrastructure files into a design. Links generated by the hosted MCP server expire after 24 hours. To publish a permanent link, commit the exported design to `public/designs/`. See [docs/MCP.md](docs/MCP.md) for details.
 
 ## How the simulation works
 
-One deterministic engine drives both live and batch runs through a
-single shared topology builder, so a design means the same thing in
-both. Finite slots and queues, per-kind behaviours (blocking servers,
-token buckets, circuit breakers, cache hit models, queue/worker
-pull semantics, lambda cold starts, per-prefix throttling, write
-locks, replication lag, and the applied-AI kernels: prefill/decode
-rooflines, KV pool admission, recall-priced vector search, sampled
-evals), timeouts/retries, and crash/slow/stall/partition faults.
-Same document + seed + steps always yields identical numbers.
+Live and batch simulations use one deterministic engine and one shared conversion from the canvas document. The same document, seed, and steps produce the same results.
 
-## Code layout
+The engine models finite processing slots, queues, caches, load balancing, replication, timeouts, retries, and circuit breakers. AI components add models for token prefill and decoding, KV-cache memory, retrieval, and training loops. Only a circuit breaker switches traffic to a fallback connection.
 
-- `src/lib/domain.ts` - categories, config schemas, document types.
-- `src/lib/registry.ts` - component definitions and learning content
-  (adding a component starts here).
-- `src/lib/sim/topology.ts` - the one document-to-topology mapping
-  shared by live and batch simulation.
-- `src/lib/sim/engine.ts` - headless batch driver and tally types.
-- `src/lib/storage.ts` - persistence adapter (localStorage today).
-- `src/lib/example.ts`, `src/lib/workspace-actions.ts` - sample
-  architecture and pure graph actions.
-- `src/store/workspace.ts` - Zustand state, undo/redo, activity log.
-- `src/features/canvas/SimAdapter.tsx` - the seam between the canvas
-  document and the vendored engine/canvas (`src/vendor/sim/`, MIT -
-  see its `LICENSE`). Buildsys patches to the vendored copy are
-  inventoried in `docs/DESIGN_SYSTEM.md`. `BuildsysCanvas.tsx` beside
-  it is an earlier prototype and is not wired into the app.
-- `src/features/workspace/Workspace.tsx` - shell: topbar, library,
-  inspector, dock, dialogs, shortcuts.
-- `src/features/learn/` - lesson hosting (picker, lesson panel wiring).
-- `src/components/ui/` - design-system primitives and toasts.
-- `docs/` - product, architecture, simulation, design system,
-  component behaviour reference, applied-AI plan and learning path,
-  roadmap, and decision records. Start with `docs/DESIGN_SYSTEM.md`
-  for how the UI is put together; `AGENTS.md` holds the mandatory
-  skills, token, typography, and commit rules for contributors/agents.
+```text
+Canvas document ──▶ topology builder ──▶ simulation engine ──┬──▶ live canvas
+MCP design ─────────┘                                        └──▶ batch results
+```
 
-## Limitations
+## Tech stack
 
-No accounts, cloud sync, or multi-user editing yet - workspaces live
-in your browser. Simulation fidelity is deliberately bounded: latencies
-come from gamma service-time models and documented formulas, not from
-profiling real infrastructure, and unmeasured rates stay labelled
-rather than fabricated. See `docs/ROADMAP.md` for what is planned.
+- [Next.js](https://nextjs.org/) (App Router), React, and TypeScript
+- Tailwind CSS, Base UI, and Zustand
+- Vitest and ESLint
+- Docker and GitHub Actions for deployment
 
-## License
+## Project structure
 
-MIT - see `LICENSE`. The vendored simulation engine in `src/vendor/sim/`
-is MIT licensed by its own contributors (`src/vendor/sim/LICENSE`). The
-bundled Geist and Plus Jakarta Sans fonts are under the SIL Open Font
-License (`src/app/fonts/`).
+```text
+src/
+  app/                 Next.js pages and API routes
+  components/ui/       Shared interface components
+  features/
+    canvas/            Adapter between the workspace and the simulation canvas
+    landing/           Landing page
+    learn/             Lesson hosting and run diagnostics
+    workspace/         Workspace shell, library, and inspector
+  lib/
+    domain.ts          Document types, categories, and configuration schemas
+    registry.ts        Component definitions and learning content
+    sim/               Topology builder and batch simulation
+    mcp/               MCP tool implementations
+    storage.ts         Browser persistence
+  store/               Workspace state and undo history
+  vendor/sim/          Vendored canvas, simulation engine, and lessons
+mcp/                   MCP stdio and HTTP servers
+public/designs/        Published example designs
+docs/                  Project documentation
+deploy/                Reverse proxy configuration
+```
+
+## Documentation
+
+| Document | Contents |
+| --- | --- |
+| [Product](docs/PRODUCT.md) | What Buildsys is and how people use it |
+| [Architecture](docs/ARCHITECTURE.md) | Runtime boundaries, data flow, and extension points |
+| [Simulation](docs/SIMULATION.md) | Simulation model and the list of changes to the vendored engine |
+| [Components](docs/COMPONENTS.md) | Component behavior reference |
+| [MCP](docs/MCP.md) | Connecting AI clients and using the MCP tools |
+| [Deployment](docs/DEPLOY.md) | Self-hosting and automatic deployment |
+| [Design system](docs/DESIGN_SYSTEM.md) | Interface tokens and patterns |
+| [Roadmap](docs/ROADMAP.md) | Shipped and planned work |
+| [Decisions](docs/DECISIONS.md) | Reasons behind the current design |
+
+## Branches
+
+| Branch | Purpose |
+| --- | --- |
+| `main` | Default branch. Pushes deploy to [buildsys.xyz](https://buildsys.xyz). |
+| `staging` | Testing branch. Pushes deploy to [beta.buildsys.xyz](https://beta.buildsys.xyz). |
+
+## Contributing
+
+Bug reports and pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request. Report security vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
+
+## Limitations and privacy
+
+- There are no accounts, cloud sync, or multi-user editing. Export a design to keep a copy outside your browser.
+- The simulator is a learning model. Its results come from documented formulas and service-time models, not from profiling your infrastructure. Values without a measurement or published source are labeled in the inspector.
+- The hosted production site collects anonymous usage counts. Self-hosted copies on other domains do not send these events.
+- If a visitor joins the optional wishlist, the server stores their email address in a local file.
+
+## License and credits
+
+Buildsys is released under the [MIT License](LICENSE).
+
+The canvas, simulation engine, and foundation lessons are based on [BreakScale](https://github.com/workersio/breakscale), which is MIT licensed. Its license is in [src/vendor/sim/LICENSE](src/vendor/sim/LICENSE). The bundled Geist and Plus Jakarta Sans fonts use the SIL Open Font License; see [src/app/fonts](src/app/fonts).

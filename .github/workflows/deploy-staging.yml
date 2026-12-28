@@ -22,6 +22,8 @@ concurrency:
 jobs:
   deploy:
     name: Deploy staging to VPS
+    # Forks do not deploy to the Buildsys staging server.
+    if: github.repository == 'ParthKadam11/Archflow' && github.ref == 'refs/heads/staging'
     runs-on: ubuntu-latest
     timeout-minutes: 35
     permissions:

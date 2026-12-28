@@ -1,8 +1,10 @@
 # Deploying Buildsys
 
-Buildsys is a stateless Next.js server: no database, no required
-environment variables, no server-side user data (workspaces live in each
-browser's local storage). One Node process serves the canvas and
+Buildsys is a Next.js server with no database and no required
+environment variables. Workspaces live in each browser's local storage.
+The only server-side user data is the optional wishlist: email addresses
+are appended to `data/wishlist.jsonl`, or to the path set by
+`WISHLIST_FILE`. One Node process serves the canvas and
 `POST /api/simulate`. This guide covers Docker Compose (recommended on a
 VPS that already hosts other apps) and a bare-metal systemd alternative,
 with measured resource usage.
@@ -39,7 +41,7 @@ Sizing guidance for a shared VPS:
 Prerequisites: Docker Engine + Compose plugin on the VPS.
 
 ```bash
-git clone <your-repo-url> buildsys
+git clone https://github.com/ParthKadam11/Archflow.git buildsys
 cd buildsys
 APP_PORT=3100 docker compose up -d --build
 curl http://127.0.0.1:3100/api/health
@@ -82,13 +84,14 @@ bash scripts/deploy.sh          # pull + rebuild (no-op if already current)
 FORCE=1 bash scripts/deploy.sh  # force rebuild
 ```
 
-The image runs as the unprivileged `nextjs` user. There is no database
-or volume to back up: user designs live in browsers; server state is
-only the build itself.
+The image runs as the unprivileged `nextjs` user. User designs live in
+browsers. Compose mounts `./data` at `/app/data`; back up that directory
+if you collect wishlist signups, and make sure the container user can
+write to it.
 
 ## Auto-deploy on push (GitHub Actions)
 
-Pushing to `main` (or `master`) runs `.github/workflows/deploy.yml`:
+Pushing to `main` runs `.github/workflows/deploy.yml`:
 SSH into this VPS → `git reset` to the commit → `scripts/deploy.sh`
 rebuilds `buildsys` + `buildsys-mcp` → smoke-checks
 `https://buildsys.xyz/api/health`.
@@ -116,9 +119,9 @@ Manual re-run: Actions → Deploy → Run workflow.
 
 ### Optional: SSH deploy key for manual / cron pulls
 
-The repo is private, so HTTPS `git fetch` on the VPS needs a token.
+If the repo is private, HTTPS `git fetch` on the VPS needs a token.
 Actions already passes `GITHUB_TOKEN`. For bare `bash scripts/deploy.sh`
-(or a cron like portfolio), add this **read-only deploy key** under
+(or a cron like portfolio) with a private repo, add this **read-only deploy key** under
 Repo → Settings → Deploy keys, then point origin at the host alias:
 
 ```text
@@ -147,15 +150,15 @@ One-time setup on the VPS (add a DNS A record for `beta.buildsys.xyz`
 pointing at the VPS first):
 
 ```bash
-git clone <your-repo-url> /home/deployer/apps/Archflow-staging
+git clone https://github.com/ParthKadam11/Archflow.git /home/deployer/apps/Archflow-staging
 cd /home/deployer/apps/Archflow-staging
 bash scripts/deploy-staging.sh
 DOMAIN=beta.buildsys.xyz bash deploy/nginx/enable-buildsys-staging.sh
 ```
 
-Updating it: push work to the `staging` branch, then run
-`bash scripts/deploy-staging.sh` in the staging folder
-(`STAGING_BRANCH=other-branch` to test another branch). Testers open
+Updating it: push work to the `staging` branch, which runs
+`.github/workflows/deploy-staging.yml`. To update manually, run
+`bash scripts/deploy-staging.sh` in the staging folder. Testers open
 `https://beta.buildsys.xyz/workspace` directly. Anyone with the link can
 use it, so do not put anything sensitive on it. The site sends
 `X-Robots-Tag: noindex`, which asks search engines to skip it, but that
@@ -168,7 +171,7 @@ production is quiet on a small VPS. Tear down with
 Prerequisites: Node.js 22+, pnpm 12 (`corepack enable`).
 
 ```bash
-git clone <your-repo-url> /srv/buildsys
+git clone https://github.com/ParthKadam11/Archflow.git /srv/buildsys
 cd /srv/buildsys
 pnpm install --frozen-lockfile
 pnpm build
