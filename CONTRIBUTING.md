@@ -18,7 +18,7 @@ Follow [Getting started](README.md#getting-started). No database or API keys are
 2. Make one focused change. For larger changes, open an issue first to discuss the approach.
 3. Add or update tests when behavior changes, and update the relevant documentation.
 4. Run the checks below.
-5. Open a pull request against `main`. The maintainers can test changes on `staging` before releasing them to production.
+5. Open a pull request against `main`.
 
 ```bash
 pnpm typecheck
@@ -36,6 +36,5 @@ Use lowercase conventional commit subjects without a trailing period, for exampl
 - For interface changes, follow [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md) and check desktop and narrow layouts, including keyboard use.
 - Simulation changes must remain deterministic: the same design and seed must produce the same results.
 - Mark changes to `src/vendor/sim/` with a `Buildsys patch` comment and list them in [docs/SIMULATION.md](docs/SIMULATION.md).
-- [AGENTS.md](AGENTS.md) contains additional rules for coding agents.
 
 By contributing, you agree that your contributions are licensed under the project's [MIT License](LICENSE).

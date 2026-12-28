@@ -6,7 +6,7 @@
 
 **Learn system design by building systems and watching them run.**
 
-[Live app](https://buildsys.xyz) · [Open the workspace](https://buildsys.xyz/workspace) · [User docs](https://buildsys.xyz/docs) · [Beta](https://beta.buildsys.xyz)
+[Live app](https://buildsys.xyz) · [Open the workspace](https://buildsys.xyz/workspace) · [User docs](https://buildsys.xyz/docs)
 
 </div>
 
@@ -136,7 +136,7 @@ MCP design ─────────┘                                       
 - [Next.js](https://nextjs.org/) (App Router), React, and TypeScript
 - Tailwind CSS, Base UI, and Zustand
 - Vitest and ESLint
-- Docker and GitHub Actions for deployment
+- Docker for self-hosting
 
 ## Project structure
 
@@ -172,17 +172,10 @@ deploy/                Reverse proxy configuration
 | [Simulation](docs/SIMULATION.md) | Simulation model and the list of changes to the vendored engine |
 | [Components](docs/COMPONENTS.md) | Component behavior reference |
 | [MCP](docs/MCP.md) | Connecting AI clients and using the MCP tools |
-| [Deployment](docs/DEPLOY.md) | Self-hosting and automatic deployment |
+| [Deployment](docs/DEPLOY.md) | Self-hosting with Docker Compose or systemd |
 | [Design system](docs/DESIGN_SYSTEM.md) | Interface tokens and patterns |
 | [Roadmap](docs/ROADMAP.md) | Shipped and planned work |
 | [Decisions](docs/DECISIONS.md) | Reasons behind the current design |
-
-## Branches
-
-| Branch | Purpose |
-| --- | --- |
-| `main` | Default branch. Pushes deploy to [buildsys.xyz](https://buildsys.xyz). |
-| `staging` | Testing branch. Pushes deploy to [beta.buildsys.xyz](https://beta.buildsys.xyz). |
 
 ## Contributing
 

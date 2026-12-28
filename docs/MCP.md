@@ -19,13 +19,7 @@ pnpm mcp        # stdio — local MCP hosts spawn this
 pnpm mcp:http   # Streamable HTTP on :3100 (or MCP_HTTP_PORT)
 ```
 
-On the VPS, Docker Compose runs HTTP MCP on loopback
-`127.0.0.1:3031` (`buildsys-mcp` service). See `DEPLOY.md`.
-
-Beta: `docker-compose.staging.yml` runs `buildsys-mcp-staging` on
-`127.0.0.1:3041` with no bearer token, fronted by
-`deploy/nginx/enable-buildsys-staging-mcp.sh` at `https://betamcp.buildsys.xyz`.
-Staging deploys run from the `staging` branch and health-check both ports.
+To run HTTP MCP with Docker Compose, see `DEPLOY.md`.
 
 ## Connect a host
 
@@ -43,7 +37,7 @@ Staging deploys run from the `staging` branch and health-check both ports.
 }
 ```
 
-**Remote HTTP** (after you point a domain at the VPS MCP):
+**Remote HTTP** (after you point a domain at your MCP server):
 
 ```json
 {
@@ -140,7 +134,7 @@ that were not provided appear unwired, with an assumption that names them.
 
 The server does not reach into a running browser. `create_design` returns
 a `designId` and a standard Buildsys workspace document. When the HTTP
-server has `MCP_PUBLIC_URL` (and `BUILDSYS_APP_URL`) set, as on beta, it
+server has `MCP_PUBLIC_URL` (and `BUILDSYS_APP_URL`) set, it
 also returns:
 
 - `openUrl` (`/open/<id>`): redirects to `/workspace?import=<file url>`,

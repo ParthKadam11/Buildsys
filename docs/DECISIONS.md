@@ -43,8 +43,7 @@ Live and batch simulation both run the vendored upstream engine
 (`src/vendor/sim/sim/`) through the single shared topology builder.
 Numbers can therefore never drift between modes: live metrics are the
 snapshot’s own windowed figures, batch totals are the engine tally’s exact
-counts and latencies. (An earlier home-grown Buildsys engine was deleted for
-exactly this drift.) The seed rides on the topology, as in upstream designs.
+counts and latencies. The seed rides on the topology, as in upstream designs.
 
 ## 7a. Applied-AI behaviours live in `behaviour-ai.ts`
 
@@ -132,12 +131,12 @@ screen readers and cropped rather than shrunk on narrow screens.
 ## 16. Usage analytics are anonymous counts on self-hosted Umami
 
 Designs stay in the browser. The only thing sent is anonymous usage counts to
-a self-hosted Umami (`analytics.buildsys.xyz`, Postgres on the same VPS):
+a self-hosted Umami instance:
 page views plus product events from `track()` in `src/lib/analytics.ts`
 (`component-added`, `connection-added`, `live-simulation-started`,
 `simulation-run`, `fault-injected`, `lesson-started`, `design-imported`,
 `design-exported`, `shared-link-opened`). Umami sets no cookies. Event data
 carries only registry types, lesson ids, and component counts - never design
 content, names, or file names. Only `buildsys.xyz` reports (`data-domains`);
-beta and localhost send nothing. Visitors with blockers are not counted, so
+other domains and localhost send nothing. Visitors with blockers are not counted, so
 the numbers are a floor.

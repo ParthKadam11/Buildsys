@@ -11,8 +11,7 @@ with measured resource usage.
 
 ## Resource usage (measured)
 
-Measured on the development machine used for this guide (container and
-cold local build); treat as sizing guidance, not guarantees.
+Measured with a container and a cold build; treat as sizing guidance, not guarantees.
 
 | Phase | Memory | CPU / time |
 |---|---|---|
@@ -80,91 +79,14 @@ Operations:
 docker compose logs -f          # logs (rotation configured)
 docker compose ps               # health status (/api/health probe built in)
 docker compose pull             # if you publish the image to a registry
-bash scripts/deploy.sh          # pull + rebuild (no-op if already current)
-FORCE=1 bash scripts/deploy.sh  # force rebuild
+git pull
+docker compose up -d --build    # rebuild and update
 ```
 
 The image runs as the unprivileged `nextjs` user. User designs live in
 browsers. Compose mounts `./data` at `/app/data`; back up that directory
 if you collect wishlist signups, and make sure the container user can
 write to it.
-
-## Auto-deploy on push (GitHub Actions)
-
-Pushing to `main` runs `.github/workflows/deploy.yml`:
-SSH into this VPS → `git reset` to the commit → `scripts/deploy.sh`
-rebuilds `buildsys` + `buildsys-mcp` → smoke-checks
-`https://buildsys.xyz/api/health`.
-
-One-time repo secrets (Settings → Secrets and variables → Actions):
-
-| Secret | Value |
-|---|---|
-| `VPS_HOST` | `<vps-ip>` |
-| `VPS_USER` | `deployer` |
-| `VPS_SSH_KEY` | Full private key for `~/.ssh/github_actions_deploy` on the VPS (its pubkey must be in `authorized_keys`) |
-| `VPS_DEPLOY_PATH` | optional; defaults to `/home/deployer/apps/Archflow` |
-| `VPS_SSH_KNOWN_HOSTS` | optional but recommended; pin `ssh-keyscan -t ed25519 <vps-ip>` |
-
-From a machine with `gh` auth (and the VPS private key available):
-
-```bash
-gh secret set VPS_HOST --body '<vps-ip>' -R ParthKadam11/Archflow
-gh secret set VPS_USER --body 'deployer' -R ParthKadam11/Archflow
-gh secret set VPS_SSH_KEY < ~/.ssh/github_actions_deploy -R ParthKadam11/Archflow
-gh secret set VPS_SSH_KNOWN_HOSTS --body "$(ssh-keyscan -t ed25519 <vps-ip>)" -R ParthKadam11/Archflow
-```
-
-Manual re-run: Actions → Deploy → Run workflow.
-
-### Optional: SSH deploy key for manual / cron pulls
-
-If the repo is private, HTTPS `git fetch` on the VPS needs a token.
-Actions already passes `GITHUB_TOKEN`. For bare `bash scripts/deploy.sh`
-(or a cron like portfolio) with a private repo, add this **read-only deploy key** under
-Repo → Settings → Deploy keys, then point origin at the host alias:
-
-```text
-<contents of the VPS deploy key's .pub file>
-```
-
-```bash
-git remote set-url origin git@github.com-archflow:ParthKadam11/Archflow.git
-```
-
-(`~/.ssh/config` already has a `github.com-archflow` host using
-`~/.ssh/archflow_deploy`.)
-
-## Staging (pre-launch testing)
-
-Production is open: the pre-launch gate (`BUILDSYS_PRELAUNCH=1`, and
-`MCP_PRELAUNCH=1` with a bearer token for MCP) was removed from
-`docker-compose.yml` at launch. The code paths remain and only apply when
-those variables are set. Staging is a separate stack without that gate,
-open to anyone with the link (no login), for testers. It shares nothing with production:
-own checkout folder, compose project (`buildsys-staging`), container,
-image and port (`3040`). Production auto-deploys only from `main`, so
-pushing a `staging` branch never touches it.
-
-One-time setup on the VPS (add a DNS A record for `beta.buildsys.xyz`
-pointing at the VPS first):
-
-```bash
-git clone https://github.com/ParthKadam11/Archflow.git /home/deployer/apps/Archflow-staging
-cd /home/deployer/apps/Archflow-staging
-bash scripts/deploy-staging.sh
-DOMAIN=beta.buildsys.xyz bash deploy/nginx/enable-buildsys-staging.sh
-```
-
-Updating it: push work to the `staging` branch, which runs
-`.github/workflows/deploy-staging.yml`. To update manually, run
-`bash scripts/deploy-staging.sh` in the staging folder. Testers open
-`https://beta.buildsys.xyz/workspace` directly. Anyone with the link can
-use it, so do not put anything sensitive on it. The site sends
-`X-Robots-Tag: noindex`, which asks search engines to skip it, but that
-is not access control. Building needs about 1.3 GB of RAM, so build it when
-production is quiet on a small VPS. Tear down with
-`docker compose -f docker-compose.staging.yml down`.
 
 ## Option B: Bare metal with systemd
 
@@ -205,7 +127,7 @@ proxy timeout 120 s for `/api/simulate`).
 Two transports (same tools — see `MCP.md`):
 
 1. **stdio (local):** `pnpm mcp` — each MCP client spawns it on its machine.
-2. **Streamable HTTP (VPS):** `buildsys-mcp` in `docker-compose.yml`, loopback
+2. **Streamable HTTP (server):** `buildsys-mcp` in `docker-compose.yml`, loopback
    `127.0.0.1:${MCP_PORT:-3031}`. Front with nginx when you have a domain:
    `DOMAIN=mcp.example.com bash deploy/nginx/enable-buildsys-mcp.sh`.
 

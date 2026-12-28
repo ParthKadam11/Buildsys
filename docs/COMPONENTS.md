@@ -774,18 +774,12 @@ database, attempt-bounding vs an unguarded retrying caller.
 
 ## 16. Applied AI components - implementation specification
 
-This section is the build-ready spec for the applied-AI component family,
-derived from [`reports/Applied AI components and learning.md`](../reports/Applied%20AI%20components%20and%20learning.md)
-(full research notes in `research_notes/Applied AI components and learning/`).
-Implemented 2026-12-12: the §16 kinds, aliases, inference knobs, review queue, fine-tuning, fan-out helper, and preset documents in `src/lib/ai-presets.ts` are in the tree. Shadow traffic, KV-router scoring, and GraphRAG-global remain blocked (§16.18.4).
+This section is the specification for the applied-AI component family.
+It covers the §16 kinds, aliases, inference knobs, review queue, fine-tuning, fan-out helper, and preset documents in `src/lib/ai-presets.ts`. Shadow traffic, KV-router scoring, and GraphRAG-global remain blocked (§16.18.4).
 
 Where §1–15 describe shipped behavior, this section says exactly what to add,
 in code, in what order - registry entries, vendor kinds, config fields,
-formulas, readouts, and acceptance tests. The sequenced, copy-paste task
-list for building it (one component per task, dependency-ordered, numbers
-recomputed) is [`FINAL_AI_IMPLEMENTATION_PLAN.md`](./FINAL_AI_IMPLEMENTATION_PLAN.md); this
-section is the specification those tasks implement.
-Status labels used throughout:
+formulas, readouts, and acceptance tests. Status labels used throughout:
 **measured** (primary source), **derived** (arithmetic from cited specs -
 teach as rule-of-thumb), **assumption** (a stated starting value, no source),
 **unmeasured** (no source retrieved; the control ships labelled and must not
@@ -1084,8 +1078,7 @@ list); `inputFailurePct` (2.9, hint: from Retriever Anthropic ladder);
 `costRateUsd = throughput × candidates × tokensPerPair × pricePer1M / 1e6`
 (≈ $0.00375/query at defaults - $0.0025 at 100 candidates - **arithmetic** on a measured price),
 `modelledFailurePct = inputFailurePct × rerankFactor`. Forwards
-downstream like the Retriever (amended 2026-12-18, human-confirmed: was
-`route: 'none'`, so the model after it was never called). Non-blocking.
+downstream like the Retriever. Non-blocking.
 
 **Readout.** Primary: mean ms per query; beside it candidates and scored/s.
 Spark: mean ms. **Learning seed:** "The reranker buys the last point of
@@ -1135,8 +1128,7 @@ Multipliers/TTL are Anthropic prompt-caching **list mechanics** (reads
 0.1×, 5-min writes 1.25×, 1-hour 2×; OpenAI "up to 95%" cached-input
 discount) - hint must name the provider; break-even after one reuse is
 arithmetic from them. Effect: prefill term × `(1 − hit)` in duration
-(self-hosted) and input-token repricing in cost in both modes (amended
-2026-12-18: hosted mode was skipped). A prompt below `minCacheableTokens`
+(self-hosted) and input-token repricing in cost in both modes. A prompt below `minCacheableTokens`
 never hits. Context-stuffing scenario (same phase): Inference with
 large `promptTokens` + a Search-Index-free chain; behaviour effect is
 purely linear prefill cost + KV pressure - the U-shaped mid-context
@@ -1238,14 +1230,7 @@ Inference learning notes for API-consumption apps.
 
 ### 16.17 Build order and acceptance gate
 
-Execution order, task granularity, per-task prompts, and acceptance
-checks live in [`FINAL_AI_IMPLEMENTATION_PLAN.md`](./FINAL_AI_IMPLEMENTATION_PLAN.md)
-(Tasks T0–T33, dependency-ordered; §16.18 wave-2 tasks are T17–T32).
-Phase intent in one line: substrate → single-call app → retrieval ladder
-(5.7% → 3.7% → 2.9% → 1.9% by flag toggles) → cache toggles → agency →
-advanced. `pnpm lint`, typecheck, `pnpm test`, production build green at
-each phase gate; desktop + narrow canvas inspected; keyboard/focus
-untouched by this spec (no new chrome).
+`pnpm lint`, typecheck, `pnpm test`, and the production build should pass after changes.
 
 **Explicitly unmeasured - ship labelled, re-source before teaching:**
 hosted-API $/1M ranges and provider TTFT/speed tables (Artificial
@@ -1257,8 +1242,7 @@ GPU-hour prices beyond the dated snapshots in §16.3.
 ### 16.18 Extended catalogue - second-wave components (researched Dec 2026)
 
 Thirty-six further candidates were evaluated against the same discipline
-as §16.2 (full notes: `research_notes/Applied AI components and learning/extended_serving.md`,
-`extended_rag_agents.md`, `extended_platform.md`). The palette stays small
+as §16.2. The palette stays small
 on purpose: **four** earn their own block (two now, one advanced, one
 deferred until its prerequisite exists), the rest are knobs, toggles,
 aliases, or composed presets of kinds already specified. §16.2 remains the

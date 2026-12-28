@@ -3,9 +3,8 @@
 This document describes the design system **as it currently exists in code**, so
 a person or agent picking the project up can understand the language the
 interface already speaks. It is descriptive, not prescriptive: it records what
-is built, where it lives, and why it ended up that way. Binding constraints
-(commit format, verification commands, token/typography locks) live in
-[`AGENTS.md`](../AGENTS.md); product and architecture context in
+is built, where it lives, and why it ended up that way. Contribution guidelines live in
+[`CONTRIBUTING.md`](../CONTRIBUTING.md); product and architecture context in
 [`PRODUCT.md`](./PRODUCT.md) and [`ARCHITECTURE.md`](./ARCHITECTURE.md). If this
 document and the code disagree, the code is right.
 
@@ -483,10 +482,3 @@ capacity math, traffic patterns, invariants - all seeded/deterministic).
 For visual claims, run `pnpm dev` and check the canvas at fit zoom and at
 100%+, in both themes; measure with the DOM (bounding boxes, computed styles)
 rather than eyeballing screenshots.
-
-Skills note for agents: skill directories are installed globally
-(`~/.agents/skills` on the dev machine). List that directory for the current
-set rather than trusting any document’s list, including this one. The families
-that shaped the current system are the `better-*` interface skills,
-`emil-design-eng` with `animate`/`transitions-*` for motion, `apple-design`
-for gesture/LOD thinking, and `system-design` for the simulation suite.

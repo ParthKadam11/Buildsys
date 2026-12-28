@@ -22,9 +22,7 @@ books only `routed` counts with no name-guessing or latency surcharge (easy/hard
 split is `difficultyRoll`-only); `replay` samples random minibatches every
 `sampleBatchSize` transitions and emits detached batches downstream via
 `fanoutDetached`; `venv` computes `throughputVsSingle` from engine counters as
-`steps / reqs`. No F21 engine patch shipped. There is no second, home-grown engine:
-an earlier Buildsys implementation was deleted when batch moved onto the vendor
-engine so live and batch numbers cannot drift apart.
+`steps / reqs`. Live and batch runs use the same engine so their numbers cannot drift apart.
 
 ## Topology building (`src/lib/sim/topology.ts`)
 
@@ -201,7 +199,7 @@ exact equality of offered/completed/failed and p95.
 - `src/vendor/sim/sim/presets.ts` (`reviewqueue`): Buildsys patch � `serviceMs` 0; the behaviour charges `reviewSec` itself, so the old 120000 paid every review twice (main-app topology already zeroed it; vendor lessons did not).
 - `src/vendor/sim/learn/interview/session.ts` (`write`): Buildsys patch � `count` facts under 10 keep two decimals (0.49 reward, 0.7� speedup), so a sentence never rounds to a number that contradicts its own prediction.
 - `src/vendor/sim/learn/interview/appliedAi.ts`, `aiLessonsInference.ts`, `aiLessonsRag.ts`, `aiLessonsRl.ts`: Buildsys patch � lesson watches no longer tick on fresh-engine transients (empty KV pool, unfinished slow calls, 0ms TTFT, curriculum and Elo start values) or windowed noise (redaction, citation, agent chain bands tightened, traffic raised); self-hosted step runs at 5 calls/s (50/s saturated one GPU after the tick); the human-review steps feed the queue the 12/s flagged stream their ?�W arithmetic assumes; KV lesson copy says the pool fills with cached blocks.
-- `src/vendor/sim/sim/behaviour-ai.ts` (`retriever`, `reranker`): Buildsys patch � forward downstream (default route) instead of `route: 'none'`, so a RAG chain reaches the model; spec F10/F11 and COMPONENTS.md amended 2026-12-18 with human confirmation.
+- `src/vendor/sim/sim/behaviour-ai.ts` (`retriever`, `reranker`): Buildsys patch � forward downstream (default route) instead of `route: 'none'`, so a RAG chain reaches the model.
 - `src/vendor/sim/sim/engine.ts` (`serveWithin`): Buildsys patch � `ownMs` includes the time a self-scheduling kind held the request before handing it back (inference prefill and decode), so the node's p50 and every caller's subtree latency include generation time. End-to-end latency and RNG draws are unchanged.
 - `src/vendor/sim/sim/engine.ts` (`ackCaller`, `bookAck`, `EV_ACK`): Buildsys patch - the ack of `ackAndBuffer` (queue) and `ackAndRelay` (retry queue, write-behind cache) reaches the caller after the drawn ack time instead of at once. The ack time was booked as the node's latency and summed into every caller's, but no simulated time passed, so a caller's card read above what its client measured end to end (measured: a 20ms server behind a 50ms queue ack read 70ms while clients saw 20ms). A blocking caller now holds its slot through the ack, as a thread waiting on a broker's confirm does. The message is buffered before the ack, so consumers may start on it first. A crash during the ack fails the call as `crashed`; a pause holds the ack; a removed node answers `no-route`. RNG draws are unchanged.
 - `src/vendor/sim/sim/engine.ts` (`pickWeightedOrLeastLoaded`, `tieCursor`): Buildsys patch - equally loaded targets take turns: the least-loaded scan starts one past the edge picked last time for that fan-out set, as nginx `least_conn` and HAProxy `leastconn` rotate ties. Ties went to the lowest index, so at light load three identical idle backends split 45/28/27% and the first one's card read hotter (measured at 150/s, 20ms, 4 slots each). Deterministic, no RNG draw. Weighted-random routing is unchanged.
