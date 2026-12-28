@@ -801,9 +801,13 @@ export function buildTopology(document: WorkspaceDocument, options: TopologyOpti
     }
     if (kind === "sandbox") {
       const replicas = typeof cfg.replicas === "number" && cfg.replicas >= 1 ? Math.round(cfg.replicas) : undefined;
-      if (replicas !== undefined) {
-        config.replicas = replicas;
-        config.capacity = replicas;
+      // Each sandbox replica is one container. The generic fleet mapping above
+      // also writes `instances`, which would multiply the pool by itself.
+      const containers = node.data.resources.replicas > 1 ? Math.round(node.data.resources.replicas) : replicas;
+      if (containers !== undefined) {
+        config.replicas = containers;
+        config.capacity = containers;
+        config.instances = 1;
       }
       if (typeof cfg.coldStartMs === "number" && cfg.coldStartMs >= 0) config.coldStartMs = cfg.coldStartMs;
       if (typeof cfg.execMeanMs === "number" && cfg.execMeanMs >= 0) config.execMeanMs = cfg.execMeanMs;

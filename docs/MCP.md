@@ -87,6 +87,7 @@ local `tsx` install resolves.
 | `create_design` | Compose a design from `{id?, type, label?, config?, x?, y?}` nodes and `{from, to}` edges. Types accept registry names or vendor kinds; positions auto-layout by depth when omitted. Invalid edges are skipped and reported in `warnings`. Returns the Buildsys workspace document. |
 | `validate_design` | Check a workspace document or a vendor topology: schema/kind errors, dropped fault entries, invalid connections, unreachable components, missing client. Returns `{ok, errors, warnings}`. |
 | `simulate_design` | Run the batch engine on a document or topology: `trafficRps`, `durationSec`, `seed`, optional timeout/retry overrides and fault schedule. Returns exact totals (offered/completed/failed, failure reasons, p50/p95/p99), the per-node table, bottleneck and any warnings. |
+| `get_simulation` | Poll a background simulation by `jobId`. Finished runs are kept for 15 minutes. |
 | `design_from_infra` | Reverse-engineer a design from infra files: pass `repoUrl` (a public github.com repo, optionally `/tree/<branch>/<subpath>`) or `files: [{path, content}]`, plus optional `profiles` and `trafficRps`. Returns the design (`designId`, `openUrl`, `downloadUrl`) with `detectedServices`, `connections` (each edge with its evidence), `skippedServices`, `fetchedFiles` when `repoUrl` was used, and `assumptions`. |
 
 Typical loop: `list_components` to pick parts, `get_component` for the
@@ -183,6 +184,9 @@ the returned document directly.
 
 ## Notes and limits
 
+- Only a circuit breaker switches traffic to a `fallback` connection.
+  Creating or validating a design warns when a fallback connection starts
+  at any other component.
 - Stdio is local-process only. HTTP MCP binds loopback in Compose; expose
   it only through your reverse proxy + TLS.
 - Offered load is split evenly across client nodes, exactly as in the app;

@@ -2683,7 +2683,8 @@ const sandbox: ComponentBehaviour = {
   generatesLoad: false,
   pullsFromQueues: false,
   buffersForConsumers: false,
-  pump: 'none',
+  // Buildsys patch: start the next waiting check when a container frees up.
+  pump: 'own',
   creditsJoinCompletion: true,
 
   initState(): SandboxExt {

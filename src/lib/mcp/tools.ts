@@ -422,6 +422,7 @@ function createDesign(args: Args) {
       continue;
     }
     const mode = str(r.mode);
+    if (mode === "fallback" && theirKindFor(a.type) !== "breaker") warnings.push(fallbackWarning(from, to));
     const edgeMode = mode === "tap" || mode === "parallel" || mode === "fallback" || mode === "weight-sync" || mode === "batch" ? mode : undefined;
     if (mode && mode !== "request" && !edgeMode) warnings.push(`edge ${from} -> ${to}: unknown mode "${mode}" (using request)`);
     const batchSize = typeof r.batchSize === "number" && Number.isFinite(r.batchSize) ? Math.max(1, Math.min(10000, Math.round(r.batchSize))) : 16;
@@ -549,6 +550,10 @@ function reachableFromClients(
   return seen;
 }
 
+function fallbackWarning(from: string, to: string): string {
+  return `fallback connection ${from} -> ${to} is never used: only a circuit breaker switches to a fallback. Connect the fallback from a circuit breaker.`;
+}
+
 function validateDocument(document: unknown): { ok: boolean; errors: string[]; warnings: string[] } {
   const parsed = workspaceDocumentSchema.safeParse(document);
   if (!parsed.success) {
@@ -565,6 +570,7 @@ function validateDocument(document: unknown): { ok: boolean; errors: string[]; w
     const a = types.get(e.source);
     const b = types.get(e.target);
     if (a && b && !isValidConnection(a, b)) warnings.push(`invalid connection ${a} -> ${b} (${e.source} -> ${e.target})`);
+    if (a && e.data?.mode === "fallback" && theirKindFor(a) !== "breaker") warnings.push(fallbackWarning(e.source, e.target));
   }
   const clients = new Set(doc.nodes.filter((n) => n.data.registryType === "client").map((n) => n.id));
   if (clients.size === 0) warnings.push("no client node: nothing will generate traffic");
@@ -596,6 +602,7 @@ function validateTopology(topology: unknown): { ok: boolean; errors: string[]; w
     const from = str(e.from);
     const to = str(e.to);
     if (!from || !to || !ids.has(from) || !ids.has(to)) errors.push(`edge ${from ?? "?"} -> ${to ?? "?"}: endpoint not in nodes`);
+    else if (e.mode === "fallback" && nodes.find((n) => n.id === from)?.kind !== "breaker") warnings.push(fallbackWarning(from, to));
   }
   const droppedFaults: string[] = [];
   const faults = sanitizeFaults(t.faults, topology as Topology, (index, why) => droppedFaults.push(`faults[${index}]: ${why}`));
