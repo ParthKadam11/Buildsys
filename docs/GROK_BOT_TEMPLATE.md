@@ -24,6 +24,9 @@ so the instructions tell each new copy to connect the server itself.
 5. Share: open the bot's Share menu → **Create template** (older builds:
    **Share as Template**) → **Public link** → **Copy link**.
 
+The public template is https://x.ai/bot/4sgYdSeXzBcFL4UeDDeeU. The site
+navbar links to it.
+
 Anyone who adds the template approves the connector once (step 3 happens
 automatically from the instructions), then uses the bot as-is.
 

@@ -680,6 +680,7 @@
   font-weight: 500;
   line-height: 1.2;
   text-decoration: none;
+  white-space: nowrap;
   transition: color var(--duration-quick) var(--ease-smooth-out);
 }
 
@@ -902,6 +903,25 @@ html.theme-switching .landing .t-text-swap {
 
   .landing-nav nav a {
     display: none;
+  }
+
+  .landing-nav nav a.landing-nav-grok {
+    display: inline-flex;
+  }
+}
+
+@media (max-width: 22.5rem) {
+  .landing-nav-inner {
+    gap: var(--space-1);
+  }
+
+  .landing-nav nav {
+    gap: var(--space-2);
+  }
+
+  .landing-nav nav a.landing-nav-grok,
+  .landing-nav nav button {
+    padding-inline: 0;
   }
 }
 
@@ -2999,7 +3019,8 @@ html.theme-switching .landing .t-text-swap {
 }
 
 @media (pointer: coarse) {
-  .landing-nav nav button {
+  .landing-nav nav button,
+  .landing-nav nav a.landing-nav-grok {
     justify-content: center;
     min-width: 2.75rem;
     min-height: 2.75rem;

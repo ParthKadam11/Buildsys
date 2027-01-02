@@ -98,6 +98,8 @@ Connect a remote MCP client to the hosted server:
 https://mcp.buildsys.xyz/mcp
 ```
 
+You can also use the public [Buildsys Grok Bot](https://x.ai/bot/4sgYdSeXzBcFL4UeDDeeU), which is linked from the site navbar. Describe a system or paste a repository, and it returns a link that opens the simulated design on the canvas.
+
 For example, with Claude Code:
 
 ```bash

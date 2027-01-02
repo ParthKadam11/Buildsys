@@ -35,10 +35,18 @@ export default function Navbar() {
           <BrandMark size={26} />
           <span>Buildsys</span>
         </Link>
-        <nav aria-label="Page sections">
+        <nav aria-label="Site">
           <Link href="/#library">Library</Link>
           <Link href="/#mcp">MCP</Link>
           <Link href="/docs" aria-current={onDocs ? "page" : undefined}>Docs</Link>
+          <a
+            href="https://x.ai/bot/4sgYdSeXzBcFL4UeDDeeU"
+            target="_blank"
+            rel="noreferrer"
+            className="landing-nav-grok"
+          >
+            Grok Bot
+          </a>
           <button
             type="button"
             aria-pressed={theme === "light"}

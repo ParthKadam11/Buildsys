@@ -6,6 +6,7 @@ library and a contextual inspector with short learning notes - not a
 general-purpose dashboard and not a chatbot. Visitors enter through the
 landing page at `/`; the workspace itself is served at `/workspace`. Public
 learning pages live at `/docs`, `/docs/components/[slug]`, and `/docs/guides`.
+The landing navbar also links to the public Buildsys Grok Bot.
 Search results, browser tabs, and shared links use the Buildsys mark.
 
 ## The user loop
@@ -53,7 +54,7 @@ to the component you selected, not a course platform.
 
 No auth or cloud sync (documents live in browser localStorage), and no AI
 assistant built into the workspace. External AI clients can use the
-[MCP server](MCP.md). Designs can be exported as JSON or published through
+[MCP server](MCP.md), and the public Grok Bot is linked from the navbar. Designs can be exported as JSON or published through
 temporary MCP links and permanent links to files in `public/designs/`;
 there are no links that replay a recorded run. Applied-AI canvas components simulate through the vendored engine.
 Shadow traffic, KV residency scoring, and GraphRAG-global are not shipped.

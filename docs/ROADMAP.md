@@ -22,6 +22,7 @@ just by being listed.
 - Guided lessons (top-bar "Lessons"): 10 foundation lessons and 25 AI
   component lessons, plus find-the-problem and the what-happened log.
 - MCP server for creating, validating, and simulating designs.
+- Navbar link to the public Buildsys Grok Bot.
 - Temporary design links from the MCP server and permanent links to designs
   published in `public/designs/`.
 
